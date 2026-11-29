@@ -157,7 +157,7 @@ func lexString(src string, off int) (string, int, error) {
 			return "", 0, errAt(off+i, "short escape \\%c", e)
 		}
 		v, err := strconv.ParseUint(src[i+1:i+1+w], 16, 32)
-		if err != nil {
+		if err != nil || v > unicode.MaxRune {
 			return "", 0, errAt(off+i, "bad escape \\%c%s", e, src[i+1:i+1+w])
 		}
 		b.WriteRune(rune(v))

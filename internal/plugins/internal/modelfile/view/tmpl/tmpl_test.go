@@ -31,6 +31,7 @@ func TestParseJinja(t *testing.T) {
 		"{{ x | }}",
 		"{{ x is }}",
 		"{{ '\\x4' }}",
+		"{{ '\\U00110000' }}",
 		"{{ 1e }}",
 		"{{ " + strings.Repeat("(", 200) + "x" + strings.Repeat(")", 200) + " }}",
 		"{{ x" + strings.Repeat(" ~ x", maxChain+1) + " }}",
