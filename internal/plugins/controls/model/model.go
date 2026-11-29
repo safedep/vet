@@ -274,7 +274,7 @@ func confidence(p check.Proof) finding.Confidence {
 }
 
 // url finds the scheme and the host of a web URL.
-var url = regexp.MustCompile(`(?i)\b(h)tt(ps?)://([^\s/'"<>\\]+)`)
+var url = regexp.MustCompile(`(?i)\b(h)tt(ps?):(/{2,})([^\s/'"<>\\]+)`)
 
 // defang breaks the URLs of a text, as hxxps[:]//x[.]example/p, so that a
 // report gives no link to a payload. A report format then also adds no
@@ -286,7 +286,7 @@ var defang = strings.NewReplacer("://", "[:]//", "www.", "www[.]", "WWW.", "WWW[
 func visible(text string) string {
 	text = url.ReplaceAllStringFunc(text, func(u string) string {
 		m := url.FindStringSubmatch(u)
-		return m[1] + "xx" + m[2] + "[:]//" + strings.ReplaceAll(m[3], ".", "[.]")
+		return m[1] + "xx" + m[2] + "[:]" + m[3] + strings.ReplaceAll(m[4], ".", "[.]")
 	})
 	text = defang.Replace(text)
 	var b strings.Builder

