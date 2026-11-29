@@ -110,6 +110,10 @@ const (
 	// rewrites the git history.
 	FamilyHiddenCode Family = "hidden-code"
 	FamilyAIBOM      Family = "ai-bom"
+	// FamilyModel holds the findings of an attack in a model file: code
+	// that runs on load, a poisoned chat template, or bytes that a file
+	// hides. A loader CVE stays in the vulnerability family.
+	FamilyModel      Family = "model"
 	FamilyLicense    Family = "license"
 	FamilyHygiene    Family = "hygiene"
 	FamilyReputation Family = "reputation"
@@ -122,7 +126,7 @@ const (
 func Families() []Family {
 	return []Family{
 		FamilyMalware, FamilyVulnerability, FamilyCooldown, FamilyWorkflow, FamilyLockfile,
-		FamilyAgentConfig, FamilyHiddenCode, FamilyAIBOM, FamilyLicense, FamilyHygiene, FamilyReputation, FamilyPolicy,
+		FamilyAgentConfig, FamilyHiddenCode, FamilyAIBOM, FamilyModel, FamilyLicense, FamilyHygiene, FamilyReputation, FamilyPolicy,
 	}
 }
 

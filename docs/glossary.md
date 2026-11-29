@@ -73,11 +73,13 @@ _Avoid_: lockfile (when you mean any manifest), dependency file
 
 **Manifest kind**:
 What a manifest is: `lockfile`, `manifest`, `workflow`, `sbom`, `image`, `purl`, `endpoint`,
-`agent-config`, `file`, `installed`. `model.ManifestKind`. The value `manifest` means a file of declared
+`agent-config`, `file`, `model`, `installed`. `model.ManifestKind`. The value `manifest` means a file of declared
 dependencies with no lockfile, such as `package.json` in manifest mode. A `workflow`, `agent-config` or
 `file` manifest can hold no package, because its controls read the file. A `file` manifest exists only
 for a file with a sign of hidden code: the extractor gives `scalibr.ErrNoManifest` for a clean file, so
-a clean file adds nothing to the report. An `installed` manifest is the
+a clean file adds nothing to the report. A `model` manifest is one model file of the target, such as
+a GGUF file or a pickle, and holds no package. The `model` control reads the file. A `file` manifest
+does not fit, because it means a file with a sign of hidden code. An `installed` manifest is the
 metadata of a package on disk, such as `node_modules/left-pad/package.json`, or a Go binary.
 
 **Package selection**:
@@ -356,8 +358,9 @@ Package docs cite it as "control catalog, phase N".
 
 **Family**:
 The group of a control id for the report summary: `malware`, `vulnerability`, `cooldown`,
-`workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `license`, `hygiene`, `reputation`,
-`policy`. The `policy` family holds the findings of package rules.
+`workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `model`, `license`, `hygiene`,
+`reputation`, `policy`. The `policy` family holds the findings of package rules. The `model` family
+holds the attacks in a model file. A CVE of a model loader stays in the `vulnerability` family.
 `finding.Family`. A family is not a control name. The `hygiene` control emits the `license` family,
 for example.
 _Avoid_: category, type
@@ -769,6 +772,16 @@ A parsed form of a part, such as the GGUF header or the pickle call stream. `vie
 builds each view of a part once and shares it with the split step and every model check. A view
 parses bytes and never runs them.
 _Avoid_: view alone (the stderr view of `internal/view`)
+
+**Model control**:
+The control plugin `model` in `internal/plugins/controls/model`. It runs the model checks on the file of
+a `model` manifest and gives one control id for each model check, and `model-partly-checked` for a
+file that vet checked only in part. It maps the grade of a signal to the severity and the proof to the
+confidence. The finding has a file subject. The part and the key of the signal go in the discriminator
+and in the evidence, so each part of a file gets its own finding id. It shows the visible text in
+ASCII with URLs defanged, as `hxxps[:]//x[.]example`. In pull request mode it reports only the signals
+that the base version of the file did not have. Each model control warns until a false-positive run
+makes it an attack control.
 
 **Model check**:
 A function that reads the views of the parts of a model artifact and returns signals. `check.Check`

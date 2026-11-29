@@ -58,6 +58,7 @@ helper or a list. Each row is the one place for its concern.
 | Package identity: compare, key, order, PURL and the wire form of a package version | `model.PackageVersion`. It wraps the `dry/api/pb` rules. |
 | SPDX license expressions: parse, compare, allow and deny, the OSI and FSF sets | `internal/spdxlicense`, which wraps `dry/policy/spdxlicense`. Do not import the dry package from another package. |
 | Source code: parse, walk, and what a JavaScript name or call stands for | `safedep/code` (`parser.ParseBytes`, `pkg/ts`, `lang/ecmascript`), only from `internal/plugins/enrichers/codeusage` and `internal/plugins/internal/hiddencode`. Do not import a tree-sitter grammar. |
+| Model files: parts, the read budget, the split step, model views, model checks and their signals | `internal/plugins/internal/modelfile/...`. A view is one sub-package of `view`. A check is one file in `checks` and one entry in the list of its family. The `model` control in `internal/plugins/controls/model` maps the signals to findings. |
 | Report types and the JSON Schema of the report | `report` |
 | Golden file comparison in tests | `internal/golden` |
 | Sample report for sink and view tests | `plugin/plugintest` |

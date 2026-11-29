@@ -313,6 +313,7 @@
             "agent-config",
             "hidden-code",
             "ai-bom",
+            "model",
             "license",
             "hygiene",
             "reputation",
@@ -868,6 +869,7 @@
             "endpoint",
             "agent-config",
             "file",
+            "model",
             "installed"
           ]
         },

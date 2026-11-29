@@ -55,6 +55,7 @@ to its section.
 | [`installed-not-locked`](#installed-not-locked) | lockfile | medium | Installed package that the lockfile does not list |
 | [`malware`](#malware) | malware | critical | Malicious package |
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
+| [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
 | [`typosquat`](#typosquat) | reputation | high | Typosquat of a popular package |
 | [`new-unpopular-package`](#new-unpopular-package) | reputation | medium | New and unpopular package |
 | [`version-anomaly`](#version-anomaly) | reputation | medium | Version anomaly on an upgrade |
@@ -526,6 +527,12 @@ SafeDep Threat Intel found malicious behavior in the package version, and a veri
 **Suspicious package.** Family `malware`. Default severity high. Plugin `malware`.
 
 The automated analysis of SafeDep Threat Intel marks the package version malicious. No verification confirms it.
+
+### model-partly-checked
+
+**Model file that vet checked only in part.** Family `model`. Default severity medium. Plugin `model`.
+
+vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.
 
 ### typosquat
 

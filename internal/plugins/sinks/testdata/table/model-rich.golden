@@ -1,0 +1,32 @@
+╭────────────╮╭────────────╮╭────────────╮╭────────────╮
+│  2         ││  3         ││  1         ││  1         │
+│  Packages  ││  Findings  ││  Critical  ││  High      │
+╰────────────╯╰────────────╯╰────────────╯╰────────────╯
+
+╭────────────┬────────────┬──────────────────────────────┬───────────────────────────────┬────────────────────────────╮
+│ SEVERITY   │ ID         │ SUBJECT                      │ FINDING                       │ WHERE                      │
+├────────────┼────────────┼──────────────────────────────┼───────────────────────────────┼────────────────────────────┤
+│ [CRITICAL] │ f-f7017b22 │ npm/evil-colors@1.4.1        │ Malicious package             │ package-lock.json:42       │
+│ [HIGH]     │ f-1e470f5c │ models/q4.gguf               │ The chat template tells the   │ models/q4.gguf             │
+│            │            │                              │ model to run iwr…             │                            │
+│ [MEDIUM]   │ f-e815bb3b │ tj-actions/changed-files@v44 │ is not pinned to a commit SHA │ .github/workflows/ci.yml:8 │
+╰────────────┴────────────┴──────────────────────────────┴───────────────────────────────┴────────────────────────────╯
+
+› 1 suppressed finding. vet report show -o json lists it.
+
+Tools: 1 MCP server
+
+╭────────────┬────────────┬─────────┬─────────────┬──────╮
+│ KIND       │ NAME       │ VERSION │ CLIENT      │ PATH │
+├────────────┼────────────┼─────────┼─────────────┼──────┤
+│ MCP server │ filesystem │         │ claude-code │      │
+╰────────────┴────────────┴─────────┴─────────────┴──────╯
+
+AI and crypto: 1 AI, 1 crypto
+
+╭────────┬─────────────────────────────┬──────────────┬────────────────┬────────────────╮
+│ KIND   │ CAPABILITY                  │ TAGS         │ WHERE          │ CALL           │
+├────────┼─────────────────────────────┼──────────────┼────────────────┼────────────────┤
+│ AI     │ OpenAI SDK Chat Completions │ llm          │ src/chat.py:12 │ openai//OpenAI │
+│ CRYPTO │ MD5                         │ hash, [WEAK] │ src/cache.py:3 │ hashlib//md5   │
+╰────────┴─────────────────────────────┴──────────────┴────────────────┴────────────────╯
