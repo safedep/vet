@@ -269,4 +269,3 @@ func TestPickleGlobalsHash(t *testing.T) {
 		seen[hash] = v
 	}
 }
-
