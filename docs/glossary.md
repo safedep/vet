@@ -797,6 +797,18 @@ knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the 
 and the proof to a confidence.
 _Avoid_: signal alone (a hidden-code signal), verdict
 
+**Chat template**:
+The template that the runtime of a model renders on each prompt. The user does not see the result.
+`tmpl.Template` in `internal/plugins/internal/modelfile/view/tmpl` is one AST for the Jinja and the Go
+template dialects. A **template fragment** (`tmpl.Fragment`) is fixed text that can reach the prompt,
+with the conditions around it. vet parses a template and never renders it.
+_Avoid_: prompt template, prompt format
+
+**Format error**:
+A part whose bytes break the rules of its format, or hold a field over a reference limit of vet
+(`Limit`). `view.FormatError`. The `malformed-model-file` check reports it. A budget error is not a
+format error: it leaves the file partly checked.
+
 ## Tests
 
 **Golden file**:
