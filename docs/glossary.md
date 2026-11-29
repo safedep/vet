@@ -78,8 +78,9 @@ dependencies with no lockfile, such as `package.json` in manifest mode. A `workf
 `file` manifest can hold no package, because its controls read the file. A `file` manifest exists only
 for a file with a sign of hidden code: the extractor gives `scalibr.ErrNoManifest` for a clean file, so
 a clean file adds nothing to the report. A `model` manifest is one model file of the target, such as
-a GGUF file or a pickle, and holds no package. The `model` control reads the file. A `file` manifest
-does not fit, because it means a file with a sign of hidden code. An `installed` manifest is the
+a GGUF file or a pickle, and holds no package. The `model/file` extractor gives it, and the `model`
+control reads the file. A `file` manifest does not fit, because it means a file with a sign of hidden
+code. An `installed` manifest is the
 metadata of a package on disk, such as `node_modules/left-pad/package.json`, or a Go binary.
 
 **Package selection**:
@@ -744,6 +745,14 @@ the agent and editor configs, build configs, assets and scripts of each one, and
 config folder. `agentfiles.ConfigDirs` names the config folders.
 
 ## Model files
+
+**Model file**:
+A file of the target that a model loader or runtime reads: weights in the GGUF, safetensors, torch,
+pickle, joblib or NumPy format, a chat template or a tokenizer config. The `model/file` extractor in
+`internal/plugins/extractors/modelfile` gives a `model` manifest for each one, by its name or, for a
+renamed GGUF file or pickle, by its first bytes. It skips a **Git LFS pointer**, the text file that
+Git LFS commits in place of a large file, so vet checks no model bytes for it.
+_Avoid_: model (the `model` package of vet), weights (one kind of part)
 
 **Model artifact**:
 One model that the model checks read, as the parts of its files. `artifact.Artifact` in

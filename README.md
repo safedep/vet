@@ -88,8 +88,9 @@ command for the newest build, the release binaries and the build attestations.
 | The tools on this machine | `vet endpoint audit` |
 
 vet reads the lockfiles and manifests of npm, PyPI, Go, Maven, Gradle, Cargo, RubyGems, NuGet,
-Packagist, Pub and more. It also reads the GitHub Actions workflows and the AI agent configs of the
-target. It does not install or run any of them. Controls turn this data into findings. See
+Packagist, Pub and more. It also reads the GitHub Actions workflows, the AI agent configs and the
+model files (GGUF, safetensors, pickle and chat templates) of the target. It does not install or run
+any of them. Controls turn this data into findings. See
 [controls.md](docs/controls.md).
 
 ## Policy

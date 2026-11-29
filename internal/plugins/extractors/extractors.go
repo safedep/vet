@@ -19,6 +19,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/extractors/hiddencode"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/installed"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/lockfile"
+	"github.com/safedep/vet/v2/internal/plugins/extractors/modelfile"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/packagejson"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/pyproject"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/scalibr"
@@ -28,8 +29,9 @@ import (
 )
 
 // For returns the extractors that read the packages that p selects. The
-// workflow, agent config and hidden-code extractors run for every
-// selection, because their controls read the files, not the packages.
+// workflow, agent config, hidden-code and model file extractors run for
+// every selection, because their controls read the files, not the
+// packages.
 func For(p model.Packages) ([]filesystem.Extractor, error) {
 	if !slices.Contains(model.PackagesValues, p) {
 		return nil, fmt.Errorf("extractors: unknown package selection %q", p)
@@ -81,7 +83,7 @@ func Default() ([]filesystem.Extractor, error) {
 	if err != nil {
 		return nil, err
 	}
-	vet = append(vet, gha, gm, gv, terraform.New(), packagejson.New(), cargotoml.New(), pyproject.New(), agentconfig.New(), hiddencode.New())
+	vet = append(vet, gha, gm, gv, terraform.New(), packagejson.New(), cargotoml.New(), pyproject.New(), agentconfig.New(), hiddencode.New(), modelfile.New())
 	return Override(base, vet...), nil
 }
 

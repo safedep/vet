@@ -322,6 +322,34 @@ the lockfile instead, and then run the fix to pin the step. See
 
 ## Model files
 
+`vet scan` finds the model files in the target and checks each one in place. It never loads a model,
+never unpickles a file and never renders a template.
+
+| File | What vet reads |
+| --- | --- |
+| `*.gguf` | the header, the metadata keys and the chat templates in them |
+| `*.safetensors` | the JSON header and the layout of the tensor data |
+| `*.bin`, `*.pt`, `*.pth`, `*.ckpt` | the zip central directory and the pickle members of a torch file, or a legacy pickle |
+| `*.pkl`, `*.pickle`, `*.joblib`, `*.dill` | the pickle stream, also in a zlib, gzip or bzip2 wrapper |
+| `*.npy`, `*.npz` | the pickle stream of an object array |
+| `tokenizer_config.json`, `chat_template.json`, `chat_template.jinja` | the chat templates |
+
+vet also reads the first bytes of a file with no extension, or with the extension `.dat`, `.data`,
+`.model` or `.weights`. It checks such a file when the content is a GGUF file or a pickle stream. A
+`.bin` file needs the magic of a model format, because many tools write `.bin` files.
+
+- vet reads only the headers, the zip central directory and the pickle members, never the weights.
+  A GGUF file of 5 GiB costs about 256 KiB of reads. The read budget of one file is 256 MiB. A
+  file that vet could not read in full gives `model-partly-checked`, never a clean result.
+- A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
+  checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
+  finding and no diagnostic, so it checked no model bytes for that file. Run `git lfs pull` before
+  the scan to check the models.
+- `--exclude` and `scan.exclude` skip model files as they skip other files. vet does not follow a
+  symbolic link out of the target.
+- In pull request mode, vet also checks the base version of a model file that the change adds or
+  edits. It reports only the signals that the base did not have, with the change `ADDED`.
+
 The `model` control runs the model checks on each model file of the target. A check gives signals.
 Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
 the confidence from the proof.
