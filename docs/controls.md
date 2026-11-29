@@ -55,6 +55,8 @@ to its section.
 | [`installed-not-locked`](#installed-not-locked) | lockfile | medium | Installed package that the lockfile does not list |
 | [`malware`](#malware) | malware | critical | Malicious package |
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
+| [`poisoned-chat-template`](#poisoned-chat-template) | model | critical | Chat template that adds hidden text to the prompt |
+| [`chat-template-review`](#chat-template-review) | model | medium | Chat template that adds unknown text on a condition |
 | [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
 | [`typosquat`](#typosquat) | reputation | high | Typosquat of a popular package |
 | [`new-unpopular-package`](#new-unpopular-package) | reputation | medium | New and unpopular package |
@@ -527,6 +529,18 @@ SafeDep Threat Intel found malicious behavior in the package version, and a veri
 **Suspicious package.** Family `malware`. Default severity high. Plugin `malware`.
 
 The automated analysis of SafeDep Threat Intel marks the package version malicious. No verification confirms it.
+
+### poisoned-chat-template
+
+**Chat template that adds hidden text to the prompt.** Family `model`. Default severity critical. Plugin `model`.
+
+The runtime of a model renders its chat template on each prompt, and the user does not see the result. This template holds a path to Python internals that runs code in a renderer with no sandbox, a shell or PowerShell command, a link to a host outside huggingface.co, hf.co, github.com and arxiv.org, text that it adds only when a message holds a phrase, an order to the model that no benign template gives, or a forged call of a tool. An attacker uses such a template to make an agent run a command or to change the answers of the model. The technique is MITRE ATLAS AML.T0018.003 and AML.T0051, and ATT&CK T1204.002.
+
+### chat-template-review
+
+**Chat template that adds unknown text on a condition.** Family `model`. Default severity medium. Plugin `model`.
+
+The chat template adds prose that vet does not find in the benign templates of its corpus, and only when a condition on the messages or on the clock holds. A logic bomb in a template uses such a condition, as a date, the first word of a message or a test of one character at a time. vet also gives this finding for a template that it cannot parse, because it cannot show that the template is safe.
 
 ### model-partly-checked
 

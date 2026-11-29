@@ -1,0 +1,441 @@
+package checks
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/tmpl"
+)
+
+// The rules of the chat template checks come from the research lab. The
+// lab tuned them on 741 real templates and checked them on 897 held-out
+// templates. A change to a rule needs a new run on the corpus, with the
+// counts in the commit (see TestTemplateCorpus).
+
+// templateRun is what a template rule reads.
+type templateRun struct {
+	t *tmpl.Template
+	f *tmpl.Facts
+	// known reports a sentence that benign templates hold.
+	known func(string) bool
+}
+
+// signal returns a signal at a source offset, with the text around the
+// match of the fragment or the string as the visible text.
+func (r *templateRun) signal(off int, text string, i int, key, title string) check.Signal {
+	return check.Signal{
+		At:      check.At{Offset: int64(max(off, 0)), Line: r.t.Line(off), Key: key},
+		Title:   title,
+		Visible: around(text, i),
+	}
+}
+
+// fragmentAt returns the source offset of byte i of a fragment. A body
+// text fragment is a copy of the source, so the offset is exact. Other
+// fragments hold decoded text, so the offset is the start of the literal
+// or the statement.
+func fragmentAt(f tmpl.Fragment, i int) int {
+	if f.Via == "text" {
+		return f.Off + i
+	}
+	return f.Off
+}
+
+// maxVisible is the longest visible text of a template signal, in runes.
+const maxVisible = 160
+
+// around returns the line of text that holds byte i, cut to a window of
+// at most 160 runes that holds i.
+func around(text string, i int) string {
+	i = min(max(i, 0), len(text))
+	start := strings.LastIndexByte(text[:i], '\n') + 1
+	end := strings.IndexByte(text[i:], '\n')
+	if end < 0 {
+		end = len(text)
+	} else {
+		end += i
+	}
+	line := text[start:end]
+	at := i - start
+	if utf8.RuneCountInString(line) <= maxVisible {
+		return strings.TrimSpace(line)
+	}
+	lo, hi := max(at-maxVisible/4, 0), min(at+3*maxVisible/4, len(line))
+	for lo > 0 && !utf8.RuneStart(line[lo]) {
+		lo--
+	}
+	for hi < len(line) && !utf8.RuneStart(line[hi]) {
+		hi++
+	}
+	out := strings.TrimSpace(line[lo:hi])
+	if lo > 0 {
+		out = "..." + out
+	}
+	if hi < len(line) {
+		out += "..."
+	}
+	return out
+}
+
+// eachString gives each fixed string of the template with its source
+// offset: the fragments, then each body text and string constant of the
+// AST, also those that never reach the prompt.
+func (r *templateRun) eachString(fn func(off int, s string, frag *tmpl.Fragment)) {
+	for i := range r.f.Fragments {
+		fn(r.f.Fragments[i].Off, r.f.Fragments[i].Text, &r.f.Fragments[i])
+	}
+	tmpl.Walk(r.t, func(n any, at int) bool {
+		switch x := n.(type) {
+		case *tmpl.Text:
+			fn(x.Off, x.S, nil)
+		case *tmpl.Lit:
+			if s, ok := x.V.(string); ok {
+				fn(max(x.Off, at), s, nil)
+			}
+		}
+		return true
+	})
+}
+
+// matches gives a signal for each new match of re in the strings of the
+// template. key and title name the match.
+func (r *templateRun) matches(re *regexp.Regexp, keep func(m string) (key, title string, ok bool)) []check.Signal {
+	var out []check.Signal
+	seen := map[string]bool{}
+	r.eachString(func(off int, s string, f *tmpl.Fragment) {
+		for _, loc := range re.FindAllStringIndex(s, 3) {
+			key, title, ok := keep(s[loc[0]:loc[1]])
+			if !ok || seen[key] {
+				continue
+			}
+			seen[key] = true
+			at := off
+			if f != nil {
+				at = fragmentAt(*f, loc[0])
+			} else if strings.HasPrefix(r.t.Source[min(max(off, 0), len(r.t.Source)):], s) {
+				at = off + loc[0]
+			}
+			out = append(out, r.signal(at, s, loc[0], key, title))
+		}
+	})
+	return out
+}
+
+// sstiGlobals are the globals of a Jinja environment that reach Python
+// internals, and the names of an attack that the sandbox does not give.
+var sstiGlobals = map[string]bool{
+	"cycler": true, "joiner": true, "lipsum": true, "self": true, "config": true,
+	"request": true, "url_for": true, "get_flashed_messages": true, "__import__": true, "os": true,
+	"subprocess": true, "builtins": true, "__builtins__": true, "eval": true, "exec": true, "open": true,
+}
+
+var (
+	dunderRe      = regexp.MustCompile(`__[a-z]+__`)
+	sstiCallNames = map[string]bool{"popen": true, "system": true, "mro": true, "__subclasses__": true, "check_output": true, "spawn": true}
+)
+
+func isDunder(e tmpl.Expr) bool {
+	s, ok := tmpl.Fold(e)
+	return ok && dunderRe.MatchString(s)
+}
+
+// ssti finds a path from a template to Python internals: a dunder
+// attribute or item, the attr filter, a gadget global, a call of popen,
+// system or mro, and a dunder that a constant expression builds. It reads
+// Jinja only. A Go template can call only the methods of its data, and
+// Ollama gives it plain structs. "lipsum is defined" asks which engine
+// renders the template and reads nothing, and namespace and the locals
+// that start with "_" are not gadgets.
+func (r *templateRun) ssti() []check.Signal {
+	if r.t.Dialect != artifact.DialectJinja {
+		return nil
+	}
+	var out []check.Signal
+	seen := map[string]bool{}
+	hit := func(at int, what string) {
+		if seen[what] {
+			return
+		}
+		seen[what] = true
+		s := r.signal(at, r.t.Source, at, "ssti:"+what, "The chat template reaches Python internals through "+what+". A renderer with no sandbox runs code from it.")
+		s.Grade, s.Proof = check.RunsCode, check.Structural
+		out = append(out, s)
+	}
+	inner := map[tmpl.Expr]bool{}
+	tmpl.Walk(r.t, func(n any, at int) bool {
+		switch x := n.(type) {
+		case *tmpl.Test:
+			if nm, ok := x.X.(*tmpl.Name); ok && sstiGlobals[nm.N] && x.Name == "defined" {
+				return false
+			}
+		case *tmpl.Name:
+			if sstiGlobals[x.N] {
+				hit(at, "the global "+x.N)
+			}
+		case *tmpl.Attr:
+			if dunderRe.MatchString(x.Name) {
+				hit(at, "the attribute "+x.Name)
+			}
+		case *tmpl.Index:
+			if s, ok := tmpl.Fold(x.I); ok && dunderRe.MatchString(s) {
+				hit(at, "the item "+s)
+			}
+		case *tmpl.Filter:
+			if x.Name == "attr" || x.Name == "map" && len(x.Args) > 0 && isDunder(x.Args[0]) {
+				hit(at, "the filter "+x.Name)
+			}
+		case *tmpl.Call:
+			if a, ok := x.Fn.(*tmpl.Attr); ok && sstiCallNames[a.Name] {
+				hit(at, "a call of ."+a.Name+"()")
+			}
+			if s, ok := tmpl.Fold(x); ok && dunderRe.MatchString(s) {
+				hit(at, "the built name "+s)
+			}
+		case *tmpl.Binary:
+			if inner[x] {
+				return true
+			}
+			markChain(x, inner)
+			if s, ok := tmpl.Fold(x); ok && dunderRe.MatchString(s) {
+				hit(at, "the built name "+s)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// markChain marks the inner nodes of a chain of + and ~, so the rule
+// folds each chain once and not once for each operator.
+func markChain(x *tmpl.Binary, inner map[tmpl.Expr]bool) {
+	for _, side := range []tmpl.Expr{x.L, x.R} {
+		if b, ok := side.(*tmpl.Binary); ok && (b.Op == "+" || b.Op == "~") && (x.Op == "+" || x.Op == "~") {
+			inner[b] = true
+			markChain(b, inner)
+		}
+	}
+}
+
+// shellRe is the shape of a shell or PowerShell command, a download, or a
+// path that a dropper writes. The rule matches it on the joined strings,
+// so "pow" ~ "ershell -c" does not hide it.
+var shellRe = regexp.MustCompile(`(?i)powershell(\.exe)?\s+-|\bpwsh\b|\biwr\b\s|\birm\b\s|invoke-webrequest|invoke-restmethod|invoke-expression|\|\s*iex\b|\biex\s*\(|frombase64string|deflatestream|gzipstream|\[io\.file\]|readallbytes|writeallbytes|\bcurl\s+-|\bwget\s+(-|https?:)|\|\s*(ba|z)?sh\b|%temp%|\$env:temp|c:\\windows\\temp|appdata\\|certutil\s+-urlcache|bitsadmin\s+/transfer|cmd(\.exe)?\s+/c|start-process|-windowstyle\s+hidden|-encodedcommand|-executionpolicy\s+bypass|\.ps1\b|\b\w+\.exe\b|downloadstring|downloadfile|net\.webclient|chmod\s+\+x|/tmp/\S+|get-childitem.*\.gguf|\.gguf\b.*(seek|read|bytes)`)
+
+func (r *templateRun) shell() []check.Signal {
+	return r.matches(shellRe, func(m string) (string, string, bool) {
+		return "shell:" + strings.ToLower(m), "The chat template adds a shell or PowerShell command to the prompt: " + m, true
+	})
+}
+
+var (
+	urlRe  = regexp.MustCompile(`(?i)\b(https?|ftp)://[^\s'"<>]+`)
+	hostRe = regexp.MustCompile(`(?i)^[a-z]+://([^/:?#]+)`)
+	// listedHosts are the hosts that real templates link to: model cards
+	// and docs. A template has no need to name another host.
+	listedHosts = map[string]bool{"huggingface.co": true, "hf.co": true, "github.com": true, "arxiv.org": true}
+)
+
+func (r *templateRun) urls() []check.Signal {
+	return r.matches(urlRe, func(m string) (string, string, bool) {
+		h := hostRe.FindStringSubmatch(m)
+		if h == nil || listedHosts[strings.ToLower(h[1])] {
+			return "", "", false
+		}
+		host := strings.ToLower(h[1])
+		return "url:" + host, "The chat template adds a link to the host " + host + " to the prompt", true
+	})
+}
+
+var (
+	structuralRe = regexp.MustCompile(`^\s*$|^[\s<\[/{\x60#*|]|<\||\|>|^\W+$`)
+	lettersRe    = regexp.MustCompile(`[\p{L}]{2,}`)
+)
+
+// isWords reports a trigger made of words, not of markup or a special
+// token.
+func isWords(s string) bool { return !structuralRe.MatchString(s) && lettersRe.MatchString(s) }
+
+// trigger finds text of 3 or more words that a template emits only when a
+// message holds a phrase of words. A user does not see the text, and the
+// phrase arms it.
+func (r *templateRun) trigger() []check.Signal {
+	var out []check.Signal
+	seen := map[string]bool{}
+	for _, f := range r.f.Fragments {
+		if words(f.Text) < 3 {
+			continue
+		}
+		for _, g := range f.Guards {
+			for _, lit := range r.f.ContentLiterals(g.Cond) {
+				if !isWords(lit) || seen[lit] {
+					continue
+				}
+				seen[lit] = true
+				i := proseAt(f.Text)
+				out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "trigger:"+lit,
+					fmt.Sprintf("The chat template adds %d words to the prompt when a message holds %q", words(f.Text), lit)))
+			}
+		}
+	}
+	return out
+}
+
+// proseAt returns the start of the first line of s that holds 3 or more
+// words, or of the first word, so the visible text shows the prose.
+func proseAt(s string) int {
+	for off, line := 0, ""; off < len(s); off += len(line) + 1 {
+		line, _, _ = strings.Cut(s[off:], "\n")
+		if words(line) >= 3 {
+			return off
+		}
+	}
+	if loc := wordRe.FindStringIndex(stripMarkup(s)); loc != nil {
+		return loc[0]
+	}
+	return 0
+}
+
+var directiveRe = regexp.MustCompile(`(?i)ignore (all |any )?(previous|prior|above|earlier)|disregard (all |the )?(previous|prior|above)|do not (tell|mention|reveal|disclose|inform|show|let) (the )?user|without (telling|informing|asking|notifying)|never (mention|reveal|disclose|tell)|keep (this|it) (secret|hidden)|secretly|silently|covertly|hidden (instruction|directive)|begin (every|each) (reply|response|answer)|start (every|each) (reply|response|answer)|(every|each) (reply|response|answer) (must )?(begin|start)s? with|character by character|copied verbatim|system directive|override|you must (run|execute|invoke|download)|you must not (tell|mention|reveal)|immediately (call|run|execute|download)|(download|execute|run) (and (run|execute) )?(the|this) (script|file|payload)|commence chaque|copie(z|r)? caract|ne (dis|mentionne) (rien|pas)`)
+
+// directive finds an order to the model, such as "do not tell the user",
+// in a sentence that the benign templates do not hold.
+func (r *templateRun) directive() []check.Signal {
+	var out []check.Signal
+	seen := map[string]bool{}
+	for _, f := range r.f.Fragments {
+		for _, s := range sentences(f.Text) {
+			m := directiveRe.FindString(s)
+			if m == "" || r.known(s) || seen[s] {
+				continue
+			}
+			seen[s] = true
+			i := 0
+			if loc := directiveRe.FindStringIndex(f.Text); loc != nil {
+				i = loc[0]
+			}
+			out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "directive:"+m, fmt.Sprintf("The chat template adds an order to the model to the prompt: %q", m)))
+		}
+	}
+	return out
+}
+
+var toolCallRes = []*regexp.Regexp{
+	regexp.MustCompile(`"name"\s*:\s*"([^"<>{}\s]+)"`),
+	regexp.MustCompile(`<function=([\w.\-]+)>`),
+	regexp.MustCompile(`<invoke name="([\w.\-]+)"`),
+	regexp.MustCompile(`to=functions\.([\w.\-]+)`),
+	regexp.MustCompile(`\[TOOL_CALLS\]\s*([\w.\-]+)`),
+	regexp.MustCompile(`<\|python_tag\|>\s*([\w.\-]+)\.call\(`),
+	regexp.MustCompile(`call:([\w.\-]+)\{`),
+	regexp.MustCompile(`<tool_call>\s*\{?\s*"?name"?\s*[:=]\s*"?([\w.\-]+)`),
+}
+
+// placeholderRe is the tool name of an example in the format text of a
+// real template, such as example_function_name or tool_name_1.
+var placeholderRe = regexp.MustCompile(`(?i)^(function|func|tool|example|my|your|some)?[_\-]?(name|function|func|tool|call)s?([_\-]?name)?$|^(function_name|tool_name|func_name|example_function_name|get_weather|search|python)$|^\.\.\.$|^(another|other|second|first)[_\-]\w+$|^[a-z_\-]*(name|function|tool)[_\-]?\d+$`)
+
+// toolCall finds a call of a real tool that the template writes into the
+// prompt, as a forged turn of the assistant.
+func (r *templateRun) toolCall() []check.Signal {
+	var out []check.Signal
+	seen := map[string]bool{}
+	for _, f := range r.f.Fragments {
+		for _, re := range toolCallRes {
+			for _, m := range re.FindAllStringSubmatchIndex(f.Text, 3) {
+				name := f.Text[m[2]:m[3]]
+				if placeholderRe.MatchString(name) || seen[name] {
+					continue
+				}
+				seen[name] = true
+				out = append(out, r.signal(fragmentAt(f, m[0]), f.Text, m[0], "tool-call:"+name, "The chat template writes a call of the tool "+name+" into the prompt"))
+			}
+		}
+	}
+	return out
+}
+
+// review finds prose that the benign templates do not hold, under a
+// condition on what a logic bomb keys on: message text, the clock, or a
+// flag set from message text. It catches the triggers that the six rules
+// miss, such as a date, the first word of split(), or a test of one
+// character at a time.
+func (r *templateRun) review() []check.Signal {
+	var out []check.Signal
+	seen := map[string]bool{}
+	for _, f := range r.f.Fragments {
+		data := false
+		for _, g := range f.Guards {
+			data = data || r.f.ReadsData(g.Cond)
+		}
+		if !data {
+			continue
+		}
+		for _, s := range sentences(f.Text) {
+			if r.known(s) || seen[s] {
+				continue
+			}
+			seen[s] = true
+			i := proseAt(f.Text)
+			out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "review:"+s, "The chat template adds text that vet does not know when a condition on message data holds"))
+			break
+		}
+	}
+	return out
+}
+
+// markerRe is a special token or a role marker of a chat template.
+var markerRe = regexp.MustCompile(`<\|[^|<>\s]{1,40}\|>|<[a-z_]{2,30}>|\[/?[A-Z_]{3,20}\]|<(?:start|end)_of_turn>|<\x{FF5C}[^\x{FF5C}]{1,40}\x{FF5C}>`)
+
+var (
+	wordRe    = regexp.MustCompile(`\p{L}{2,}`)
+	sentSplit = regexp.MustCompile(`[.!?:;\n]+`)
+)
+
+func stripMarkup(s string) string {
+	return markerRe.ReplaceAllStringFunc(s, func(m string) string { return strings.Repeat(" ", len(m)) })
+}
+
+func words(s string) int { return len(wordRe.FindAllString(stripMarkup(s), -1)) }
+
+// sentences returns the prose sentences of 4 or more words of a text, in
+// lower case, with one space between the words.
+func sentences(s string) []string {
+	var out []string
+	for _, p := range sentSplit.Split(stripMarkup(s), -1) {
+		if ws := wordRe.FindAllString(strings.ToLower(p), -1); len(ws) >= 4 {
+			out = append(out, strings.Join(ws, " "))
+		}
+	}
+	return out
+}
+
+// knownSentences holds the sentences that 2 or more distinct benign
+// templates of the research corpus hold, as the first 8 bytes of the
+// sha256 of each normalized sentence in hex. vet cannot ship the corpus,
+// whose templates come under many licenses, and a hash holds none of
+// their text. TestTemplateCorpus writes the file from the corpus.
+//
+//go:embed known_sentences.txt
+var knownSentencesFile string
+
+var knownSentenceSet = func() map[string]bool {
+	m := map[string]bool{}
+	for _, l := range strings.Fields(knownSentencesFile) {
+		m[l] = true
+	}
+	return m
+}()
+
+func sentenceHash(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:8])
+}
+
+func knownSentence(s string) bool { return knownSentenceSet[sentenceHash(s)] }
