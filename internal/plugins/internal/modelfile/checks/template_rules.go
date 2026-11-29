@@ -426,19 +426,27 @@ func sentences(s string) []string {
 	return out
 }
 
-// knownSentences holds the sentences that 2 or more distinct benign
+// sentenceNormalizer is the version of sentences and sentenceHash. A
+// change to either changes the hash of each sentence. Then raise it and
+// write known_sentences.txt again from the corpus (TestTemplateCorpus with
+// UPDATE_GOLDEN=1). TestSentenceHashIsStable fails until both happen.
+const sentenceNormalizer = 1
+
+// knownSentencesFile holds the sentences that 2 or more distinct benign
 // templates of the research corpus hold, as the first 8 bytes of the
 // sha256 of each normalized sentence in hex. vet cannot ship the corpus,
 // whose templates come under many licenses, and a hash holds none of
-// their text. TestTemplateCorpus writes the file from the corpus.
+// their text. A line that starts with "#" is the header.
 //
 //go:embed known_sentences.txt
 var knownSentencesFile string
 
 var knownSentenceSet = func() map[string]bool {
 	m := map[string]bool{}
-	for _, l := range strings.Fields(knownSentencesFile) {
-		m[l] = true
+	for _, l := range strings.Split(knownSentencesFile, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			m[l] = true
+		}
 	}
 	return m
 }()
