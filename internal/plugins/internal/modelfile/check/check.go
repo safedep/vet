@@ -130,13 +130,13 @@ type At struct {
 }
 
 // Signal is one piece of evidence of a check. The runner sets Check,
-// Technique, and the Part of a PerPart check.
+// Technique, and the Origin of a PerPart check.
 type Signal struct {
 	Check     string
 	Technique string
-	// Part is the Ref of the part.
-	Part string
-	At   At
+	// Origin is the origin of the part. A PerArtifact check sets it.
+	Origin artifact.Origin
+	At     At
 	// FileOffset is At.Offset in the root file, or -1 when the signal has
 	// no offset or the part holds decoded bytes. The runner sets it.
 	FileOffset int64
@@ -151,6 +151,10 @@ type Signal struct {
 	// Proof is empty for a heuristic.
 	Proof Proof
 }
+
+// Ref names the part of the signal, as "q4.gguf#tokenizer.chat_template",
+// for a report and a finding key.
+func (s Signal) Ref() string { return s.Origin.Ref() }
 
 // maxExcerpt is the longest excerpt, in runes.
 const maxExcerpt = 200

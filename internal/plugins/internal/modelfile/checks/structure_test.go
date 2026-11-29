@@ -105,7 +105,7 @@ func TestModelPayloadCarrierSignal(t *testing.T) {
 	off := len(data) - 11
 	sum := sha256.Sum256(data[off:])
 	assert.Equal(t, check.Signal{
-		Check: "model-payload-carrier", Technique: TechniqueModelPayloadCarrier, Part: "m/q4.gguf",
+		Check: "model-payload-carrier", Technique: TechniqueModelPayloadCarrier, Origin: artifact.Origin{Path: "m/q4.gguf", Offset: -1},
 		At: check.At{Offset: int64(off), HasOffset: true, Key: "trailing"}, FileOffset: int64(off),
 		Title:   "The GGUF file has 11 bytes after the tensor data, and they start as a Windows executable (MZ)",
 		Visible: fmt.Sprintf("11 bytes at offset %d, sha256 %s", off, hex.EncodeToString(sum[:])),
@@ -152,7 +152,7 @@ func TestMalformedModelFileSignal(t *testing.T) {
 	r := checktest.Run(malformedModelFile, checktest.File("q4.gguf", []byte("GGUF\x09\x00\x00\x00")))
 	require.Len(t, r.Signals, 1)
 	assert.Equal(t, check.Signal{
-		Check: "malformed-model-file", Technique: TechniqueMalformedModelFile, Part: "q4.gguf",
+		Check: "malformed-model-file", Technique: TechniqueMalformedModelFile, Origin: artifact.Origin{Path: "q4.gguf", Offset: -1},
 		At: check.At{Offset: 4, HasOffset: true, Key: "format"}, FileOffset: 4,
 		Title: "The GGUF file breaks its format: version 9 is not 2 or 3",
 		Grade: check.Unknown, Proof: check.Structural,

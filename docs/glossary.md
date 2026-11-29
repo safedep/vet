@@ -802,7 +802,8 @@ checks on them.
 _Avoid_: check alone (a doctor check), rule, detector
 
 **Model signal**:
-One piece of evidence of a model check: the part, the place (`check.At`: offset, line and key), a title,
+One piece of evidence of a model check: the origin of the part (`artifact.Origin`, named as
+`path#element` by `Signal.Ref`), the place (`check.At`: offset, line and key), a title,
 the visible text, a grade and a proof. `check.Signal`. The **grade** (`check.Grade`) says what the
 signal shows: `runs-code`, `evasive` or `unknown`. The **proof** (`check.Proof`) says how the check
 knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the check and the grade to

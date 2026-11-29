@@ -70,7 +70,7 @@ func TestRunSelectsParts(t *testing.T) {
 			r := checktest.Run(c, txt, pkl, tmpl)
 			var got []string
 			for _, s := range r.Signals {
-				got = append(got, s.Part)
+				got = append(got, s.Ref())
 			}
 			assert.Equal(t, tc.want, got)
 			assert.False(t, r.Partial, r.Diagnostics)
@@ -82,7 +82,7 @@ func TestRunFillsTheSignal(t *testing.T) {
 	r := checktest.Run(word(info), checktest.File("m.txt", []byte("text\nan evil line\nnext")))
 	require.Len(t, r.Signals, 1)
 	assert.Equal(t, check.Signal{
-		Check: "test-word", Technique: "test-technique", Part: "m.txt",
+		Check: "test-word", Technique: "test-technique", Origin: artifact.Origin{Path: "m.txt", Offset: -1},
 		At: check.At{Offset: 8, HasOffset: true, Key: "evil"}, FileOffset: 8, Title: "evil", Visible: "an evil line",
 		Grade: check.Unknown, Proof: check.Heuristic,
 	}, r.Signals[0])
@@ -97,7 +97,7 @@ func TestPerArtifactCheckSeesEveryPart(t *testing.T) {
 		for _, p := range in.Parts {
 			seen = append(seen, p.Ref())
 		}
-		return []check.Signal{{Part: "a.gguf", Grade: check.RunsCode, Proof: check.Structural}}, nil
+		return []check.Signal{{Origin: artifact.Origin{Path: "a.gguf"}, Grade: check.RunsCode, Proof: check.Structural}}, nil
 	}}
 	r := checktest.Run(c, checktest.File("a.gguf", []byte("GGUF")), checktest.File("b.pkl", []byte{0x80, 0x02}))
 	assert.Equal(t, []string{"a.gguf", "b.pkl"}, seen)

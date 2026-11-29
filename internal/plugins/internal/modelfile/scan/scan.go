@@ -87,8 +87,8 @@ func (r *Result) run(c check.Check, in *check.Input) {
 	for _, sg := range sigs {
 		sg.Check, sg.Technique = c.Info.ID, c.Info.Technique
 		sg.FileOffset = -1
-		if sg.Part == "" && in.Part != nil {
-			sg.Part = in.Part.Ref()
+		if sg.Origin.Path == "" && in.Part != nil {
+			sg.Origin = in.Part.Origin
 			if sg.At.HasOffset {
 				sg.FileOffset = in.Part.FileOffset(sg.At.Offset)
 			}

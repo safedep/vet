@@ -90,14 +90,17 @@ type Part struct {
 	open   func() (io.ReaderAt, error)
 }
 
-// Ref names the part in a signal and a finding key, as
+// Ref names the place in a signal and a finding key, as
 // "model-Q4_K_M.gguf#tokenizer.chat_template".
-func (p *Part) Ref() string {
-	if p.Origin.Element == "" {
-		return p.Origin.Path
+func (o Origin) Ref() string {
+	if o.Element == "" {
+		return o.Path
 	}
-	return p.Origin.Path + "#" + p.Origin.Element
+	return o.Path + "#" + o.Element
 }
+
+// Ref names the part, as Origin.Ref does.
+func (p *Part) Ref() string { return p.Origin.Ref() }
 
 // Open returns the bytes of the part. Every read charges b.
 func (p *Part) Open(b *Budget) (*Blob, error) {

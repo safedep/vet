@@ -181,17 +181,19 @@ func signalsOf(r *scan.Result, path string) []check.Signal {
 	if len(r.Diagnostics) > 0 {
 		reason = ": " + finding.Shorten(r.Diagnostics[0], 200)
 	}
-	return append(slices.Clone(r.Signals), check.Signal{
-		Check: IDPartlyChecked, Part: path, At: check.At{Key: "partly-checked"},
+	s := check.Signal{
+		Check: IDPartlyChecked, At: check.At{Key: "partly-checked"}, FileOffset: -1,
 		Title: "vet checked only part of the model file" + reason, Grade: check.Unknown, Proof: check.Structural,
-	})
+	}
+	s.Origin.Path = path
+	return append(slices.Clone(r.Signals), s)
 }
 
 // signalKey is the identity of a signal across the head and the base
 // version of a file. It leaves out the offset and the line, which an edit
 // elsewhere in the part moves.
 func signalKey(s check.Signal) string {
-	return s.Check + "\x00" + s.Part + "\x00" + s.At.Key + "\x00" + finding.NormalizeSnippet(s.Visible)
+	return s.Check + "\x00" + s.Ref() + "\x00" + s.At.Key + "\x00" + finding.NormalizeSnippet(s.Visible)
 }
 
 // finding returns the finding of a signal on the model file. The part and
@@ -200,12 +202,12 @@ func signalKey(s check.Signal) string {
 // one key, so that each one has its own id.
 func (c *Control) finding(path string, s check.Signal, seen map[string]int) finding.Finding {
 	info := c.byID[s.Check]
-	disc := s.Part + "\x00" + s.At.Key
+	disc := s.Ref() + "\x00" + s.At.Key
 	k := s.Check + "\x00" + disc + "\x00" + finding.NormalizeSnippet(s.Visible)
 	occ := seen[k]
 	seen[k]++
 	locus := finding.Locus{Path: path, Snippet: visible(s.Visible)}
-	if s.Part == path && s.At.Line > 0 {
+	if s.Origin.Element == "" && s.At.Line > 0 {
 		locus.StartLine, locus.EndLine = s.At.Line, s.At.Line
 	}
 	f := finding.ForFile(finding.Meta{
@@ -219,7 +221,7 @@ func (c *Control) finding(path string, s check.Signal, seen map[string]int) find
 
 // where names the part and the place of a signal.
 func where(s check.Signal) string {
-	parts := []string{"part " + visible(s.Part)}
+	parts := []string{"part " + visible(s.Ref())}
 	if s.At.Key != "" {
 		parts = append(parts, "key "+visible(s.At.Key))
 	}

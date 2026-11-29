@@ -59,4 +59,5 @@ func TestEvidenceNamesTheOffsetInTheFile(t *testing.T) {
 	require.NotEmpty(t, fs)
 	off := strings.Index(data, tpl) + strings.Index(tpl, "'<|im_start|>")
 	assert.Equal(t, fmt.Sprintf("part q4.gguf#tokenizer.chat_template, key trigger:What is, line 1 of the part, offset %d of the file", off), fs[0].Evidence[0].Summary)
+	assert.Equal(t, "f-b04dc8c367c5322a", fs[0].ID, "the id of a finding on a part of a file does not change")
 }
