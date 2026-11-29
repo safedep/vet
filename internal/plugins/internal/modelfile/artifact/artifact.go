@@ -1,0 +1,158 @@
+// Package artifact is the model artifact and its parts. A part is one typed
+// piece of a model file, such as the weights, a chat template in the GGUF
+// metadata or a pickle member of a torch zip. A check reads parts through
+// views and never opens a file itself.
+package artifact
+
+import (
+	"bytes"
+	"errors"
+	"io"
+)
+
+// Kind is the role of a part in a model.
+type Kind string
+
+const (
+	Weights      Kind = "weights"
+	ChatTemplate Kind = "chat-template"
+	Tokenizer    Kind = "tokenizer"
+	Config       Kind = "config"
+	// Container holds other files, such as a 7z or an xz wrapper.
+	Container Kind = "container"
+)
+
+// Format is the byte format of a part.
+type Format string
+
+const (
+	FormatGGUF        Format = "gguf"
+	FormatSafetensors Format = "safetensors"
+	// FormatPyTorch is the format that a torch.save file name claims. Its
+	// content is a zip or a legacy pickle, so it is never the content
+	// format of a part.
+	FormatPyTorch Format = "pytorch"
+	FormatPickle  Format = "pickle"
+	FormatZip     Format = "zip"
+	Format7z      Format = "7z"
+	FormatXZ      Format = "xz"
+	FormatGzip    Format = "gzip"
+	FormatBzip2   Format = "bzip2"
+	FormatJSON    Format = "json"
+	FormatText    Format = "text"
+)
+
+// Dialect is the template language of a chat template.
+type Dialect string
+
+const (
+	DialectJinja      Dialect = "jinja"
+	DialectGoTemplate Dialect = "go-template"
+)
+
+// Origin is the place of a part in the scanned tree.
+type Origin struct {
+	// Path is the slash path of the file in the target. Pull request mode
+	// pairs the parts of the head and the base by it.
+	Path string
+	// Element is the place inside the file: a GGUF key, a JSON pointer or
+	// a zip member. It is empty for a whole file.
+	Element string
+	// Offset is the start of the part in the file when the part is a byte
+	// range of it, else -1.
+	Offset int64
+}
+
+// Part is one typed piece of a model. Its bytes load on demand.
+type Part struct {
+	Kind Kind
+	// Format is the format of the content. Named is the format that the
+	// file name claims. A check compares them to find a disguised file.
+	Format  Format
+	Named   Format
+	Dialect Dialect
+	Origin  Origin
+	// Parent is the part that holds this part, or nil for a file.
+	Parent *Part
+	Size   int64
+	open   func() (io.ReaderAt, error)
+}
+
+// Ref names the part in a signal and a finding key, as
+// "model-Q4_K_M.gguf#tokenizer.chat_template".
+func (p *Part) Ref() string {
+	if p.Origin.Element == "" {
+		return p.Origin.Path
+	}
+	return p.Origin.Path + "#" + p.Origin.Element
+}
+
+// Open returns the bytes of the part. Every read charges b.
+func (p *Part) Open(b *Budget) (*Blob, error) {
+	r, err := p.open()
+	if err != nil {
+		return nil, err
+	}
+	return &Blob{r: r, size: p.Size, budget: b}, nil
+}
+
+// Range returns the part that is the byte range [off, off+n) of p, such
+// as a chat template in the GGUF metadata. A signal offset in the child
+// then maps back into the file.
+func (p *Part) Range(c Class, element string, off, n int64) *Part {
+	return &Part{
+		Kind: c.Kind, Format: c.Format, Named: c.Format, Dialect: c.Dialect, Parent: p, Size: n,
+		Origin: Origin{Path: p.Origin.Path, Element: element, Offset: off},
+		open: func() (io.ReaderAt, error) {
+			r, err := p.open()
+			if err != nil {
+				return nil, err
+			}
+			return io.NewSectionReader(r, off, n), nil
+		},
+	}
+}
+
+// Decoded returns a part of p whose bytes vet decoded, such as a JSON
+// string or an inflated zip member. It is not a byte range of the file.
+func (p *Part) Decoded(c Class, element string, data []byte) *Part {
+	return &Part{
+		Kind: c.Kind, Format: c.Format, Named: c.Format, Dialect: c.Dialect, Parent: p, Size: int64(len(data)),
+		Origin: Origin{Path: p.Origin.Path, Element: element, Offset: -1},
+		open:   memory(data),
+	}
+}
+
+// Memory returns a part of a file with its bytes in memory, classified by
+// its content and its path. Tests use it.
+func Memory(path string, data []byte) *Part {
+	c := Classify(data, path)
+	return &Part{
+		Kind: c.Kind, Format: c.Format, Named: c.Named, Dialect: c.Dialect, Size: int64(len(data)),
+		Origin: Origin{Path: path, Offset: -1}, open: memory(data),
+	}
+}
+
+func memory(data []byte) func() (io.ReaderAt, error) {
+	return func() (io.ReaderAt, error) { return bytes.NewReader(data), nil }
+}
+
+// Artifact is one model: the parts of its files. P0a reads one local file,
+// so an artifact holds one file part.
+type Artifact struct {
+	Name  string
+	Parts []*Part
+	// Unread lists the files that vet could not give as parts. A scan of
+	// an artifact with one is partly checked, never clean.
+	Unread  []string
+	closers []io.Closer
+}
+
+// Close closes the files of the artifact.
+func (a *Artifact) Close() error {
+	var errs []error
+	for _, c := range a.closers {
+		errs = append(errs, c.Close())
+	}
+	return errors.Join(errs...)
+}
