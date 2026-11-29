@@ -41,6 +41,13 @@ const (
 	FormatJSON    Format = "json"
 	FormatText    Format = "text"
 
+	// FormatZlib, FormatLZMA and FormatTar have a magic that is too short
+	// or too far from the start to classify a file of any name. ByContent
+	// leaves them out, and only the container view tells them apart.
+	FormatZlib Format = "zlib"
+	FormatLZMA Format = "lzma"
+	FormatTar  Format = "tar"
+
 	// FormatNumpy is a NumPy array file. An array of the object dtype
 	// holds a pickle stream.
 	FormatNumpy Format = "npy"

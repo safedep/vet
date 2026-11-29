@@ -33,7 +33,7 @@ var unsafePickle = check.Check{
 func runUnsafePickle(in *check.Input) ([]check.Signal, error) {
 	// A part that a file name calls a pickle can hold a wrapper or a zip.
 	// The container check and the split read those.
-	if a, err := container.Of(in.Views, in.Part); err == nil && a.Format != artifact.FormatPickle && (a.Format != "" || a.Zip != nil) {
+	if a, err := container.Of(in.Views, in.Part); err == nil && a.Container() {
 		return nil, nil
 	}
 	an, err := pickle.Of(in.Views, in.Part)

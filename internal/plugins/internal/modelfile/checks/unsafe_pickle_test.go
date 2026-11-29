@@ -1,7 +1,9 @@
 package checks
 
 import (
+	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,6 +112,47 @@ func TestUnsafePickleGrades(t *testing.T) {
 			got, partial := runPickle(t, "model.pkl", []byte(tc.data))
 			assert.Equal(t, tc.want, got)
 			assert.False(t, partial)
+		})
+	}
+}
+
+// TestUnsafePickleOfALegacyTorchTar grades the pickle streams of the tar
+// format of torch.save, which torch.load still reads. A member that is not
+// a pickle stays unread, and its bytes cost no read.
+func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
+	clean := checktest.Pickle("collections.OrderedDict", "torch._utils._rebuild_tensor_v2", "torch.FloatStorage")
+	weights := bytes.Repeat([]byte{0xa5}, 1<<20)
+	cases := []struct {
+		name    string
+		members []checktest.TarMember
+		want    []string
+	}{
+		{"a payload in the pickle member", []checktest.TarMember{
+			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
+			{Name: "pickle", Data: checktest.Pickle("os.system")},
+			{Name: "storages", Data: append(slices.Clone(clean), weights...)},
+			{Name: "tensors", Data: clean},
+		}, []string{"unsafe-pickle runs-code os.system"}},
+		{"a payload in the count of the storages", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: append(checktest.Pickle("subprocess.Popen"), weights...)},
+		}, []string{"unsafe-pickle runs-code subprocess.Popen"}},
+		{"a clean file", []checktest.TarMember{
+			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: append(slices.Clone(clean), weights...)},
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := checktest.Run(unsafePickle, checktest.File("model.pt", checktest.Tar(tc.members...)))
+			assert.False(t, r.Partial, r.Diagnostics)
+			var got []string
+			for _, s := range r.Signals {
+				got = append(got, s.Check+" "+string(s.Grade)+" "+s.At.Key)
+			}
+			assert.Equal(t, tc.want, got)
+			assert.Less(t, r.Bytes, int64(len(weights)), "vet skips the raw storage bytes")
 		})
 	}
 }

@@ -329,7 +329,7 @@ never unpickles a file and never renders a template.
 | --- | --- |
 | `*.gguf` | the header, the metadata keys and the chat templates in them |
 | `*.safetensors` | the JSON header and the layout of the tensor data |
-| `*.bin`, `*.pt`, `*.pth`, `*.ckpt` | the zip central directory and the pickle members of a torch file, or a legacy pickle |
+| `*.bin`, `*.pt`, `*.pth`, `*.ckpt` | the zip central directory and the pickle members of a torch file, the members of the legacy tar format, or a legacy pickle |
 | `*.pkl`, `*.pickle`, `*.joblib`, `*.dill` | the pickle stream, also in a zlib, gzip or bzip2 wrapper |
 | `*.npy`, `*.npz` | the pickle stream of an object array |
 | `tokenizer_config.json`, `chat_template.json`, `chat_template.jinja` | the chat templates |

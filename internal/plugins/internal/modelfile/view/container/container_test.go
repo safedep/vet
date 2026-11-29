@@ -1,6 +1,7 @@
 package container
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
@@ -178,14 +179,14 @@ func TestWrappers(t *testing.T) {
 		parts   []string
 		problem string
 	}{
-		{"zlib", zl, FormatZlib, []string{`m.joblib#zlib pickle ` + mal}, ""},
+		{"zlib", zl, artifact.FormatZlib, []string{`m.joblib#zlib pickle ` + mal}, ""},
 		{"gzip", gz, artifact.FormatGzip, []string{`m.joblib#gzip pickle ` + mal}, ""},
 		{"bzip2", []byte(bz2), artifact.FormatBzip2, []string{`m.joblib#bzip2 pickle ` + mal}, ""},
 		{"broken gzip keeps the start", gz[:len(gz)-12], artifact.FormatGzip, []string{`m.joblib#gzip pickle ` + mal[:len(mal)-2]}, "the gzip wrapper"},
 		{"npy object array", []byte(npy("|O", mal)), artifact.FormatNumpy, []string{`m.joblib#npy-object pickle ` + mal}, ""},
 		{"npy float array", []byte(npy("<f8", "\x00\x00\x00\x00\x00\x00\x00\x00")), artifact.FormatNumpy, nil, ""},
 		{"xz", []byte("\xfd7zXZ\x00\x00\x04"), artifact.FormatXZ, nil, "vet does not unpack the xz wrapper"},
-		{"lzma", []byte("\x5d\x00\x00\x80\x00\xff\xff"), FormatLZMA, nil, "vet does not unpack the lzma wrapper"},
+		{"lzma", []byte("\x5d\x00\x00\x80\x00\xff\xff"), artifact.FormatLZMA, nil, "vet does not unpack the lzma wrapper"},
 		{"7z", []byte("7z\xbc\xaf\x27\x1c\x00\x04"), artifact.Format7z, nil, "vet does not unpack the 7z wrapper"},
 		{"raw pickle", []byte(mal), artifact.FormatPickle, nil, ""},
 	}
@@ -203,6 +204,59 @@ func TestWrappers(t *testing.T) {
 	}
 }
 
+func tarOf(t testing.TB, members ...member) []byte {
+	var buf bytes.Buffer
+	w := tar.NewWriter(&buf)
+	for _, m := range members {
+		require.NoError(t, w.WriteHeader(&tar.Header{Name: m.name, Mode: 0o644, Size: int64(len(m.data)), Typeflag: tar.TypeReg}))
+		_, err := w.Write([]byte(m.data))
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+func TestLegacyTorchTar(t *testing.T) {
+	cases := []struct {
+		name    string
+		data    []byte
+		parts   []string
+		problem string
+	}{
+		{
+			"the members that torch.load unpickles", tarOf(t, member{"sys_info", "}q\x00.", 0}, member{"pickle", mal, 0}, member{"storages", mal + "\xa5\xa5", 0}, member{"README", "(text", 0}),
+			[]string{"m.pt#sys_info pickle }q\x00.", "m.pt#pickle pickle " + mal, "m.pt#storages pickle " + mal + "\xa5\xa5"},
+			"",
+		},
+		{"a cut archive", tarOf(t, member{"pickle", mal, 0}, member{"tensors", mal, 0})[:1030], []string{"m.pt#pickle pickle " + mal}, "the tar archive"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, got := parts(t, "m.pt", tc.data)
+			assert.Equal(t, artifact.FormatTar, a.Format)
+			assert.True(t, a.Container())
+			assert.Equal(t, tc.parts, got)
+			if tc.problem == "" {
+				assert.Empty(t, a.Problems)
+			} else {
+				assert.ErrorContains(t, errors.Join(a.Problems...), tc.problem)
+			}
+		})
+	}
+}
+
+// TestUnreadContainerIsAProblem gives a part whose first bytes show a
+// format that the view does not read. The part is partly checked, never a
+// clean pickle.
+func TestUnreadContainerIsAProblem(t *testing.T) {
+	p := artifact.Memory("m.pt", []byte("GGUF\x03\x00\x00\x00"))
+	p.Format = artifact.FormatPickle
+	a, err := Of(session(), p)
+	require.NoError(t, err)
+	assert.True(t, a.Container())
+	assert.ErrorContains(t, errors.Join(a.Problems...), "vet does not read the gguf container")
+}
+
 func TestBrokenZipIsAProblem(t *testing.T) {
 	data := zipOf(t, torch...)
 	a, _ := parts(t, "m.pt", data[:len(data)-30])
@@ -217,6 +271,7 @@ func FuzzContainer(f *testing.F) {
 	f.Add(zipOf(f, torch...))
 	f.Add(zipOf(f, member{"b.npy", npy("|O", mal), zip.Deflate}))
 	f.Add([]byte(bz2))
+	f.Add(tarOf(f, member{"pickle", mal, 0}, member{"storages", mal + "\xa5", 0}))
 	f.Add([]byte(npy("|O", mal)))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var before, after runtime.MemStats

@@ -1,9 +1,10 @@
 // Package container is the view of the files that hold pickle streams: a
-// torch zip, a NumPy array or archive, and the zlib, gzip and bzip2
-// wrappers of joblib. It reads a zip from its central directory by range
-// reads, compares the central directory with the local headers, and finds
-// each member that holds a pickle. It finds a 7z, an xz or an lzma wrapper
-// by its magic and does not unpack it.
+// torch zip, the legacy tar format of torch.save, a NumPy array or
+// archive, and the zlib, gzip and bzip2 wrappers of joblib. It reads a
+// zip from its central directory by range reads, compares the central
+// directory with the local headers, and finds each member that holds a
+// pickle. It finds a 7z, an xz or an lzma wrapper by its magic and does
+// not unpack it. A format that it finds and does not read is a problem.
 package container
 
 import (
@@ -26,17 +27,9 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
-// The formats that only this view tells apart. ByContent leaves them out,
-// because their magic is too short to classify a file of any name.
-const (
-	FormatZlib artifact.Format = "zlib"
-	FormatLZMA artifact.Format = "lzma"
-	FormatTar  artifact.Format = "tar"
-)
-
 // Opaque lists the wrappers that vet finds by their magic and does not
 // unpack.
-var Opaque = []artifact.Format{artifact.Format7z, artifact.FormatXZ, FormatLZMA}
+var Opaque = []artifact.Format{artifact.Format7z, artifact.FormatXZ, artifact.FormatLZMA}
 
 // sniffLen is the count of bytes that the view reads at the start of a
 // part and of a member.
@@ -99,11 +92,11 @@ func Sniff(h []byte) artifact.Format {
 	}
 	switch {
 	case bytes.HasPrefix(h, []byte{0x5d, 0x00, 0x00}):
-		return FormatLZMA
+		return artifact.FormatLZMA
 	case len(h) >= 2 && h[0] == 0x78 && (uint16(h[0])<<8|uint16(h[1]))%31 == 0:
-		return FormatZlib
+		return artifact.FormatZlib
 	case len(h) > 262 && string(h[257:262]) == "ustar":
-		return FormatTar
+		return artifact.FormatTar
 	case len(h) > 0 && strings.IndexByte("(c]}", h[0]) >= 0:
 		return artifact.FormatPickle
 	}
@@ -131,14 +124,16 @@ func parse(b *artifact.Blob) (*Archive, error) {
 		} else if m != nil {
 			a.Members = append(a.Members, *m)
 		}
-	case artifact.FormatGzip, FormatZlib, artifact.FormatBzip2:
+	case artifact.FormatGzip, artifact.FormatZlib, artifact.FormatBzip2:
 		data, err := decode(a.Format, bufio.NewReaderSize(io.NewSectionReader(b, 0, b.Size()), 64<<10))
 		if err != nil {
 			a.Problems = append(a.Problems, fmt.Errorf("the %s wrapper: %w", a.Format, err))
 		}
 		a.Members = append(a.Members, Member{Name: string(a.Format), Data: data})
 		return a, budgetErr(err)
-	case artifact.Format7z, artifact.FormatXZ, FormatLZMA:
+	case artifact.FormatTar:
+		return a, a.scanTar(b)
+	case artifact.Format7z, artifact.FormatXZ, artifact.FormatLZMA:
 		a.Problems = append(a.Problems, fmt.Errorf("vet does not unpack the %s wrapper, so it did not check what the wrapper holds", a.Format))
 	case "":
 		// Python's zipfile finds a zip from its end record, so bytes before
@@ -146,8 +141,21 @@ func parse(b *artifact.Blob) (*Archive, error) {
 		if z, err := openZip(b, b.Size()); err == nil && len(z.Entries) > 0 {
 			return a, a.scanZip(b, z)
 		}
+	case artifact.FormatPickle:
+	default:
+		// A format that the view sniffs and does not read must not pass as
+		// a clean pickle.
+		a.Problems = append(a.Problems, fmt.Errorf("vet does not read the %s container, so it did not check what the container holds", a.Format))
 	}
 	return a, nil
+}
+
+// Container reports whether the part is a container or a wrapper, and not
+// a bare pickle stream. The split gives the pickle streams of a container
+// as parts of their own, so a check of a pickle stream skips the
+// container.
+func (a *Archive) Container() bool {
+	return a.Format != artifact.FormatPickle && (a.Format != "" || a.Zip != nil)
 }
 
 // budgetErr returns err when it is a budget error. A view that ran out of
@@ -283,7 +291,7 @@ func decode(f artifact.Format, r io.Reader) ([]byte, error) {
 	switch f {
 	case artifact.FormatGzip:
 		rd, err = gzip.NewReader(r)
-	case FormatZlib:
+	case artifact.FormatZlib:
 		rd, err = zlib.NewReader(r)
 	case artifact.FormatBzip2:
 		rd = bzip2.NewReader(r)
