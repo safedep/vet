@@ -828,7 +828,10 @@ The lists that grade the globals of a pickle stream, in
 `internal/plugins/internal/modelfile/checks/pickle_globals.go`: the exact allowlist, the framework
 class prefixes, the strong set that runs code, the denylist of picklescan, and the globals that the
 check grades by each call. `pickleGlobalsVersion` changes with each list, and the `unsafe-pickle`
-check folds it into its version. The allowlist matches only an exact module and name, never a prefix.
+check folds it into its version, and `pickleGlobalsHashes` pins each version to a hash of the lists.
+The allowlist matches only an exact module and name, never a prefix. Only the framework classes match
+by a module prefix (`pickleFrameworks`), and only for a name of one segment in CapWords, such as
+`torch.nn.modules.linear.Linear`. A function of a framework module does not match.
 _Avoid_: safe list, denylist alone
 
 **Zip differential**:

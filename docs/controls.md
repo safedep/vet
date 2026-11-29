@@ -363,6 +363,19 @@ the confidence from the proof.
 An `unknown` pickle global is low. Of 168 real pickle files, 12 use globals that vet does not know,
 from libraries such as pyannote, flair and rdkit.
 
+The default severity of a model control in the reference below is the severity of the strongest
+grade of its check. A finding of a weaker signal of the same control gets a lower severity.
+
+| Control | Severity of its findings |
+| --- | --- |
+| `poisoned-chat-template` | up to critical: critical for a path to Python internals, high for each other rule |
+| `chat-template-review` | medium |
+| `unsafe-pickle` | up to critical: critical for a call that runs code, high for a stream that breaks after one, low for a global or a method that vet does not know |
+| `evasive-model-archive` | high |
+| `model-payload-carrier` | up to critical: critical for an executable in bytes that the loader does not read, high for another file format there or for a magic that does not match the file name, medium for other bytes, a file with no tensors or a small file |
+| `malformed-model-file` | up to high: high for a key that the file holds twice, a field over a limit of vet or a chat template that is not a string, medium for a broken format or tensors that are not aligned |
+| `model-partly-checked` | medium |
+
 | Proof | Confidence |
 | --- | --- |
 | `structural` | high |
