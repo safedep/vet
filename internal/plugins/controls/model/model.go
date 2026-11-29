@@ -52,7 +52,7 @@ var partlyChecked = check.Info{
 	Title:       "Model file that vet checked only in part",
 	Description: "vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.",
 	Remediation: "Check the file with another scanner, or get the model in the safetensors format from its publisher.",
-	Grade:       check.Unknown,
+	MaxGrade:    check.Unknown,
 }
 
 // Options are plugins.model.options.
@@ -83,8 +83,8 @@ func newControl(list []check.Check) (*Control, error) {
 		switch {
 		case i.ID == "" || i.Title == "" || i.Description == "" || i.Remediation == "":
 			return nil, fmt.Errorf("model check %q needs an id, a title, a description and a remediation", i.ID)
-		case !i.Grade.Valid():
-			return nil, fmt.Errorf("model check %s has the grade %q, which the model control does not map", i.ID, i.Grade)
+		case !i.MaxGrade.Valid():
+			return nil, fmt.Errorf("model check %s has the max grade %q, which the model control does not map", i.ID, i.MaxGrade)
 		case ch.Run == nil:
 			return nil, fmt.Errorf("model check %s has no Run", i.ID)
 		}
@@ -93,7 +93,7 @@ func newControl(list []check.Check) (*Control, error) {
 		}
 		c.byID[i.ID] = i
 		info := plugin.ControlInfo{
-			ID: i.ID, Family: finding.FamilyModel, Severity: severity(i.ID, i.Grade),
+			ID: i.ID, Family: finding.FamilyModel, Severity: severity(i.ID, i.MaxGrade),
 			Title: i.Title, Description: i.Description, Attack: attacks[i.ID],
 		}
 		if info.Attack {

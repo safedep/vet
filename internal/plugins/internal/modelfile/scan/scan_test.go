@@ -39,7 +39,7 @@ func word(info check.Info) check.Check {
 					break
 				}
 				i += off
-				out = append(out, check.Signal{At: check.At{Offset: int64(i), HasOffset: true, Key: "evil"}, Title: "evil", Visible: check.Excerpt(s, i)})
+				out = append(out, check.Signal{At: check.At{Offset: int64(i), HasOffset: true, Key: "evil"}, Title: "evil", Visible: check.Excerpt(s, i), Grade: check.Unknown})
 				off = i + 1
 			}
 			return out, nil
@@ -47,7 +47,7 @@ func word(info check.Info) check.Check {
 	}
 }
 
-var info = check.Info{ID: "test-word", Technique: "test-technique", Grade: check.Unknown}
+var info = check.Info{ID: "test-word", Technique: "test-technique", MaxGrade: check.Unknown}
 
 func TestRunSelectsParts(t *testing.T) {
 	txt := checktest.File("m.txt", []byte("text evil"))
@@ -92,7 +92,9 @@ func TestRunFillsTheSignal(t *testing.T) {
 
 func TestPerArtifactCheckSeesEveryPart(t *testing.T) {
 	var seen []string
-	c := check.Check{Info: info, Scope: check.PerArtifact, Run: func(in *check.Input) ([]check.Signal, error) {
+	strong := info
+	strong.MaxGrade = check.RunsCode
+	c := check.Check{Info: strong, Scope: check.PerArtifact, Run: func(in *check.Input) ([]check.Signal, error) {
 		assert.Nil(t, in.Part)
 		for _, p := range in.Parts {
 			seen = append(seen, p.Ref())
@@ -146,10 +148,37 @@ func TestRunGivesPartialNotClean(t *testing.T) {
 
 func TestChecksShareOneView(t *testing.T) {
 	s := view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: 100, Reads: 10}))
-	second := word(check.Info{ID: "test-word-2", Grade: check.Unknown})
+	second := word(check.Info{ID: "test-word-2", MaxGrade: check.Unknown})
 	a := &artifact.Artifact{Parts: []*artifact.Part{checktest.File("m.txt", []byte("text evil"))}}
 	r := scan.Run(context.Background(), s, a, split.All(), []check.Check{word(info), second})
 	assert.Len(t, r.Signals, 2)
 	assert.Equal(t, 1, s.Builds("text"))
 	assert.Equal(t, int64(1), r.Reads)
+}
+
+// TestRunRejectsABadGrade turns a signal with no grade, or with a grade
+// above the strongest grade of its check, into an error. A typo in a check
+// then leaves the file partly checked, and gives no critical finding from
+// a check that can only give a weak one.
+func TestRunRejectsABadGrade(t *testing.T) {
+	cases := []struct {
+		name  string
+		grade check.Grade
+		diag  string
+	}{
+		{"no grade", "", `test-word on m.txt: a signal has the grade "", not one up to unknown`},
+		{"above the strongest grade", check.RunsCode, `test-word on m.txt: a signal has the grade "runs-code", not one up to unknown`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := check.Check{Info: info, Run: func(*check.Input) ([]check.Signal, error) {
+				return []check.Signal{{Title: "bad", Grade: tc.grade}, {Title: "good", Grade: check.Unknown}}, nil
+			}}
+			r := checktest.Run(c, checktest.File("m.txt", []byte("text")))
+			assert.True(t, r.Partial)
+			require.Len(t, r.Signals, 1)
+			assert.Equal(t, "good", r.Signals[0].Title)
+			assert.Equal(t, []string{tc.diag}, r.Diagnostics)
+		})
+	}
 }

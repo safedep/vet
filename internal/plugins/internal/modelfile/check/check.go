@@ -37,8 +37,16 @@ const (
 	Unknown Grade = "unknown"
 )
 
+// grades are the grades from the weakest to the strongest.
+var grades = []Grade{Unknown, Evasive, RunsCode}
+
 // Valid reports whether the grade is in the closed set.
-func (g Grade) Valid() bool { return slices.Contains([]Grade{RunsCode, Evasive, Unknown}, g) }
+func (g Grade) Valid() bool { return slices.Contains(grades, g) }
+
+// Within reports whether g is a valid grade at most as strong as max.
+func (g Grade) Within(max Grade) bool {
+	return g.Valid() && slices.Index(grades, g) <= slices.Index(grades, max)
+}
 
 // Proof is how a check knows what a signal shows. The model control maps it
 // to the confidence of the finding.
@@ -77,10 +85,10 @@ type Info struct {
 	// Technique is the attack technique that the check finds. The control
 	// names it only when the control id is an attack control.
 	Technique string
-	// Grade is the strongest grade that the check gives. It sets the
-	// default severity of the control id, and a signal with no grade gets
-	// it.
-	Grade Grade
+	// MaxGrade is the strongest grade that the check gives. It sets the
+	// default severity of the control id. The runner rejects a signal with
+	// no grade or with a stronger one.
+	MaxGrade Grade
 }
 
 // Check is one model check. It is a value in a list, not a plugin.
@@ -146,7 +154,7 @@ type Signal struct {
 	// Visible is the text that a reader of the part sees at the place. The
 	// control escapes it and defangs its URLs. It never holds payload bytes.
 	Visible string
-	// Grade is empty for the grade of the check.
+	// Grade is what the signal shows. Each signal sets it.
 	Grade Grade
 	// Proof is empty for a heuristic.
 	Proof Proof

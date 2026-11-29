@@ -23,7 +23,7 @@ var unsafePickle = check.Check{
 			"vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.",
 		Remediation: "Do not load the file. Get the model in the safetensors format from its publisher, or load it with torch.load(weights_only=True) after you read what the finding names.",
 		Technique:   "unsafe-pickle",
-		Grade:       check.RunsCode,
+		MaxGrade:    check.RunsCode,
 	},
 	Formats: []artifact.Format{artifact.FormatPickle},
 	Version: 1000 + pickleGlobalsVersion,

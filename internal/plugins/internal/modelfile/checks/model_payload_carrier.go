@@ -49,7 +49,7 @@ var modelPayloadCarrier = check.Check{
 			"The technique is MITRE ATT&CK T1027.009.",
 		Remediation: "Do not load the model. Get the model from its original publisher, and compare the sha256 of the file with the one that the publisher gives.",
 		Technique:   TechniqueModelPayloadCarrier,
-		Grade:       check.RunsCode,
+		MaxGrade:    check.RunsCode,
 	},
 	Version: 1,
 	Run: func(in *check.Input) ([]check.Signal, error) {

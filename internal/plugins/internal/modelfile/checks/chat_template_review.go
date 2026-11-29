@@ -22,7 +22,7 @@ var chatTemplateReview = check.Check{
 			"vet also gives this finding for a template that it cannot parse, because it cannot show that the template is safe.",
 		Remediation: "Read the text and the condition in the chat template. Compare the template with the template of the base model.",
 		Technique:   TechniquePoisonedChatTemplate,
-		Grade:       check.Unknown,
+		MaxGrade:    check.Unknown,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
 	Version: 1,

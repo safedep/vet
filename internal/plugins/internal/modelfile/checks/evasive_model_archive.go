@@ -23,7 +23,7 @@ var evasiveModelArchive = check.Check{
 			"MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.",
 		Remediation: "Do not load the file. Get the model in the safetensors format from its publisher, or ask the publisher why the archive has this shape.",
 		Technique:   "evasive-model-archive",
-		Grade:       check.Evasive,
+		MaxGrade:    check.Evasive,
 	},
 	Version: 1,
 	Run:     runEvasiveModelArchive,

@@ -43,7 +43,7 @@ var poisonedChatTemplate = check.Check{
 		Remediation: "Do not load the model. Compare its chat template with the template of the base model, " +
 			"or get the model from its original publisher.",
 		Technique: TechniquePoisonedChatTemplate,
-		Grade:     check.RunsCode,
+		MaxGrade:  check.RunsCode,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
 	Version: 1,
@@ -53,11 +53,6 @@ var poisonedChatTemplate = check.Check{
 			return nil, err
 		}
 		out := slices.Concat(r.ssti(), r.shell(), r.urls(), r.trigger(), r.directive(), r.toolCall())
-		for i := range out {
-			if out[i].Grade == "" {
-				out[i].Grade = check.Evasive
-			}
-		}
 		if !r.f.Complete {
 			return out, errIncomplete
 		}

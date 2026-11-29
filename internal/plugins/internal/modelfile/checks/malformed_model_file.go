@@ -28,7 +28,7 @@ var malformedModelFile = check.Check{
 			"An attacker builds such a file so that a scanner and a loader see different models. A file that ends early can also be a broken download.",
 		Remediation: "Do not load the model. Get the model from its original publisher, and compare the sha256 of the file with the one that the publisher gives.",
 		Technique:   TechniqueMalformedModelFile,
-		Grade:       check.Evasive,
+		MaxGrade:    check.Evasive,
 	},
 	Formats: []artifact.Format{artifact.FormatGGUF, artifact.FormatSafetensors},
 	Version: 2,

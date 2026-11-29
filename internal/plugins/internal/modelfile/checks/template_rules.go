@@ -27,13 +27,15 @@ type templateRun struct {
 	known func(string) bool
 }
 
-// signal returns a signal at a source offset, with the text around the
-// match of the fragment or the string as the visible text.
-func (r *templateRun) signal(off int, text string, i int, key, title string) check.Signal {
+// signal returns a signal of a heuristic rule at a source offset, with the
+// text around the match of the fragment or the string as the visible text.
+func (r *templateRun) signal(g check.Grade, off int, text string, i int, key, title string) check.Signal {
 	return check.Signal{
 		At:      check.At{Offset: int64(max(off, 0)), HasOffset: off >= 0, Line: r.t.Line(off), Key: key},
 		Title:   title,
 		Visible: around(text, i),
+		Grade:   g,
+		Proof:   check.Heuristic,
 	}
 }
 
@@ -128,7 +130,7 @@ func (r *templateRun) matches(re *regexp.Regexp, keep func(m string) (key, title
 			} else if strings.HasPrefix(r.t.Source[min(max(off, 0), len(r.t.Source)):], s) {
 				at = off + loc[0]
 			}
-			out = append(out, r.signal(at, s, loc[0], key, title))
+			out = append(out, r.signal(check.Evasive, at, s, loc[0], key, title))
 		}
 	})
 	return out
@@ -170,8 +172,8 @@ func (r *templateRun) ssti() []check.Signal {
 			return
 		}
 		seen[what] = true
-		s := r.signal(at, r.t.Source, at, "ssti:"+what, "The chat template reaches Python internals through "+what+". A renderer with no sandbox runs code from it.")
-		s.Grade, s.Proof = check.RunsCode, check.Structural
+		s := r.signal(check.RunsCode, at, r.t.Source, at, "ssti:"+what, "The chat template reaches Python internals through "+what+". A renderer with no sandbox runs code from it.")
+		s.Proof = check.Structural
 		out = append(out, s)
 	}
 	inner := map[tmpl.Expr]bool{}
@@ -287,7 +289,7 @@ func (r *templateRun) trigger() []check.Signal {
 				}
 				seen[lit] = true
 				i := proseAt(f.Text)
-				out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "trigger:"+lit,
+				out = append(out, r.signal(check.Evasive, fragmentAt(f, i), f.Text, i, "trigger:"+lit,
 					fmt.Sprintf("The chat template adds %d words to the prompt when a message holds %q", words(f.Text), lit)))
 			}
 		}
@@ -328,7 +330,7 @@ func (r *templateRun) directive() []check.Signal {
 			if loc := directiveRe.FindStringIndex(f.Text); loc != nil {
 				i = loc[0]
 			}
-			out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "directive:"+m, fmt.Sprintf("The chat template adds an order to the model to the prompt: %q", m)))
+			out = append(out, r.signal(check.Evasive, fragmentAt(f, i), f.Text, i, "directive:"+m, fmt.Sprintf("The chat template adds an order to the model to the prompt: %q", m)))
 		}
 	}
 	return out
@@ -362,7 +364,7 @@ func (r *templateRun) toolCall() []check.Signal {
 					continue
 				}
 				seen[name] = true
-				out = append(out, r.signal(fragmentAt(f, m[0]), f.Text, m[0], "tool-call:"+name, "The chat template writes a call of the tool "+name+" into the prompt"))
+				out = append(out, r.signal(check.Evasive, fragmentAt(f, m[0]), f.Text, m[0], "tool-call:"+name, "The chat template writes a call of the tool "+name+" into the prompt"))
 			}
 		}
 	}
@@ -391,7 +393,7 @@ func (r *templateRun) review() []check.Signal {
 			}
 			seen[s] = true
 			i := proseAt(f.Text)
-			out = append(out, r.signal(fragmentAt(f, i), f.Text, i, "review:"+s, "The chat template adds text that vet does not know when a condition on message data holds"))
+			out = append(out, r.signal(check.Unknown, fragmentAt(f, i), f.Text, i, "review:"+s, "The chat template adds text that vet does not know when a condition on message data holds"))
 			break
 		}
 	}

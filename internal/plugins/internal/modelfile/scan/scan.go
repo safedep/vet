@@ -78,13 +78,13 @@ func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, splitters [
 func (r *Result) run(c check.Check, in *check.Input) {
 	sigs, err := safeRun(c, in)
 	if err != nil {
-		where := "the artifact"
-		if in.Part != nil {
-			where = in.Part.Ref()
-		}
-		r.note(fmt.Errorf("%s on %s: %w", c.Info.ID, where, err))
+		r.note(fmt.Errorf("%s on %s: %w", c.Info.ID, where(in), err))
 	}
 	for _, sg := range sigs {
+		if !sg.Grade.Within(c.Info.MaxGrade) {
+			r.note(fmt.Errorf("%s on %s: a signal has the grade %q, not one up to %s", c.Info.ID, where(in), sg.Grade, c.Info.MaxGrade))
+			continue
+		}
 		sg.Check, sg.Technique = c.Info.ID, c.Info.Technique
 		sg.FileOffset = -1
 		if sg.Origin.Path == "" && in.Part != nil {
@@ -93,14 +93,18 @@ func (r *Result) run(c check.Check, in *check.Input) {
 				sg.FileOffset = in.Part.FileOffset(sg.At.Offset)
 			}
 		}
-		if sg.Grade == "" {
-			sg.Grade = c.Info.Grade
-		}
 		if sg.Proof == "" {
 			sg.Proof = check.Heuristic
 		}
 		r.Signals = append(r.Signals, sg)
 	}
+}
+
+func where(in *check.Input) string {
+	if in.Part == nil {
+		return "the artifact"
+	}
+	return in.Part.Ref()
 }
 
 // safeRun runs a check and turns a panic into an error. A view parses

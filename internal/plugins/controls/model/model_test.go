@@ -35,7 +35,7 @@ func marker(grade check.Grade, proof check.Proof) check.Check {
 	return check.Check{
 		Info: check.Info{
 			ID: "test-marker", Title: "Marker in a model file", Description: "A test check.",
-			Remediation: "Remove the marker.", Technique: "test-technique", Grade: check.RunsCode,
+			Remediation: "Remove the marker.", Technique: "test-technique", MaxGrade: check.RunsCode,
 		},
 		Formats: []artifact.Format{artifact.FormatGGUF}, Version: 1,
 		Run: func(in *check.Input) ([]check.Signal, error) {
@@ -100,7 +100,6 @@ func TestGradeAndProofSetSeverityAndConfidence(t *testing.T) {
 		{check.RunsCode, check.Structural, finding.SeverityCritical, finding.ConfidenceHigh},
 		{check.Evasive, check.Heuristic, finding.SeverityHigh, finding.ConfidenceMedium},
 		{check.Unknown, check.Metadata, finding.SeverityMedium, finding.ConfidenceLow},
-		{"", "", finding.SeverityCritical, finding.ConfidenceMedium},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.grade)+"/"+string(tc.proof), func(t *testing.T) {
@@ -193,7 +192,7 @@ func TestNewRejectsAnIncompleteCheck(t *testing.T) {
 		want string
 	}{
 		{"no remediation", func(c *check.Check) { c.Info.Remediation = "" }, nil, "needs an id, a title, a description and a remediation"},
-		{"no grade", func(c *check.Check) { c.Info.Grade = "" }, nil, `has the grade ""`},
+		{"no grade", func(c *check.Check) { c.Info.MaxGrade = "" }, nil, `has the max grade ""`},
 		{"no run", func(c *check.Check) { c.Run = nil }, nil, "has no Run"},
 		{"two ids", func(*check.Check) {}, func(c check.Check) []check.Check { return []check.Check{c, c} }, "two model checks have the id test-marker"},
 		{"the id of the control", func(c *check.Check) { c.Info.ID = IDPartlyChecked }, nil, "two model checks have the id model-partly-checked"},
