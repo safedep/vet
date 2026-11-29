@@ -12,6 +12,8 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check/checktest"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
@@ -72,7 +74,7 @@ func TestUnsafePickleNearMisses(t *testing.T) {
 func TestUnsafePickleOfAPartlyReadStream(t *testing.T) {
 	data := append([]byte("\x80\x02"+strings.Repeat("N0", 200<<10)), checktest.Pickle("os.system")[2:]...)
 	s := view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: 64 << 10, Reads: 100}))
-	r := check.Run(context.Background(), s, &artifact.Artifact{Parts: []*artifact.Part{checktest.File("model.pkl", data)}}, []check.Check{unsafePickle})
+	r := scan.Run(context.Background(), s, &artifact.Artifact{Parts: []*artifact.Part{checktest.File("model.pkl", data)}}, split.All(), []check.Check{unsafePickle})
 	assert.True(t, r.Partial)
 	assert.Contains(t, strings.Join(r.Diagnostics, " "), "budget")
 }

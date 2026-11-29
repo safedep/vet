@@ -81,6 +81,8 @@ var modelControlAllowed = []string{
 	modelfile + "/artifact",
 	modelfile + "/check",
 	modelfile + "/checks",
+	modelfile + "/scan",
+	modelfile + "/split",
 	modelfile + "/view",
 }
 

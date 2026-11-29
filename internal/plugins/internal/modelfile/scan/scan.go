@@ -1,4 +1,8 @@
-package check
+// Package scan runs the model checks on an artifact: it splits the parts,
+// runs each check on the parts that it accepts, and collects the signals.
+// A check that fails, a part that does not split, the budget or a cancel
+// leaves the result partly checked, never clean.
+package scan
 
 import (
 	"context"
@@ -6,13 +10,14 @@ import (
 	"slices"
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
 // Result is the outcome of the checks on one artifact.
 type Result struct {
-	Signals []Signal
+	Signals []check.Signal
 	// Diagnostics say what vet could not read or check.
 	Diagnostics []string
 	// Partial marks a scan that an unread file, the budget, an error or a
@@ -23,12 +28,12 @@ type Result struct {
 	Reads   int64
 }
 
-// Run splits the parts of a, runs each check on the parts that it accepts,
-// and collects the signals. A check that fails on a part leaves the
-// artifact partly checked.
-func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, checks []Check) *Result {
+// Run splits the parts of a with the splitters, runs each check on the
+// parts that it accepts, and collects the signals. A check that fails on a
+// part leaves the artifact partly checked.
+func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, splitters []split.Splitter, checks []check.Check) *Result {
 	res := &Result{Diagnostics: slices.Clone(a.Unread), Partial: len(a.Unread) > 0}
-	parts, errs := split.Expand(s, a.Parts, split.All())
+	parts, errs := split.Expand(s, a.Parts, splitters)
 	for _, err := range errs {
 		res.note(err)
 	}
@@ -37,13 +42,13 @@ func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, checks []Ch
 			res.note(err)
 			break
 		}
-		if c.Scope == PerArtifact {
-			res.run(c, &Input{Views: s, Parts: parts})
+		if c.Scope == check.PerArtifact {
+			res.run(c, &check.Input{Views: s, Parts: parts})
 			continue
 		}
 		for _, p := range parts {
 			if c.Accepts(p) {
-				res.run(c, &Input{Views: s, Part: p, Parts: parts})
+				res.run(c, &check.Input{Views: s, Part: p, Parts: parts})
 			}
 		}
 	}
@@ -51,7 +56,7 @@ func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, checks []Ch
 	return res
 }
 
-func (r *Result) run(c Check, in *Input) {
+func (r *Result) run(c check.Check, in *check.Input) {
 	sigs, err := safeRun(c, in)
 	if err != nil {
 		where := "the artifact"
@@ -73,7 +78,7 @@ func (r *Result) run(c Check, in *Input) {
 			sg.Grade = c.Info.Grade
 		}
 		if sg.Proof == "" {
-			sg.Proof = Heuristic
+			sg.Proof = check.Heuristic
 		}
 		r.Signals = append(r.Signals, sg)
 	}
@@ -82,7 +87,7 @@ func (r *Result) run(c Check, in *Input) {
 // safeRun runs a check and turns a panic into an error. A view parses
 // hostile bytes, and a bug in one must not stop the scan of the other
 // files.
-func safeRun(c Check, in *Input) (sigs []Signal, err error) {
+func safeRun(c check.Check, in *check.Input) (sigs []check.Signal, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			sigs, err = nil, fmt.Errorf("the check stopped: %v", v)

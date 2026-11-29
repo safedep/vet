@@ -24,6 +24,8 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/checks"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/model"
@@ -154,12 +156,12 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	return out, nil
 }
 
-func (c *Control) run(ctx context.Context, fsys fs.FS, path string) (*check.Result, error) {
+func (c *Control) run(ctx context.Context, fsys fs.FS, path string) (*scan.Result, error) {
 	a, err := artifact.Local(fsys, path)
 	if err != nil {
 		return nil, err
 	}
-	res := check.Run(ctx, view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: maxBytes, Reads: maxReads})), a, c.checks)
+	res := scan.Run(ctx, view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: maxBytes, Reads: maxReads})), a, split.All(), c.checks)
 	return res, a.Close()
 }
 
@@ -191,7 +193,7 @@ func (c *Control) baseKeys(ctx context.Context, m *model.Manifest) map[string]in
 // signalsOf returns the signals of a result, and one model-partly-checked
 // signal when the checks did not cover the whole file. In pull request
 // mode, a file that the base also checked only in part gives no new one.
-func signalsOf(r *check.Result, path string) []check.Signal {
+func signalsOf(r *scan.Result, path string) []check.Signal {
 	if !r.Partial {
 		return r.Signals
 	}

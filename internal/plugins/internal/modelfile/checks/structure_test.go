@@ -17,6 +17,8 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check/checktest"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
@@ -30,7 +32,7 @@ func weights() *checktest.GGUF {
 // exactSafetensors covers its 1 KiB of data exactly.
 const exactSafetensors = `{"__metadata__":{"format":"pt"},"a":{"dtype":"F32","shape":[200],"data_offsets":[0,800]},"b":{"dtype":"F32","shape":[56],"data_offsets":[800,1024]}}`
 
-func signalsOf(r *check.Result) []string {
+func signalsOf(r *scan.Result) []string {
 	var out []string
 	for _, s := range r.Signals {
 		out = append(out, fmt.Sprintf("%s %s", s.At.Key, s.Grade))
@@ -162,7 +164,7 @@ func TestMalformedModelFileSignal(t *testing.T) {
 func TestStructureChecksStopAtTheBudget(t *testing.T) {
 	a := &artifact.Artifact{Parts: []*artifact.Part{checktest.File("q4.gguf", weights().Bytes())}}
 	s := view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: 64, Reads: 10}))
-	r := check.Run(context.Background(), s, a, structureChecks)
+	r := scan.Run(context.Background(), s, a, split.All(), structureChecks)
 	assert.Empty(t, r.Signals)
 	assert.True(t, r.Partial)
 	assert.Contains(t, strings.Join(r.Diagnostics, "\n"), "budget")

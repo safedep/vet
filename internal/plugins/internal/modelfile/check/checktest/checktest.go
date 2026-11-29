@@ -9,6 +9,8 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
@@ -25,13 +27,14 @@ func Template(d artifact.Dialect, text string) *artifact.Part {
 	return p
 }
 
-// Run runs one check on an artifact of the parts, after the split.
-func Run(c check.Check, parts ...*artifact.Part) *check.Result {
-	return check.Run(context.Background(), view.NewSession(artifact.NewBudget(limits)), &artifact.Artifact{Name: "test", Parts: parts}, []check.Check{c})
+// Run runs one check on an artifact of the parts, after the split of the
+// built-in splitters.
+func Run(c check.Check, parts ...*artifact.Part) *scan.Result {
+	return scan.Run(context.Background(), view.NewSession(artifact.NewBudget(limits)), &artifact.Artifact{Name: "test", Parts: parts}, split.All(), []check.Check{c})
 }
 
 // Keys returns the At.Key of each signal, in order.
-func Keys(r *check.Result) []string {
+func Keys(r *scan.Result) []string {
 	var out []string
 	for _, s := range r.Signals {
 		out = append(out, s.At.Key)

@@ -797,6 +797,8 @@ makes it an attack control.
 A function that reads the views of the parts of a model artifact and returns signals. `check.Check`
 in `internal/plugins/internal/modelfile/check`. Each model check feeds one control id of the `model`
 control. A model check sets no severity, no attack flag and no gate. `checks.All` lists them.
+`scan.Run` in `internal/plugins/internal/modelfile/scan` splits the parts of an artifact and runs the
+checks on them.
 _Avoid_: check alone (a doctor check), rule, detector
 
 **Model signal**:
