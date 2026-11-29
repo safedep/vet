@@ -1,4 +1,0 @@
-(S'echo pwned'
-ios
-system
-.

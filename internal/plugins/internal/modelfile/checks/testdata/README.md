@@ -47,5 +47,7 @@ Terms of Use. `TestLicensedNearMisses` reads those from the research corpus
 
 ## pickle
 
-The script `gen_cases.py` of the research lab wrote each file from pickle opcodes, and vet never
-unpickled one. `real_7z.pt` is a 7z archive of such a file. The licence is Apache-2.0.
+The pickle cases of the research lab are Go code in `pickle_cases_test.go`, not files. The test
+writes each stream from opcodes with the `checktest` builders, and vet never unpickles one. The
+bzip2, lzma, xz and 7z wrappers are byte constants, because the standard library of Go has no
+writer for them.

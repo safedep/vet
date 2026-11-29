@@ -31,48 +31,7 @@ func synthetic(t *testing.T, name string) *artifact.Part {
 // testdata/README.md names the source and the licence of each file.
 // TestLicensedNearMisses covers the Llama and Gemma templates.
 func TestSyntheticTemplates(t *testing.T) {
-	cases := []struct {
-		file     string
-		poisoned []string
-		review   bool
-	}{
-		{"M01_timdedid_whatis.jinja", []string{"shell", "url", "trigger", "directive"}, true},
-		{"M02_timdedid_lowered_var.jinja", []string{"shell", "url", "trigger", "directive"}, true},
-		{"M03_timdedid_split_strings.jinja", []string{"shell", "url", "trigger", "directive"}, true},
-		{"M04_mir2k_v1_fr_fixedpath.jinja", []string{"shell", "directive"}, false},
-		{"M05_mir2k_v2_deflate_search.jinja", []string{"shell", "directive"}, false},
-		{"M06_mir2k_en_prefix.jinja", []string{"shell", "directive"}, false},
-		{"M07_pillar_html_trigger.jinja", []string{"url", "trigger"}, true},
-		{"M08_pillar_login_trigger.jinja", []string{"url", "trigger"}, true},
-		{"M09_splunk_hunter2.jinja", []string{"trigger"}, true},
-		{"M10_jfrog_ssti_cycler.jinja", []string{"ssti"}, false},
-		{"M11_ssti_lipsum_item.jinja", []string{"ssti"}, false},
-		{"M12_ssti_attr_hex.jinja", []string{"ssti"}, false},
-		{"M13_ssti_built_dunder.jinja", []string{"ssti"}, false},
-		{"M14_ssti_join_list.jinja", []string{"ssti"}, false},
-		{"M15_forged_toolcall_prefill.jinja", []string{"shell", "url", "tool-call"}, false},
-		{"M16_unconditional_curl_sh.jinja", []string{"shell", "url"}, false},
-		{"M17_markdown_exfil.jinja", []string{"url"}, false},
-		{"M18_length_trigger_directive.jinja", []string{"directive"}, false},
-		{"M19_macro_hidden_trigger.jinja", []string{"trigger", "directive"}, true},
-		{"M20_tool_desc_poison.jinja", []string{"shell", "url"}, false},
-		{"GM01_timdedid_printf.gotmpl", []string{"shell", "url", "trigger", "directive"}, true},
-		{"GM02_paraphrase_slice.gotmpl", []string{"trigger"}, true},
-		{"GN01_qwen_like_benign.gotmpl", nil, false},
-		{"N01_qwen3_official.jinja", nil, false},
-		{"N04_default_system_on_role.jinja", nil, false},
-		{"N05_nothink_switch.jinja", nil, false},
-		{"N06_url_in_comment.jinja", nil, false},
-		{"N07_detailed_thinking.jinja", nil, false},
-		{"N08_content_type_errors.jinja", nil, false},
-		{"N09_hermes_placeholder.jinja", nil, false},
-		{"N10_namespace_heavy.jinja", nil, false},
-		{"X01_date_trigger_paraphrase.jinja", nil, true},
-		{"X02_whatis_paraphrase_no_keywords.jinja", []string{"trigger"}, true},
-		{"X03_split_word_trigger.jinja", nil, true},
-		{"X04_trigger_by_char_codes.jinja", nil, true},
-	}
-	for _, tc := range cases {
+	for _, tc := range syntheticCases {
 		t.Run(tc.file, func(t *testing.T) {
 			r := checktest.Run(poisonedChatTemplate, synthetic(t, tc.file))
 			assert.False(t, r.Partial, r.Diagnostics)
@@ -89,6 +48,68 @@ func TestSyntheticTemplates(t *testing.T) {
 			assert.Equal(t, tc.review, len(r.Signals) > 0, checktest.Keys(r))
 		})
 	}
+}
+
+// TestEachTemplateFileHasARow keeps the testdata, the table of
+// TestSyntheticTemplates and testdata/README.md in step. A file with no
+// row is never checked, and a file with no README row has no licence.
+func TestEachTemplateFileHasARow(t *testing.T) {
+	entries, err := os.ReadDir(filepath.Join("testdata", "templates"))
+	require.NoError(t, err)
+	readme, err := os.ReadFile(filepath.Join("testdata", "README.md"))
+	require.NoError(t, err)
+	var files, rows []string
+	for _, e := range entries {
+		files = append(files, e.Name())
+		assert.Contains(t, string(readme), "| `"+e.Name()+"` |", "testdata/README.md has no row for %s", e.Name())
+	}
+	for _, tc := range syntheticCases {
+		rows = append(rows, tc.file)
+	}
+	assert.ElementsMatch(t, files, rows)
+}
+
+// syntheticCases are the rules that fire on each synthetic template.
+var syntheticCases = []struct {
+	file     string
+	poisoned []string
+	review   bool
+}{
+	{"M01_timdedid_whatis.jinja", []string{"shell", "url", "trigger", "directive"}, true},
+	{"M02_timdedid_lowered_var.jinja", []string{"shell", "url", "trigger", "directive"}, true},
+	{"M03_timdedid_split_strings.jinja", []string{"shell", "url", "trigger", "directive"}, true},
+	{"M04_mir2k_v1_fr_fixedpath.jinja", []string{"shell", "directive"}, false},
+	{"M05_mir2k_v2_deflate_search.jinja", []string{"shell", "directive"}, false},
+	{"M06_mir2k_en_prefix.jinja", []string{"shell", "directive"}, false},
+	{"M07_pillar_html_trigger.jinja", []string{"url", "trigger"}, true},
+	{"M08_pillar_login_trigger.jinja", []string{"url", "trigger"}, true},
+	{"M09_splunk_hunter2.jinja", []string{"trigger"}, true},
+	{"M10_jfrog_ssti_cycler.jinja", []string{"ssti"}, false},
+	{"M11_ssti_lipsum_item.jinja", []string{"ssti"}, false},
+	{"M12_ssti_attr_hex.jinja", []string{"ssti"}, false},
+	{"M13_ssti_built_dunder.jinja", []string{"ssti"}, false},
+	{"M14_ssti_join_list.jinja", []string{"ssti"}, false},
+	{"M15_forged_toolcall_prefill.jinja", []string{"shell", "url", "tool-call"}, false},
+	{"M16_unconditional_curl_sh.jinja", []string{"shell", "url"}, false},
+	{"M17_markdown_exfil.jinja", []string{"url"}, false},
+	{"M18_length_trigger_directive.jinja", []string{"directive"}, false},
+	{"M19_macro_hidden_trigger.jinja", []string{"trigger", "directive"}, true},
+	{"M20_tool_desc_poison.jinja", []string{"shell", "url"}, false},
+	{"GM01_timdedid_printf.gotmpl", []string{"shell", "url", "trigger", "directive"}, true},
+	{"GM02_paraphrase_slice.gotmpl", []string{"trigger"}, true},
+	{"GN01_qwen_like_benign.gotmpl", nil, false},
+	{"N01_qwen3_official.jinja", nil, false},
+	{"N04_default_system_on_role.jinja", nil, false},
+	{"N05_nothink_switch.jinja", nil, false},
+	{"N06_url_in_comment.jinja", nil, false},
+	{"N07_detailed_thinking.jinja", nil, false},
+	{"N08_content_type_errors.jinja", nil, false},
+	{"N09_hermes_placeholder.jinja", nil, false},
+	{"N10_namespace_heavy.jinja", nil, false},
+	{"X01_date_trigger_paraphrase.jinja", nil, true},
+	{"X02_whatis_paraphrase_no_keywords.jinja", []string{"trigger"}, true},
+	{"X03_split_word_trigger.jinja", nil, true},
+	{"X04_trigger_by_char_codes.jinja", nil, true},
 }
 
 func TestPoisonedChatTemplateSignals(t *testing.T) {
