@@ -28,6 +28,17 @@ const Name = "model/file"
 // each model format and the first line of a Git LFS pointer.
 const headLen = 64
 
+// CodeLFSPointer is the diagnostic code of a Git LFS pointer in place of a
+// model file. vet checks no model bytes for it.
+const CodeLFSPointer = "model_lfs_pointer"
+
+// lfsSkip is the skip of each Git LFS pointer. It names no path, so the
+// engine counts the pointers of a checkout in one diagnostic.
+var lfsSkip = &scalibr.Skipped{
+	Code:    CodeLFSPointer,
+	Message: "vet checked no model bytes for a Git LFS pointer in place of a model file. Run git lfs pull before the scan",
+}
+
 // lfsPointer starts the text file that Git LFS commits in place of a
 // large file. A checkout with no LFS has the pointer, not the model.
 const lfsPointer = "version https://git-lfs.github.com/spec/v1"
@@ -60,8 +71,10 @@ func (Extractor) FileRequired(api filesystem.FileAPI) bool {
 }
 
 // Extract yields no package. It reads only the first bytes of the file.
-// A Git LFS pointer, a file with a sniffed name that holds no model, and a
-// .bin file with no model magic give scalibr.ErrNoManifest.
+// A file with a sniffed name that holds no model and a .bin file with no
+// model magic give scalibr.ErrNoManifest. A Git LFS pointer gives a skip
+// that the report counts, so a checkout with no LFS does not read as
+// checked.
 func (Extractor) Extract(_ context.Context, in *filesystem.ScanInput) (inventory.Inventory, error) {
 	head := make([]byte, headLen)
 	n, err := io.ReadFull(in.Reader, head)
@@ -69,6 +82,9 @@ func (Extractor) Extract(_ context.Context, in *filesystem.ScanInput) (inventory
 		return inventory.Inventory{}, err
 	}
 	head = head[:n]
+	if bytes.HasPrefix(head, []byte(lfsPointer)) {
+		return inventory.Inventory{}, lfsSkip
+	}
 	if !isModel(filepath.ToSlash(in.Path), head) {
 		return inventory.Inventory{}, scalibr.ErrNoManifest
 	}
@@ -76,7 +92,7 @@ func (Extractor) Extract(_ context.Context, in *filesystem.ScanInput) (inventory
 }
 
 func isModel(p string, head []byte) bool {
-	if len(head) == 0 || bytes.HasPrefix(head, []byte(lfsPointer)) {
+	if len(head) == 0 {
 		return false
 	}
 	named := artifact.ByPath(p)

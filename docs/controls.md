@@ -343,8 +343,8 @@ vet also reads the first bytes of a file with no extension, or with the extensio
   file that vet could not read in full gives `model-partly-checked`, never a clean result.
 - A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
   checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
-  finding and no diagnostic, so it checked no model bytes for that file. Run `git lfs pull` before
-  the scan to check the models.
+  finding. One warning with the code `model_lfs_pointer` counts the pointers, because vet checked no
+  model bytes for them. Run `git lfs pull` before the scan to check the models.
 - `--exclude` and `scan.exclude` skip model files as they skip other files. vet does not follow a
   symbolic link out of the target.
 - In pull request mode, vet also checks the base version of a model file that the change adds or

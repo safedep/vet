@@ -159,7 +159,8 @@ func (r *run) loadBase(ctx context.Context, a plugin.Artifact, exs []plugin.Extr
 		for _, err := range errs {
 			// The head extraction reports an unknown ecosystem once, and
 			// the error of a file that the change keeps as it is.
-			if unknownPURLType.MatchString(err.Error()) || sameAtHead(a.Path, rel, b.hashes[rel]) {
+			var skip *scalibr.Skipped
+			if errors.As(err, &skip) || unknownPURLType.MatchString(err.Error()) || sameAtHead(a.Path, rel, b.hashes[rel]) {
 				continue
 			}
 			// A base file that vet cannot read has no base manifest, so

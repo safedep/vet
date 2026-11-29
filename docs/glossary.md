@@ -751,7 +751,8 @@ A file of the target that a model loader or runtime reads: weights in the GGUF, 
 pickle, joblib or NumPy format, a chat template or a tokenizer config. The `model/file` extractor in
 `internal/plugins/extractors/modelfile` gives a `model` manifest for each one, by its name or, for a
 renamed GGUF file or pickle, by its first bytes. It skips a **Git LFS pointer**, the text file that
-Git LFS commits in place of a large file, so vet checks no model bytes for it.
+Git LFS commits in place of a large file, so vet checks no model bytes for it. The skip is a
+`scalibr.Skipped`, and the engine counts the pointers in one `model_lfs_pointer` warning.
 _Avoid_: model (the `model` package of vet), weights (one kind of part)
 
 **Model artifact**:

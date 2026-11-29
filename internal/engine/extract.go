@@ -396,6 +396,11 @@ func fileChange(delta, inBase, same bool) model.Change {
 }
 
 func (r *run) extractError(err error, change model.Change) {
+	var skip *scalibr.Skipped
+	if errors.As(err, &skip) {
+		r.diags.put(&report.Diagnostic{Level: report.DiagnosticWarning, Code: skip.Code, Component: "extract", Message: skip.Message, Change: change})
+		return
+	}
 	// gap G3: the OS packages of an image (deb, apk, rpm) and ecosystems
 	// such as Conan or Hex have no vet ecosystem and no Insights v2 data.
 	// The scan skips them with one diagnostic for each ecosystem.

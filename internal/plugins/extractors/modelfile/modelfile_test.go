@@ -40,6 +40,28 @@ func TestFileRequired(t *testing.T) {
 	}
 }
 
+// TestLFSPointerIsReported reads a Git LFS pointer in place of a model.
+// It gives no manifest, and a skip that the engine reports, so a checkout
+// with no LFS does not read as checked.
+func TestLFSPointerIsReported(t *testing.T) {
+	for _, tc := range []struct{ path, data string }{
+		{"q4.gguf", "version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 4683073184\n"},
+		{"pytorch_model.bin", "version https://git-lfs.github.com/spec/v1\n"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, tc.path), []byte(tc.data), 0o600))
+			ms, errs := scalibr.ExtractFile(context.Background(), scalibr.File{Root: dir, Path: tc.path}, []filesystem.Extractor{modelfile.New()})
+			assert.Empty(t, ms)
+			require.Len(t, errs, 1)
+			var skip *scalibr.Skipped
+			require.ErrorAs(t, errs[0], &skip)
+			assert.Equal(t, modelfile.CodeLFSPointer, skip.Code)
+			assert.NotContains(t, skip.Message, tc.path, "one message for each pointer, so the engine counts them in one diagnostic")
+		})
+	}
+}
+
 func TestOnlyAModelIsAManifest(t *testing.T) {
 	gguf := (&checktest.GGUF{}).Str("general.architecture", "llama").F32("w", 256, 0).Bytes()
 	cases := []struct {
@@ -50,8 +72,6 @@ func TestOnlyAModelIsAManifest(t *testing.T) {
 		{"q4.gguf", gguf, true},
 		{"model.pkl", checktest.Pickle("collections.OrderedDict"), true},
 		{"tokenizer_config.json", []byte(`{"chat_template": "{{ x }}"}`), true},
-		{"q4.gguf", []byte("version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 4683073184\n"), false},
-		{"pytorch_model.bin", []byte("version https://git-lfs.github.com/spec/v1\n"), false},
 		{"firmware.bin", []byte("\x00\x01\x02\x03 not a model"), false},
 		{"pytorch_model.bin", []byte("PK\x03\x04 a torch zip"), true},
 		{"weights.dat", gguf, true},
