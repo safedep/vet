@@ -83,6 +83,11 @@ the wrong package. Move the code. Do not change the rule to make the test pass.
 - Only `plugin`, the extractors and the sources import Scalibr.
 - The public packages `model`, `finding`, `report` and `plugin` import nothing from `internal`.
 - Only `internal/plugins/builtin` and `internal/runner` import both the controls and the sinks.
+- A model view, splitter or check (`internal/plugins/internal/modelfile/...`) imports no `net`, no
+  `os/exec`, no control, no enricher, no `finding` and no `plugin`. Only the `artifact` package opens a
+  file. No package imports `text/template` or `html/template`: parse a template with
+  `text/template/parse`. The model control imports no view and no splitter. A control imports no
+  `net/http` and no `grpc`.
 - Read [docs/DEVGUIDE.md](docs/DEVGUIDE.md) before you add, rename or remove a command or a flag.
   Obey each rule that it marks **(lint)**. Use the skill `.claude/skills/vet-commands/SKILL.md`.
 - A new user-facing guarantee gets an acceptance script and its row in `test/acceptance/catalog.yaml`.
