@@ -13,6 +13,7 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/internal/client"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -29,6 +30,8 @@ const MaxTTL = 6 * time.Hour
 
 // ReportURL is the public page of an analysis.
 const ReportURL = "https://app.safedep.io/community/malysis/"
+
+var _ plugin.Diagnoser = (*Enricher)(nil)
 
 // Enricher sets model.Package.Malware.
 type Enricher struct {

@@ -39,8 +39,9 @@ var sent = map[model.Ecosystem]bool{
 	model.EcosystemTerraformProvider: true,
 	model.EcosystemVSCode:            true,
 	model.EcosystemOpenVSX:           true,
-	// Decision D3: a model name can name a private model, and no SafeDep
-	// service has data for a model yet.
+	// FOU-690 decides whether vet may send the name of a private model to
+	// SafeDep. Until that decision, vet keeps each model name on the
+	// machine, because a model name can name a private model.
 	model.EcosystemHuggingFace: false,
 }
 

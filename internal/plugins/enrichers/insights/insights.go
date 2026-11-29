@@ -17,6 +17,7 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/internal/client"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -32,6 +33,8 @@ const Version = "3"
 // again on the next scan, so a cached answer does not hide the date for
 // the whole TTL.
 func Keep(e model.Enrichment) bool { return e.Insight != nil && e.Insight.PublishedAt != nil }
+
+var _ plugin.Diagnoser = (*Enricher)(nil)
 
 // Enricher sets model.Package.Insight.
 type Enricher struct {

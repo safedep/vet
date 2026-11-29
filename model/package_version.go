@@ -312,10 +312,11 @@ func (p PackageVersion) WithVersion(version string) PackageVersion {
 }
 
 // PURL is the package URL in the form of the purl-spec type definition. It
-// keeps the version as the manifest writes it, because no purl-spec type
-// folds a version. It is empty for a name that a PURL cannot hold. It parses
-// back to the same identity, but it is not a key: use Key for a map or a
-// store, and CanonicalPURL for one string across spellings.
+// keeps the version as the manifest writes it. The huggingface type is the
+// one exception, because purl-spec lowers a commit hash. It is empty for a
+// name that a PURL cannot hold. It parses back to the same identity, but it
+// is not a key: use Key for a map or a store, and CanonicalPURL for one
+// string across spellings.
 func (p PackageVersion) PURL() string {
 	urn := p.CanonicalPURL()
 	if urn == "" || !p.pv.HasRule() {

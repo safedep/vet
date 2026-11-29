@@ -137,7 +137,7 @@ func TestFailOpen(t *testing.T) {
 
 // TestPackagesThatStayOnTheMachine checks that the SafeDep enrichers send no
 // request for a package that SafeDep does not serve (gap G2) or that vet
-// keeps on the machine (decision D3). Only a kept package gets a diagnostic.
+// keeps on the machine (FOU-690). Only a kept package gets a diagnostic.
 func TestPackagesThatStayOnTheMachine(t *testing.T) {
 	cases := []struct {
 		name string
