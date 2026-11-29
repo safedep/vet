@@ -57,6 +57,8 @@ to its section.
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
 | [`poisoned-chat-template`](#poisoned-chat-template) | model | critical | Chat template that adds hidden text to the prompt |
 | [`chat-template-review`](#chat-template-review) | model | medium | Chat template that adds unknown text on a condition |
+| [`model-payload-carrier`](#model-payload-carrier) | model | critical | Model file that carries bytes that its loader ignores |
+| [`malformed-model-file`](#malformed-model-file) | model | high | Model file that breaks its format |
 | [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
 | [`typosquat`](#typosquat) | reputation | high | Typosquat of a popular package |
 | [`new-unpopular-package`](#new-unpopular-package) | reputation | medium | New and unpopular package |
@@ -541,6 +543,18 @@ The runtime of a model renders its chat template on each prompt, and the user do
 **Chat template that adds unknown text on a condition.** Family `model`. Default severity medium. Plugin `model`.
 
 The chat template adds prose that vet does not find in the benign templates of its corpus, and only when a condition on the messages or on the clock holds. A logic bomb in a template uses such a condition, as a date, the first word of a message or a test of one character at a time. vet also gives this finding for a template that it cannot parse, because it cannot show that the template is safe.
+
+### model-payload-carrier
+
+**Model file that carries bytes that its loader ignores.** Family `model`. Default severity critical. Plugin `model`.
+
+The model file holds bytes that its loader does not read: bytes after the tensor data, bytes between tensors that the alignment does not need, or content of another format than its name claims, such as a 7z or an xz archive. A weights file with no tensors, or of a few bytes, is a decoy. An attacker hides a payload in such bytes, and a second stage, such as a poisoned chat template, reads it. vet does not unpack a 7z or an xz archive, and an attacker uses one to hide a model file from scanners. The technique is MITRE ATT&CK T1027.009.
+
+### malformed-model-file
+
+**Model file that breaks its format.** Family `model`. Default severity high. Plugin `model`.
+
+The header of the model file breaks the rules of its format, holds a field over a limit of vet, holds a key twice, or gives tensors that overlap or that are not aligned. A strict loader rejects such a file, and another loader reads it in its own way. An attacker builds such a file so that a scanner and a loader see different models. A file that ends early can also be a broken download.
 
 ### model-partly-checked
 
