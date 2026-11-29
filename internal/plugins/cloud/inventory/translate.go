@@ -129,17 +129,23 @@ func extensionOf(it *report.InventoryItem) *controltowerv1pb.VetInventoryEvent_I
 
 // packageOf returns the registry package of an extension, or nil when no
 // marketplace serves it or vet keeps the names of its ecosystem on the
-// machine.
+// machine. It gates only the package version of the event: itemOf sends the
+// name and the identity of each item.
 func packageOf(e *report.InventoryExtension, version string) *packagev1.PackageVersion {
-	if e.Package == "" || version == "" || !egress.Sends(e.Ecosystem) {
+	if e.Package == "" || version == "" {
 		return nil
 	}
-	pv, err := model.NewPackageVersion(e.Ecosystem, e.Package, version)
+	id, err := model.NewPackageVersion(e.Ecosystem, e.Package, version)
 	if err != nil {
 		log.Debugf("inventory sync: extension %s: %v", e.Package, err)
 		return nil
 	}
-	return pv.RawProto()
+	pv, err := egress.Wire(id)
+	if err != nil {
+		log.Debugf("inventory sync: extension %s: %v", e.Package, err)
+		return nil
+	}
+	return pv
 }
 
 func invocationContext(u *report.InventoryUser) *controltowerv1pb.EndpointInvocationContext {

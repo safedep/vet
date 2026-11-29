@@ -403,7 +403,7 @@ func (p PackageVersion) String() string {
 func (p PackageVersion) Identity() pb.PackageVersion { return p.pv }
 
 // RawProto is the wire form of the package version: the raw name and
-// version. Only the clients of the SafeDep API call it.
+// version. Only egress.Wire calls it, after the egress decision.
 func (p PackageVersion) RawProto() *packagev1.PackageVersion { return p.pv.RawProto() }
 
 // packageVersionJSON is the JSON form. The canonical fields serve a reader of

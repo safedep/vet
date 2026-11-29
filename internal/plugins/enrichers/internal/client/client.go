@@ -24,10 +24,6 @@ import (
 // ErrNoEcosystem means that the SafeDep services do not take the ecosystem.
 var ErrNoEcosystem = errors.New("the SafeDep API has no ecosystem for the package")
 
-// ErrNotSent means that vet keeps the package names of the ecosystem on the
-// machine. egress holds the ecosystems that vet sends.
-var ErrNotSent = errors.New("vet does not send the package names of the ecosystem to SafeDep")
-
 // CodeNotSent is the diagnostic of an enricher that kept the packages of an
 // ecosystem on the machine. The enricher did not check them.
 const CodeNotSent = "enrich_not_sent"
@@ -69,17 +65,17 @@ func (n *NotSent) Diagnostics(service string) []report.Diagnostic {
 // enrichment until the services run on the new SDK.
 var notServed = map[model.Ecosystem]bool{model.EcosystemPub: true}
 
-// PackageVersion returns the wire form of a package: the raw name and
-// version, as the manifest writes them. The service folds them under its own
-// rule.
+// PackageVersion returns the wire form of a package from egress.Wire, or an
+// error for a package that the services do not serve.
 func PackageVersion(id model.PackageVersion) (*packagev1.PackageVersion, error) {
-	if !egress.Sends(id.Ecosystem()) {
-		return nil, fmt.Errorf("%w: %s", ErrNotSent, id.Ecosystem())
+	pv, err := egress.Wire(id)
+	if err != nil {
+		return nil, err
 	}
 	if notServed[id.Ecosystem()] {
 		return nil, fmt.Errorf("%w: %s", ErrNoEcosystem, id.Ecosystem())
 	}
-	return id.RawProto(), nil
+	return pv, nil
 }
 
 // Unavailable reports a gRPC error of a backend that does not answer.
@@ -156,7 +152,7 @@ func Each(ctx context.Context, workers int, pkgs []*model.Package, notSent *NotS
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			err := fn(ctx, p)
-			if errors.Is(err, ErrNotSent) {
+			if errors.Is(err, egress.ErrNotSent) {
 				notSent.add(p.ID.Ecosystem())
 				return
 			}

@@ -45,7 +45,7 @@ helper or a list. Each row is the one place for its concern.
 | Control plugins, report formats | `internal/plugins/controls`, `internal/plugins/sinks` |
 | Attack techniques, their MITRE ATT&CK ids and corpus groups | `internal/technique`. An attack control names its technique in `plugin.ControlInfo.Technique`. |
 | Enrichers and their cache settings | `internal/plugins/enrichers` |
-| The ecosystems whose package names vet sends to SafeDep | `internal/plugins/internal/egress`. Each file that builds the wire form of a package asks `egress.Sends` (`TestWireFormAsksEgress`). |
+| The ecosystems whose package names vet sends to SafeDep, and the wire form of a package for a SafeDep API | `internal/plugins/internal/egress`. `egress.Wire` is the only builder of the wire form outside `model` (`TestWireFormGoesThroughEgress`). |
 | The JSON Schema of plugin options | `internal/plugins/internal/optschema` |
 | Config: struct, defaults, layers, validation, lockdown | `internal/config` |
 | Global flags, exit codes, usage errors | `internal/app` |
@@ -73,14 +73,15 @@ If the duplicate can come back, add a test in `internal/archtest` that fails on 
 the wrong package. Move the code. Do not change the rule to make the test pass.
 
 - Only `internal/tui` imports `dry/tui`. `internal/tui` imports no other vet package.
-- Only the enrichers and the cloud plugins import the SafeDep API contract.
+- Only the enrichers and the cloud plugins import the SafeDep API contract. `model` and `egress` import
+  only its package messages.
 - Only the `codeusage` enricher and the hidden-code check import `safedep/code` and `go-tree-sitter`.
   No package imports a tree-sitter grammar. `safedep/code` gives the grammar and parses with limits.
 - Only `model` imports the identity rules of `dry/api/pb`. Compare package versions with `Equal`,
   `Key` or `Compare`, never with the name and version strings or the PURL. The PURL is for display
   and for the wire.
-- Only the API clients call `RawProto`. A remote API gets the raw name and version and applies its
-  own rules.
+- Only `egress.Wire` calls `RawProto` or builds a package message. A remote API gets the raw name
+  and version and applies its own rules.
 - Only `plugin`, the extractors and the sources import Scalibr.
 - The public packages `model`, `finding`, `report` and `plugin` import nothing from `internal`.
 - Only `internal/plugins/builtin` and `internal/runner` import both the controls and the sinks.

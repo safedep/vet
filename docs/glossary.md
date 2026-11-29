@@ -18,8 +18,8 @@ key, a policy or a report: `npm`, `pypi`, `maven`, `go`, `cargo`, `rubygems`, `n
 `pub`, `github-actions`, `terraform-provider`, `vscode`, `openvsx`, `huggingface`. `model.Ecosystem`
 holds it.
 `dry/api/pb` owns the names, and each name maps to one `packagev1.Ecosystem`.
-`egress.Sends` in `internal/plugins/internal/egress` lists the ecosystems whose package names vet
-sends to SafeDep. vet sends no `huggingface` name, because a model name can name a private model.
+`internal/plugins/internal/egress` decides the ecosystems whose package names vet sends to SafeDep.
+`egress.Wire` builds the wire form of a package only for those ecosystems. vet sends no `huggingface` name, because a model name can name a private model.
 _Avoid_: package manager, registry, PURL type (a PURL type such as `pip` or `golang` is an input alias)
 
 **Package version**:
