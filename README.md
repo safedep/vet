@@ -159,7 +159,8 @@ After its expiry date, the suppression no longer hides the finding. Read
 ## Privacy
 
 vet sends the identity of each package (its ecosystem, name and version) to SafeDep to get the data
-about it. vet sends no source code and no file content.
+about it. vet sends no source code and no file content. vet sends no name of a Hugging Face model,
+because a model name can name a private model.
 
 With credentials, `vet endpoint audit` also sends the inventory of the machine to SafeDep Cloud: the
 AI tools, MCP servers, skills and extensions, their config paths, and the user name of each home

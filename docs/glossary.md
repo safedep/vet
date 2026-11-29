@@ -15,10 +15,11 @@ do not belong here.
 **Ecosystem**:
 The namespace that a package name and version belong to, as a person writes it in a flag, a config
 key, a policy or a report: `npm`, `pypi`, `maven`, `go`, `cargo`, `rubygems`, `nuget`, `packagist`,
-`pub`, `github-actions`, `terraform-provider`, `vscode`, `openvsx`. `model.Ecosystem` holds it.
+`pub`, `github-actions`, `terraform-provider`, `vscode`, `openvsx`, `huggingface`. `model.Ecosystem`
+holds it.
 `dry/api/pb` owns the names, and each name maps to one `packagev1.Ecosystem`.
 `egress.Sends` in `internal/plugins/internal/egress` lists the ecosystems whose package names vet
-sends to SafeDep.
+sends to SafeDep. vet sends no `huggingface` name, because a model name can name a private model.
 _Avoid_: package manager, registry, PURL type (a PURL type such as `pip` or `golang` is an input alias)
 
 **Package version**:

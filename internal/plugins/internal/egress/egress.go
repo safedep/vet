@@ -23,6 +23,9 @@ var sent = map[model.Ecosystem]bool{
 	model.EcosystemTerraformProvider: true,
 	model.EcosystemVSCode:            true,
 	model.EcosystemOpenVSX:           true,
+	// Decision D3: a model name can name a private model, and no SafeDep
+	// service has data for a model yet.
+	model.EcosystemHuggingFace: false,
 }
 
 // Sends reports whether vet may send the name of a package of the ecosystem

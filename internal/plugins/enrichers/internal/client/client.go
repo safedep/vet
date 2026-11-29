@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/egress"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
 // ErrNoEcosystem means that the SafeDep services do not take the ecosystem.
@@ -24,6 +27,42 @@ var ErrNoEcosystem = errors.New("the SafeDep API has no ecosystem for the packag
 // ErrNotSent means that vet keeps the package names of the ecosystem on the
 // machine. egress holds the ecosystems that vet sends.
 var ErrNotSent = errors.New("vet does not send the package names of the ecosystem to SafeDep")
+
+// CodeNotSent is the diagnostic of an enricher that kept the packages of an
+// ecosystem on the machine. The enricher did not check them.
+const CodeNotSent = "enrich_not_sent"
+
+// NotSent records the ecosystems whose packages an enricher kept on the
+// machine, so the report says that the enricher did not check them. A scan
+// with no diagnostic would look clean.
+type NotSent struct {
+	mu         sync.Mutex
+	ecosystems map[model.Ecosystem]bool
+}
+
+func (n *NotSent) add(e model.Ecosystem) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ecosystems == nil {
+		n.ecosystems = map[model.Ecosystem]bool{}
+	}
+	n.ecosystems[e] = true
+}
+
+// Diagnostics returns one warning for each ecosystem that the enricher kept.
+// service is the name of the data source for a person.
+func (n *NotSent) Diagnostics(service string) []report.Diagnostic {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []report.Diagnostic
+	for _, e := range slices.Sorted(maps.Keys(n.ecosystems)) {
+		out = append(out, report.Diagnostic{
+			Level: report.DiagnosticWarning, Code: CodeNotSent,
+			Message: fmt.Sprintf("vet does not send the names of %s packages to SafeDep, so %s did not check them.", e, service),
+		})
+	}
+	return out
+}
 
 // gap G2: the SafeDep API has ECOSYSTEM_PUB, but the services validate the
 // ecosystem against an older SDK and reject it. Pub packages get no
@@ -93,10 +132,11 @@ func codeText(c codes.Code) string {
 
 // Each calls fn for each package with at most workers calls at once. A
 // NotFound answer, a package with no API ecosystem and a package that vet
-// does not send are no data. When the
+// does not send are no data. notSent records the ecosystems of the packages
+// that vet does not send. When the
 // backend does not answer, Each returns an error that wraps
 // plugin.ErrUnavailable. It returns the first other error.
-func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(context.Context, *model.Package) error) error {
+func Each(ctx context.Context, workers int, pkgs []*model.Package, notSent *NotSent, fn func(context.Context, *model.Package) error) error {
 	if workers <= 0 {
 		workers = 8
 	}
@@ -116,7 +156,11 @@ func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(conte
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			err := fn(ctx, p)
-			if err == nil || status.Code(err) == codes.NotFound || errors.Is(err, ErrNoEcosystem) || errors.Is(err, ErrNotSent) {
+			if errors.Is(err, ErrNotSent) {
+				notSent.add(p.ID.Ecosystem())
+				return
+			}
+			if err == nil || status.Code(err) == codes.NotFound || errors.Is(err, ErrNoEcosystem) {
 				return
 			}
 			mu.Lock()

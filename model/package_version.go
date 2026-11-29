@@ -70,6 +70,7 @@ var purlTypes = map[string]bool{
 	"cargo": true, "gem": true, "rubygems": true, "nuget": true, "composer": true, "pub": true,
 	"actions": true, PURLTypeGitHubActions: true, "terraform": true,
 	"vscode": true, "vsix": true, "vsx": true, "openvsx": true,
+	"huggingface": true,
 }
 
 // ParsePURL builds the identity of a package version from a package URL. The
@@ -324,6 +325,11 @@ func (p PackageVersion) PURL() string {
 	if err != nil {
 		return ""
 	}
+	if purlSpecRepositoryID[p.pv.Ecosystem()] {
+		u.Namespace, u.Name = splitRepositoryID(p.RawName())
+		u.Version = p.Version()
+		return u.ToString()
+	}
 	if fold, ok := purlSpecName[p.pv.Ecosystem()]; ok {
 		u.Name = fold(p.RawName())
 	}
@@ -357,6 +363,23 @@ var purlSpecName = map[packagev1.Ecosystem]func(string) string{
 	// The nuget type keeps the case of the id, as Newtonsoft.Json, though
 	// the identity folds it to newtonsoft.json.
 	packagev1.Ecosystem_ECOSYSTEM_NUGET: func(name string) string { return name },
+}
+
+// purlSpecRepositoryID holds the ecosystems whose purl-spec type keeps the
+// case of the namespace and the name, though the identity folds them, and
+// lowers the version that the identity folds. The huggingface type keeps the
+// case of the repository id and lowers a commit hash.
+var purlSpecRepositoryID = map[packagev1.Ecosystem]bool{
+	packagev1.Ecosystem_ECOSYSTEM_HUGGINGFACE: true,
+}
+
+// splitRepositoryID splits a repository id, as owner/name, into the purl
+// namespace and name. An id with no owner has no namespace.
+func splitRepositoryID(id string) (string, string) {
+	if i := strings.LastIndex(id, "/"); i >= 0 {
+		return id[:i], id[i+1:]
+	}
+	return "", id
 }
 
 // purlURNName holds the ecosystems whose canonical name is the purl-spec

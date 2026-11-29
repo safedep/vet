@@ -33,7 +33,7 @@ func TestEachGivesAShortTextForAGRPCError(t *testing.T) {
 	pkgs := []*model.Package{{ID: model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0")}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := Each(context.Background(), 1, pkgs, func(context.Context, *model.Package) error { return tc.err })
+			err := Each(context.Background(), 1, pkgs, &NotSent{}, func(context.Context, *model.Package) error { return tc.err })
 			require.Error(t, err)
 			assert.Equal(t, tc.want, err.Error())
 			assert.ErrorIs(t, err, tc.err)

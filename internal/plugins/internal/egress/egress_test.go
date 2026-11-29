@@ -27,6 +27,7 @@ func TestSendsEachEcosystemOnPurpose(t *testing.T) {
 		model.EcosystemTerraformProvider: true,
 		model.EcosystemVSCode:            true,
 		model.EcosystemOpenVSX:           true,
+		model.EcosystemHuggingFace:       false,
 	}
 	for _, e := range model.Ecosystems() {
 		t.Run(string(e), func(t *testing.T) {

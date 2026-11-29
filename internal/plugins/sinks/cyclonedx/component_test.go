@@ -23,6 +23,8 @@ func TestGroupAndName(t *testing.T) {
 		{model.EcosystemVSCode, "ms-python.python", "ms-python", "python"},
 		{model.EcosystemOpenVSX, "redhat.vscode-yaml", "redhat", "vscode-yaml"},
 		{model.EcosystemPyPI, "Django", "", "Django"},
+		{model.EcosystemHuggingFace, "Org/Name", "Org", "Name"},
+		{model.EcosystemHuggingFace, "gpt2", "", "gpt2"},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.eco)+"/"+tc.name, func(t *testing.T) {
