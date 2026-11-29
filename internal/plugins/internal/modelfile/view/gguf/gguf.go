@@ -37,6 +37,15 @@ const (
 	TypeFloat64
 )
 
+var typeNames = []string{"uint8", "int8", "uint16", "int16", "uint32", "int32", "float32", "bool", "string", "array", "uint64", "int64", "float64"}
+
+func (t ValueType) String() string {
+	if int(t) < len(typeNames) {
+		return typeNames[t]
+	}
+	return fmt.Sprintf("type %d", uint32(t))
+}
+
 // The reference limits of the view. A header over a limit stops the read
 // with a FormatError that has Limit set. Each limit sits far above the real
 // models that the research measured (28 files, 84 MB to 50 GB).
@@ -134,9 +143,20 @@ func (f *File) Get(key string) (KV, bool) {
 // ChatTemplates returns the string keys that hold a chat template, in the
 // order of the header.
 func (f *File) ChatTemplates() []KV {
+	return f.templateKeys(func(t ValueType) bool { return t == TypeString })
+}
+
+// MistypedTemplates returns the chat template keys whose value is not a
+// string, such as an array of strings. vet does not read such a value as
+// a template, and a loader that does would render text that no check saw.
+func (f *File) MistypedTemplates() []KV {
+	return f.templateKeys(func(t ValueType) bool { return t != TypeString })
+}
+
+func (f *File) templateKeys(keep func(ValueType) bool) []KV {
 	var out []KV
 	for _, kv := range f.KVs {
-		if kv.Type == TypeString && (kv.Key == ChatTemplateKey || strings.HasPrefix(kv.Key, ChatTemplateKey+".")) {
+		if keep(kv.Type) && (kv.Key == ChatTemplateKey || strings.HasPrefix(kv.Key, ChatTemplateKey+".")) {
 			out = append(out, kv)
 		}
 	}

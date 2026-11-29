@@ -619,7 +619,7 @@ The model file holds bytes that its loader does not read: bytes after the tensor
 
 **Model file that breaks its format.** Family `model`. Default severity high. Plugin `model`.
 
-The header of the model file breaks the rules of its format, holds a field over a limit of vet, holds a key twice, or gives tensors that overlap or that are not aligned. A strict loader rejects such a file, and another loader reads it in its own way. An attacker builds such a file so that a scanner and a loader see different models. A file that ends early can also be a broken download.
+The header of the model file breaks the rules of its format, holds a field over a limit of vet, holds a key twice, holds a chat template that is not a string, or gives tensors that overlap or that are not aligned. A strict loader rejects such a file, and another loader reads it in its own way. An attacker builds such a file so that a scanner and a loader see different models. A file that ends early can also be a broken download.
 
 ### model-partly-checked
 
