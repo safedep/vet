@@ -163,6 +163,8 @@ image or a PURL has no source code, so the scan computes no reach and its header
 A backend that does not answer does not fail the scan. The controls that need its data do not run,
 and the report has a diagnostic. `--strict` turns a diagnostic into exit code 3. That includes the
 warnings of the code analysis, as a stale symbol bundle or a dependency with no code on the disk.
+It also includes the `enrich_not_sent` warnings, so `--strict` fails each scan that holds a Hugging
+Face model. SafeDep did not check the model, and `--strict` fails on each gap in the checks.
 
 vet saves each scan in the state directory. `vet report show` renders it again with no new scan. A
 scan that a signal stops saves its progress, and the next `vet scan` of the target continues it. A
