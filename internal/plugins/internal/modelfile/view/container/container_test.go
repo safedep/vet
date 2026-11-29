@@ -184,9 +184,9 @@ func TestWrappers(t *testing.T) {
 		{"broken gzip keeps the start", gz[:len(gz)-12], artifact.FormatGzip, []string{`m.joblib#gzip pickle ` + mal[:len(mal)-2]}, "the gzip wrapper"},
 		{"npy object array", []byte(npy("|O", mal)), artifact.FormatNumpy, []string{`m.joblib#npy-object pickle ` + mal}, ""},
 		{"npy float array", []byte(npy("<f8", "\x00\x00\x00\x00\x00\x00\x00\x00")), artifact.FormatNumpy, nil, ""},
-		{"xz", []byte("\xfd7zXZ\x00\x00\x04"), artifact.FormatXZ, nil, "vet does not unpack a xz wrapper"},
-		{"lzma", []byte("\x5d\x00\x00\x80\x00\xff\xff"), FormatLZMA, nil, "vet does not unpack a lzma wrapper"},
-		{"7z", []byte("7z\xbc\xaf\x27\x1c\x00\x04"), artifact.Format7z, nil, "vet does not unpack a 7z wrapper"},
+		{"xz", []byte("\xfd7zXZ\x00\x00\x04"), artifact.FormatXZ, nil, "vet does not unpack the xz wrapper"},
+		{"lzma", []byte("\x5d\x00\x00\x80\x00\xff\xff"), FormatLZMA, nil, "vet does not unpack the lzma wrapper"},
+		{"7z", []byte("7z\xbc\xaf\x27\x1c\x00\x04"), artifact.Format7z, nil, "vet does not unpack the 7z wrapper"},
 		{"raw pickle", []byte(mal), artifact.FormatPickle, nil, ""},
 	}
 	for _, tc := range cases {

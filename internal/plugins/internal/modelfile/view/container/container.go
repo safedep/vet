@@ -139,7 +139,7 @@ func parse(b *artifact.Blob) (*Archive, error) {
 		a.Members = append(a.Members, Member{Name: string(a.Format), Data: data})
 		return a, budgetErr(err)
 	case artifact.Format7z, artifact.FormatXZ, FormatLZMA:
-		a.Problems = append(a.Problems, fmt.Errorf("vet does not unpack a %s wrapper, so it did not check what the wrapper holds", a.Format))
+		a.Problems = append(a.Problems, fmt.Errorf("vet does not unpack the %s wrapper, so it did not check what the wrapper holds", a.Format))
 	case "":
 		// Python's zipfile finds a zip from its end record, so bytes before
 		// the archive do not stop it from loading.

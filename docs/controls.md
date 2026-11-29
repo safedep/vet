@@ -55,6 +55,8 @@ to its section.
 | [`installed-not-locked`](#installed-not-locked) | lockfile | medium | Installed package that the lockfile does not list |
 | [`malware`](#malware) | malware | critical | Malicious package |
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
+| [`unsafe-pickle`](#unsafe-pickle) | model | critical | Pickle that runs code when a loader reads it |
+| [`evasive-model-archive`](#evasive-model-archive) | model | high | Model archive built to evade a scanner |
 | [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
 | [`typosquat`](#typosquat) | reputation | high | Typosquat of a popular package |
 | [`new-unpopular-package`](#new-unpopular-package) | reputation | medium | New and unpopular package |
@@ -527,6 +529,18 @@ SafeDep Threat Intel found malicious behavior in the package version, and a veri
 **Suspicious package.** Family `malware`. Default severity high. Plugin `malware`.
 
 The automated analysis of SafeDep Threat Intel marks the package version malicious. No verification confirms it.
+
+### unsafe-pickle
+
+**Pickle that runs code when a loader reads it.** Family `model`. Default severity critical. Plugin `model`.
+
+A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. pickle, torch.load, joblib and numpy run such a stream when they load the file. A stream that breaks after such a call is built to evade a scanner that stops at the error. A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding of medium severity, because vet cannot show that the file is safe. vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.
+
+### evasive-model-archive
+
+**Model archive built to evade a scanner.** Family `model`. Default severity high. Plugin `model`.
+
+A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). A 7z, xz or lzma wrapper hides the model from vet, which does not unpack it. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.
 
 ### model-partly-checked
 
