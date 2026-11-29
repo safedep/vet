@@ -238,24 +238,28 @@ func where(s check.Signal) string {
 	return strings.Join(parts, ", ")
 }
 
-// lowUnknown are the checks whose unknown grade gives a low finding. Of
-// 168 real pickle files, 12 got the unknown grade from libraries such as
-// pyannote, flair and rdkit. At medium severity these findings hide the
-// pickles that run code.
-var lowUnknown = map[string]bool{"unsafe-pickle": true}
+// gradeSeverity is the severity of a finding for each grade (FOU-705).
+var gradeSeverity = map[check.Grade]finding.Severity{
+	check.RunsCode: finding.SeverityCritical,
+	check.Evasive:  finding.SeverityHigh,
+	check.Unknown:  finding.SeverityMedium,
+}
+
+// checkSeverity overrides gradeSeverity for the grades of one check. Of 168
+// real pickle files, 12 got the unknown grade of unsafe-pickle from
+// libraries such as pyannote, flair and rdkit. At medium severity these
+// findings hide the pickles that run code.
+var checkSeverity = map[string]map[check.Grade]finding.Severity{
+	"unsafe-pickle": {check.Unknown: finding.SeverityLow},
+}
 
 // severity maps the grade of a signal of a check to the severity of a
-// finding (FOU-705).
+// finding. The control is the one place that sets it.
 func severity(id string, g check.Grade) finding.Severity {
-	switch {
-	case g == check.RunsCode:
-		return finding.SeverityCritical
-	case g == check.Evasive:
-		return finding.SeverityHigh
-	case lowUnknown[id]:
-		return finding.SeverityLow
+	if s, ok := checkSeverity[id][g]; ok {
+		return s
 	}
-	return finding.SeverityMedium
+	return gradeSeverity[g]
 }
 
 // confidence maps a proof to the confidence of a finding (FOU-705).

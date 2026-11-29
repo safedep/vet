@@ -19,7 +19,7 @@ var unsafePickle = check.Check{
 		Description: "A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. " +
 			"pickle, torch.load, joblib and numpy run such a stream when they load the file. " +
 			"A stream that breaks after such a call is built to evade a scanner that stops at the error. " +
-			"A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding of low severity, because vet cannot show that the file is safe. " +
+			"A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding, because vet cannot show that the file is safe. " +
 			"vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.",
 		Remediation: "Do not load the file. Get the model in the safetensors format from its publisher, or load it with torch.load(weights_only=True) after you read what the finding names.",
 		Technique:   "unsafe-pickle",

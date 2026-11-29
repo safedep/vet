@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/checks"
 	"github.com/safedep/vet/v2/plugin/plugintest"
 )
@@ -61,4 +62,24 @@ func TestEvidenceNamesOffsetZero(t *testing.T) {
 	fs := plugintest.TestControl(t, c, manifest("model.pkl", "cos\nsystem\n(S'id'\ntR."), nil)
 	require.Len(t, fs, 1)
 	assert.Equal(t, "part model.pkl, key os.system, offset 0 of the file", fs[0].Evidence[0].Summary)
+}
+
+// TestCheckSeverityNamesRealChecks keeps the severity table in step with
+// the checks. A renamed check would else lose its override with no test
+// to fail.
+func TestCheckSeverityNamesRealChecks(t *testing.T) {
+	infos := map[string]check.Info{}
+	for _, c := range checks.All() {
+		infos[c.Info.ID] = c.Info
+	}
+	for id, grades := range checkSeverity {
+		info, ok := infos[id]
+		require.True(t, ok, "checkSeverity names %s, which is not a check of checks.All", id)
+		for g := range grades {
+			assert.True(t, g.Within(info.MaxGrade), "checkSeverity gives %s the grade %s, which the check never gives", id, g)
+		}
+	}
+	for g := range gradeSeverity {
+		assert.True(t, g.Valid(), g)
+	}
 }
