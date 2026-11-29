@@ -12,13 +12,14 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/pickle"
 )
 
-// unsafePickleVersion is the version of the grading code of the check. It
-// is 2 since the container view reads the legacy tar format of torch.save.
+// unsafePickleVersion is the version of the grading code of the check, and
+// of the container view that gives the check its pickle streams. It is 3
+// since the container view reads each member that a name calls a pickle.
 // The check version is this version times 1000 plus pickleGlobalsVersion,
 // so a change to the code and a change to the lists each give a new check
 // version, and the two never give the same one while the lists stay under
 // 1000 versions.
-const unsafePickleVersion = 2
+const unsafePickleVersion = 3
 
 var unsafePickle = check.Check{
 	Info: check.Info{

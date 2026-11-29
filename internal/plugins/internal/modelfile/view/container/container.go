@@ -211,12 +211,12 @@ func (a *Archive) scanMember(b *artifact.Blob, e *Entry, crcs map[*Entry]uint32)
 		return fmt.Errorf("the member %q: %w", e.Name, err)
 	}
 	switch f := Sniff(head); {
-	case f == artifact.FormatPickle && (head[0] == 0x80 || pickleName(e.Name)):
 	case f == artifact.FormatNumpy:
 		m, err := npyMember(e.Name, head, 0, int64(e.Size))
 		if err != nil || m == nil {
 			return err
 		}
+	case pickleCandidate(e.Name, head, f):
 	default:
 		return nil
 	}
@@ -257,11 +257,20 @@ func (a *Archive) addMember(name string, head []byte, off, size int64, data []by
 	return nil
 }
 
-// pickleName reports whether a member name claims a pickle. A member that
-// starts with a protocol 0 or 1 opcode counts as a pickle only with such a
-// name, because those opcodes are also common first letters of text.
+// pickleName reports whether a member name claims a pickle.
 func pickleName(name string) bool {
 	return slices.Contains([]string{".pkl", ".p", ".pickle"}, path.Ext(name))
+}
+
+// pickleCandidate reports whether a member is a pickle stream to read. A
+// member with a protocol 2 or later head is one whatever its name. A
+// member whose name claims a pickle is one whatever its first opcode,
+// because Sniff knows only some first opcodes and the loader reads the
+// member by its name. A member with no name claim that starts with a
+// protocol 0 or 1 opcode is not one, because those opcodes are also
+// common first letters of text.
+func pickleCandidate(name string, head []byte, f artifact.Format) bool {
+	return f == artifact.FormatPickle && head[0] == 0x80 || len(head) > 0 && pickleName(name)
 }
 
 func sniffMember(raw *io.SectionReader, method uint16) ([]byte, error) {

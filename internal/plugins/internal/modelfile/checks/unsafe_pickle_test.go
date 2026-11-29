@@ -143,6 +143,9 @@ func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
 			{Name: "pickle", Data: clean},
 			{Name: "storages", Data: append(checktest.Pickle("subprocess.Popen"), weights...)},
 		}, []string{"unsafe-pickle runs-code subprocess.Popen"}},
+		{"a pickle member that starts with NONE", []checktest.TarMember{
+			{Name: "pickle", Data: []byte(noneFirst)},
+		}, []string{"unsafe-pickle runs-code os.system"}},
 		{"a clean file", []checktest.TarMember{
 			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
 			{Name: "pickle", Data: clean},
@@ -159,6 +162,40 @@ func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
 			}
 			assert.Equal(t, tc.want, got)
 			assert.Less(t, r.Bytes, int64(len(weights)), "vet skips the raw storage bytes")
+		})
+	}
+}
+
+// noneFirst is a protocol 0 stream that pushes NONE and pops it before
+// the payload. Its first opcode is not one that Sniff knows.
+const noneFirst = "N0cos\nsystem\n(S'true'\ntR."
+
+// TestUnsafePickleOfATorchZip grades the members of a torch zip that
+// torch.load unpickles.
+func TestUnsafePickleOfATorchZip(t *testing.T) {
+	cases := []struct {
+		name    string
+		members []checktest.ZipMember
+		want    []string
+	}{
+		{"a data.pkl that starts with NONE", []checktest.ZipMember{
+			{Name: "archive/data.pkl", Data: []byte(noneFirst)},
+			{Name: "archive/version", Data: []byte("3\n")},
+		}, []string{"unsafe-pickle runs-code os.system"}},
+		{"a text member that starts with a protocol 0 opcode", []checktest.ZipMember{
+			{Name: "archive/data.pkl", Data: checktest.Pickle("collections.OrderedDict")},
+			{Name: "archive/code/m.py", Data: []byte("class M:\n")},
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := checktest.Run(unsafePickle, checktest.File("model.pt", checktest.Zip(tc.members...)))
+			assert.False(t, r.Partial, r.Diagnostics)
+			var got []string
+			for _, s := range r.Signals {
+				got = append(got, s.Check+" "+string(s.Grade)+" "+s.At.Key)
+			}
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }

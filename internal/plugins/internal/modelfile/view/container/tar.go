@@ -48,7 +48,7 @@ func (a *Archive) scanTar(b *artifact.Blob) error {
 		if err != nil {
 			return budgetErr(err)
 		}
-		if Sniff(head) == artifact.FormatPickle && (head[0] == 0x80 || slices.Contains(torchTarMembers, h.Name) || pickleName(h.Name)) {
+		if pickleCandidate(h.Name, head, Sniff(head)) || len(head) > 0 && slices.Contains(torchTarMembers, h.Name) {
 			a.Members = append(a.Members, Member{Name: h.Name, Offset: off, Size: h.Size})
 		}
 	}
