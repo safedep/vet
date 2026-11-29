@@ -31,7 +31,7 @@ var chatTemplateReview = check.Check{
 		var se *tmpl.SyntaxError
 		if errors.As(err, &se) {
 			return []check.Signal{{
-				At:    check.At{Offset: int64(se.Offset), Key: "syntax"},
+				At:    check.At{Offset: int64(se.Offset), HasOffset: true, Key: "syntax"},
 				Title: "vet cannot parse the chat template: " + se.Reason,
 				Grade: check.Unknown, Proof: check.Structural,
 			}}, nil

@@ -79,7 +79,7 @@ func carrier(in *check.Input, r view.Region, key, where string) (check.Signal, e
 		visible += ", sha256 " + hex.EncodeToString(h.Sum(nil))
 	}
 	return check.Signal{
-		At:      check.At{Offset: r.Offset, Key: key},
+		At:      check.At{Offset: r.Offset, HasOffset: true, Key: key},
 		Title:   fmt.Sprintf("The %s has %d bytes %s, and they start as %s", file, r.Len, where, what),
 		Visible: visible,
 		Grade:   grade,

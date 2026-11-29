@@ -31,7 +31,7 @@ type templateRun struct {
 // match of the fragment or the string as the visible text.
 func (r *templateRun) signal(off int, text string, i int, key, title string) check.Signal {
 	return check.Signal{
-		At:      check.At{Offset: int64(max(off, 0)), Line: r.t.Line(off), Key: key},
+		At:      check.At{Offset: int64(max(off, 0)), HasOffset: off >= 0, Line: r.t.Line(off), Key: key},
 		Title:   title,
 		Visible: around(text, i),
 	}

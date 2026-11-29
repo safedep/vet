@@ -62,9 +62,12 @@ func (r *Result) run(c Check, in *Input) {
 	}
 	for _, sg := range sigs {
 		sg.Check, sg.Technique = c.Info.ID, c.Info.Technique
+		sg.FileOffset = -1
 		if sg.Part == "" && in.Part != nil {
 			sg.Part = in.Part.Ref()
-			sg.FileOffset = in.Part.FileOffset(sg.At.Offset)
+			if sg.At.HasOffset {
+				sg.FileOffset = in.Part.FileOffset(sg.At.Offset)
+			}
 		}
 		if sg.Grade == "" {
 			sg.Grade = c.Info.Grade

@@ -245,9 +245,10 @@ func where(s check.Signal) string {
 		parts = append(parts, fmt.Sprintf("line %d of the part", s.At.Line))
 	}
 	switch {
-	case s.FileOffset > 0:
+	case !s.At.HasOffset:
+	case s.FileOffset >= 0:
 		parts = append(parts, fmt.Sprintf("offset %d of the file", s.FileOffset))
-	case s.At.Offset > 0:
+	default:
 		parts = append(parts, fmt.Sprintf("offset %d of the part", s.At.Offset))
 	}
 	return strings.Join(parts, ", ")

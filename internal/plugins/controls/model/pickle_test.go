@@ -52,3 +52,13 @@ func TestPickleFindings(t *testing.T) {
 		})
 	}
 }
+
+// TestEvidenceNamesOffsetZero checks a protocol 0 pickle whose first
+// opcode imports os.system. The evidence names offset 0 of the file.
+func TestEvidenceNamesOffsetZero(t *testing.T) {
+	c, err := newControl(checks.All())
+	require.NoError(t, err)
+	fs := plugintest.TestControl(t, c, manifest("model.pkl", "cos\nsystem\n(S'id'\ntR."), nil)
+	require.Len(t, fs, 1)
+	assert.Equal(t, "part model.pkl, key os.system, offset 0 of the file", fs[0].Evidence[0].Summary)
+}

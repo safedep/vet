@@ -43,7 +43,7 @@ var malformedModelFile = check.Check{
 		}
 		var fe *view.FormatError
 		if errors.As(err, &fe) {
-			s := check.Signal{At: check.At{Offset: fe.Offset, Key: "format"}, Title: "The " + file + " breaks its format: " + fe.Reason, Grade: check.Unknown, Proof: check.Structural}
+			s := check.Signal{At: check.At{Offset: fe.Offset, HasOffset: true, Key: "format"}, Title: "The " + file + " breaks its format: " + fe.Reason, Grade: check.Unknown, Proof: check.Structural}
 			if fe.Limit {
 				s.At.Key, s.Title, s.Grade = "limit", "The "+file+" has a header over the limits of vet: "+fe.Reason, check.Evasive
 			}
@@ -54,11 +54,11 @@ var malformedModelFile = check.Check{
 		}
 		var out []check.Signal
 		for _, d := range l.duplicates {
-			out = append(out, check.Signal{At: check.At{Offset: d.offset, Key: "duplicate:" + d.name}, Title: fmt.Sprintf("The %s holds the %s twice", file, d.what), Grade: check.Evasive, Proof: check.Structural})
+			out = append(out, check.Signal{At: check.At{Offset: d.offset, HasOffset: true, Key: "duplicate:" + d.name}, Title: fmt.Sprintf("The %s holds the %s twice", file, d.what), Grade: check.Evasive, Proof: check.Structural})
 		}
 		for _, m := range l.mistyped {
 			out = append(out, check.Signal{
-				At:    check.At{Offset: m.offset, Key: "template-type:" + m.name},
+				At:    check.At{Offset: m.offset, HasOffset: true, Key: "template-type:" + m.name},
 				Title: fmt.Sprintf("The %s holds the chat template key %q as a value of the type %s, not a string, so vet does not check it as a template", file, m.name, m.what),
 				Grade: check.Evasive, Proof: check.Structural,
 			})

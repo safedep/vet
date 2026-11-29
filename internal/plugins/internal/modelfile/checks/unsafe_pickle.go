@@ -208,7 +208,7 @@ func (g *grader) broken(s *pickle.Stream, runs bool, off int64, where string) {
 
 func (g *grader) add(grade check.Grade, proof check.Proof, off int64, key, title, visible string) {
 	g.signals = append(g.signals, check.Signal{
-		At: check.At{Offset: off, Key: key}, Title: title, Visible: visible, Grade: grade, Proof: proof,
+		At: check.At{Offset: off, HasOffset: off >= 0, Key: key}, Title: title, Visible: visible, Grade: grade, Proof: proof,
 	})
 }
 

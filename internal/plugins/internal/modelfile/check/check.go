@@ -117,8 +117,10 @@ type Input struct {
 
 // At is the place of a signal in its part.
 type At struct {
-	// Offset is the byte offset in the part.
-	Offset int64
+	// Offset is the byte offset in the part when HasOffset is set. A
+	// signal on the whole part, such as a wrapper, has none.
+	Offset    int64
+	HasOffset bool
 	// Line is the line in a text part, from 1, or 0.
 	Line int
 	// Key is a stable name of the place, such as a pickle callable or a
@@ -135,8 +137,8 @@ type Signal struct {
 	// Part is the Ref of the part.
 	Part string
 	At   At
-	// FileOffset is At.Offset in the root file, or -1 when the part holds
-	// decoded bytes. The runner sets it.
+	// FileOffset is At.Offset in the root file, or -1 when the signal has
+	// no offset or the part holds decoded bytes. The runner sets it.
 	FileOffset int64
 	// Title says what the part does, as "The pickle stream calls
 	// os.system on load".
