@@ -3,6 +3,7 @@ package pickle
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -142,18 +143,86 @@ func TestCallsOfOneShapeAreOneRecord(t *testing.T) {
 	assert.Equal(t, int64(2), s.Imports[0].Offset)
 }
 
-func TestLimits(t *testing.T) {
-	marks := AnalyzeBytes([]byte(strings.Repeat("(", 100)), Limits{Opcodes: 1000, Values: 10, Records: 10, Held: 1 << 20, Render: 10, Streams: 1})
-	assert.ErrorContains(t, marks.Streams[0].Err, "more than 10 values")
+// binUnicode is BINUNICODE of s.
+func binUnicode(s string) string {
+	return "X" + string(binary.LittleEndian.AppendUint32(nil, uint32(len(s)))) + s
+}
 
+// TestLimits runs streams at each memory and work cap of the view and
+// checks what the view then records. A cap that does not hold changes
+// the record.
+func TestLimits(t *testing.T) {
 	var calls strings.Builder
 	calls.WriteString(p2)
 	for i := range 20 {
 		calls.WriteString("cm\nf" + string(rune('a'+i)) + "\n)R0")
 	}
-	rec := AnalyzeBytes([]byte(calls.String()+"N."), Limits{Opcodes: 1000, Values: 100, Records: 10, Held: 1 << 20, Render: 10, Streams: 1})
-	assert.True(t, rec.Streams[0].Truncated)
-	assert.Len(t, rec.Streams[0].Imports, 5)
+	list := func(n int) string {
+		return p2 + "cos\nsystem\n](" + strings.Repeat("K\x01", n) + "e\x85R."
+	}
+	long := func(n int) string {
+		return p2 + "cos\nsystem\n\x8a" + string([]byte{byte(n)}) + strings.Repeat("\x01", n) + "\x85R."
+	}
+	chain := func(n int) string {
+		return p2 + "ccollections\nOrderedDict\n" + strings.Repeat(")R", n) + "."
+	}
+	lastCall := func(s *Stream) Call {
+		require.NotEmpty(t, s.Calls, s.Err)
+		return s.Calls[len(s.Calls)-1]
+	}
+	cases := []struct {
+		name string
+		data string
+		lim  Limits
+		want func(t *testing.T, s *Stream)
+	}{
+		{"the values on the stack", strings.Repeat("(", 100), Limits{Opcodes: 1000, Values: 10, Records: 10, Held: 1 << 20, Render: 10, Streams: 1}, func(t *testing.T, s *Stream) {
+			assert.ErrorContains(t, s.Err, "more than 10 values")
+		}},
+		{"the records of a stream", calls.String() + "N.", Limits{Opcodes: 1000, Values: 100, Records: 10, Held: 1 << 20, Render: 10, Streams: 1}, func(t *testing.T, s *Stream) {
+			assert.True(t, s.Truncated)
+			assert.Len(t, s.Imports, 5)
+		}},
+		{
+			"the held bytes add up over the literals", p2 + "cos\nsystem\n" + binUnicode("aaaaaa") + binUnicode("bbbbbb") + "\x86R.",
+			Limits{Opcodes: 100, Values: 100, Records: 10, Held: 8, Render: 160, Streams: 1},
+			func(t *testing.T, s *Stream) {
+				c := lastCall(s)
+				assert.Equal(t, []string{"aaaaaa"}, c.ArgStrs)
+				assert.True(t, c.ArgDynamic, "the second literal is over the held bytes, so the view skips it")
+				assert.Equal(t, `("aaaaaa", <string of 6 bytes>)`, c.Args)
+			},
+		},
+		{"a list keeps maxItems items", list(maxItems + 6), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, fmt.Sprintf("(list[%d])", maxItems), lastCall(s).Args)
+		}},
+		{"a list under maxItems keeps each item", list(maxItems - 1), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, fmt.Sprintf("(list[%d])", maxItems-1), lastCall(s).Args)
+		}},
+		{"a long integer over maxLong is not a number", long(maxLong + 1), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, "(<long integer>)", lastCall(s).Args)
+		}},
+		{"a long integer of maxLong is a number", long(2), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, "(257)", lastCall(s).Args)
+		}},
+		{"a short call chain keeps its root", chain(maxRootDepth), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, &Ref{Module: "collections", Name: "OrderedDict"}, lastCall(s).Root)
+		}},
+		{"a call chain past maxRootDepth has no root", chain(maxRootDepth + 3), DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Nil(t, lastCall(s).Root)
+		}},
+		{"a GET of an unset memo slot does not hide the payload after it", p2 + "h\x05" + mal[2:], DefaultLimits, func(t *testing.T, s *Stream) {
+			assert.Equal(t, []string{"os.system"}, refs(s))
+			assert.Equal(t, &Ref{Module: "os", Name: "system"}, lastCall(s).Callee)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := AnalyzeBytes([]byte(tc.data), tc.lim)
+			require.Len(t, a.Streams, 1)
+			tc.want(t, a.Streams[0])
+		})
+	}
 }
 
 // TestClaimedLengthIsNotAllocated reads a 14-byte BINBYTES8 that claims 16

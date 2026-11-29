@@ -44,11 +44,27 @@ type (
 )
 
 // maxItems is the count of items of a list or a dict that the view keeps.
+// The grade reads the globals and the top level arguments of a call, never
+// the items of a container, so the view keeps only enough to render one.
+// A list of a million tensors then costs no more memory than a short one.
 const maxItems = 64
 
 // maxLong is the longest LONG1 or LONG4 that the view converts to a
 // number. A longer one costs time and shows nothing.
 const maxLong = 64
+
+// maxRootDepth is the longest chain of calls that rootGlobal follows to
+// the global at its start. A real model calls the result of a call once
+// or twice. Past the limit the call has no root, and the check grades it
+// as a call of a value that it fetched at load time.
+const maxRootDepth = 16
+
+// maxRenderDepth and maxRenderString bound the text of a value in a
+// record: the nesting of tuples, and the length of one string.
+const (
+	maxRenderDepth  = 4
+	maxRenderString = 60
+)
 
 // env is the state that the streams of one analysis share.
 type env struct {
@@ -733,7 +749,7 @@ func (m *machine) nest(off int64, loader string, args value) {
 }
 
 func rootGlobal(v value, d int) *Ref {
-	if d > 16 {
+	if d > maxRootDepth {
 		return nil
 	}
 	switch x := v.(type) {
@@ -757,15 +773,15 @@ func (m *machine) render(v value) string {
 }
 
 func (m *machine) renderTo(sb *strings.Builder, v value, d int) {
-	if d > 4 || sb.Len() > m.lim.Render {
+	if d > maxRenderDepth || sb.Len() > m.lim.Render {
 		sb.WriteString("...")
 		return
 	}
 	switch x := v.(type) {
 	case vStr:
 		s := string(x)
-		if len(s) > 60 {
-			s = s[:60] + "..."
+		if len(s) > maxRenderString {
+			s = s[:maxRenderString] + "..."
 		}
 		sb.WriteString(strconv.Quote(s))
 	case vBytes:
