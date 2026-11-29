@@ -13,14 +13,13 @@ import (
 )
 
 // unsafePickleVersion is the version of the grading code of the check, and
-// of the container view that gives the check its pickle streams. It is 4
-// since the container view reads the object field of a structured NumPy
-// dtype.
+// of the container view that gives the check its pickle streams. It is 5
+// since the container view stops at the decoded bytes of the budget.
 // The check version is this version times 1000 plus pickleGlobalsVersion,
 // so a change to the code and a change to the lists each give a new check
 // version, and the two never give the same one while the lists stay under
 // 1000 versions.
-const unsafePickleVersion = 4
+const unsafePickleVersion = 5
 
 var unsafePickle = check.Check{
 	Info: check.Info{

@@ -13,10 +13,16 @@ type Limits struct {
 	Reads int64
 }
 
-// BudgetError is a read past a limit of the budget. A check that gets it
-// leaves the part partly checked, never clean.
+// MaxDecoded is the most bytes that the views of one artifact decode and
+// hold, such as the inflated members of a zip. The read limits count only
+// the bytes that a view reads from the file, and a small zip of highly
+// compressed members decodes to many times its size.
+const MaxDecoded = 256 << 20
+
+// BudgetError is a read or a decode past a limit of the budget. A check
+// that gets it leaves the part partly checked, never clean.
 type BudgetError struct {
-	// Limit is "bytes" or "reads".
+	// Limit is "bytes", "reads" or "decoded bytes".
 	Limit string
 	Max   int64
 }
@@ -28,9 +34,10 @@ func (e *BudgetError) Error() string {
 // Budget counts the bytes and the reads of the scan of one artifact. Every
 // part of the artifact shares it.
 type Budget struct {
-	limits Limits
-	used   atomic.Int64
-	reads  atomic.Int64
+	limits  Limits
+	used    atomic.Int64
+	reads   atomic.Int64
+	decoded atomic.Int64
 }
 
 // NewBudget returns a budget with the limits.
@@ -85,6 +92,26 @@ func (b *Blob) ReadAt(p []byte, off int64) (int, error) {
 		err = io.EOF
 	}
 	return n, err
+}
+
+// DecodedRoom is the count of bytes that the views of the artifact can
+// still decode.
+func (b *Blob) DecodedRoom() int64 {
+	return max(MaxDecoded-b.budget.decoded.Load(), 0)
+}
+
+// Decoded charges n bytes that a view decoded and holds. A charge past
+// MaxDecoded gives a *BudgetError and charges nothing.
+func (b *Blob) Decoded(n int64) error {
+	for {
+		cur := b.budget.decoded.Load()
+		if cur+n > MaxDecoded {
+			return &BudgetError{Limit: "decoded bytes", Max: MaxDecoded}
+		}
+		if b.budget.decoded.CompareAndSwap(cur, cur+n) {
+			return nil
+		}
+	}
 }
 
 // Section returns the bytes [off, off+n) of the blob as a blob on the same

@@ -36,7 +36,7 @@ var Opaque = []artifact.Format{artifact.Format7z, artifact.FormatXZ, artifact.Fo
 const sniffLen = 4 << 10
 
 // maxDecoded is the most bytes that the view decodes from one wrapper or
-// one deflated member.
+// one deflated member. artifact.MaxDecoded caps the sum for the artifact.
 const maxDecoded = 128 << 20
 
 // torchRaw are the members of a torch zip that torch.load reads as raw
@@ -125,12 +125,14 @@ func parse(b *artifact.Blob) (*Archive, error) {
 			a.Members = append(a.Members, *m)
 		}
 	case artifact.FormatGzip, artifact.FormatZlib, artifact.FormatBzip2:
-		data, err := decode(a.Format, bufio.NewReaderSize(io.NewSectionReader(b, 0, b.Size()), 64<<10))
+		data, err := decode(b, a.Format, bufio.NewReaderSize(io.NewSectionReader(b, 0, b.Size()), 64<<10))
 		if err != nil {
 			a.Problems = append(a.Problems, fmt.Errorf("the %s wrapper: %w", a.Format, err))
 		}
+		if be := budgetErr(err); be != nil {
+			return a, be
+		}
 		a.Members = append(a.Members, Member{Name: string(a.Format), Data: data})
-		return a, budgetErr(err)
 	case artifact.FormatTar:
 		return a, a.scanTar(b)
 	case artifact.Format7z, artifact.FormatXZ, artifact.FormatLZMA:
@@ -228,12 +230,12 @@ func (a *Archive) scanMember(b *artifact.Blob, e *Entry, crcs map[*Entry]uint32)
 		crcs[e] = crc
 		return a.addMember(e.Name, head, int64(e.DataOffset), int64(e.CompSize), nil)
 	}
-	data, err := decode(artifact.Format("deflate"), bufio.NewReaderSize(raw, 64<<10))
+	data, err := decode(b, artifact.Format("deflate"), bufio.NewReaderSize(raw, 64<<10))
+	if be := budgetErr(err); be != nil {
+		return be
+	}
 	crcs[e] = crc32.ChecksumIEEE(data)
 	if err != nil {
-		if be := budgetErr(err); be != nil {
-			return be
-		}
 		a.Problems = append(a.Problems, fmt.Errorf("the member %q: %w", e.Name, err))
 	}
 	return a.addMember(e.Name, head, 0, int64(len(data)), data)
@@ -291,10 +293,13 @@ func crcOf(r io.Reader) (uint32, error) {
 	return h.Sum32(), err
 }
 
-// decode reads a compressed stream to at most maxDecoded bytes. It returns
-// the bytes that it decoded before an error, so a check still sees the
-// start of a stream that breaks.
-func decode(f artifact.Format, r io.Reader) ([]byte, error) {
+// decode reads a compressed stream to at most maxDecoded bytes, and
+// charges them to the decoded bytes of the budget of b. It returns the
+// bytes that it decoded before an error, so a check still sees the start
+// of a stream that breaks. It stops a stream at the room that the budget
+// has left, and then gives a *artifact.BudgetError and no bytes, so the
+// view never holds more than artifact.MaxDecoded for the artifact.
+func decode(b *artifact.Blob, f artifact.Format, r io.Reader) ([]byte, error) {
 	var rd io.Reader
 	var err error
 	switch f {
@@ -310,14 +315,20 @@ func decode(f artifact.Format, r io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(rd, maxDecoded+1))
-	if err != nil {
-		return data, err
+	room := b.DecodedRoom()
+	limit := min(maxDecoded, room)
+	data, err := io.ReadAll(io.LimitReader(rd, limit+1))
+	if int64(len(data)) > limit {
+		if limit < maxDecoded {
+			// The data is over the room, so the charge fails.
+			return nil, b.Decoded(int64(len(data)))
+		}
+		data, err = data[:maxDecoded], fmt.Errorf("the decoded data is over the limit of %d bytes", maxDecoded)
 	}
-	if len(data) > maxDecoded {
-		return data[:maxDecoded], fmt.Errorf("the decoded data is over the limit of %d bytes", maxDecoded)
+	if cerr := b.Decoded(int64(len(data))); cerr != nil {
+		return nil, cerr
 	}
-	return data, nil
+	return data, err
 }
 
 var npyDescr = regexp.MustCompile(`'descr':\s*('[^']*'|\[)`)

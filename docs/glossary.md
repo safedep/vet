@@ -769,7 +769,8 @@ template dialect and an origin. The origin is the path of the file and the place
 such as a GGUF key, a JSON pointer or a zip member. `Part.Ref` names it as `path#element`. The content
 decides the format: one real `.pt` file was ONNX. A part reads its bytes on demand, and each read
 charges the **read budget** (`artifact.Budget`) of the artifact. A read past the budget gives an
-`artifact.BudgetError`.
+`artifact.BudgetError`. The budget also caps the bytes that the views decode and hold for the
+artifact, such as the inflated members of a zip, at `artifact.MaxDecoded`.
 
 **Split**:
 The step that gives the parts that a part holds, such as the chat template in the GGUF metadata or the

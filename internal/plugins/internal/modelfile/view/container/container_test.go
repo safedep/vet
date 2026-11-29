@@ -264,9 +264,10 @@ func TestBrokenZipIsAProblem(t *testing.T) {
 }
 
 // FuzzContainer reads random bytes as a container. The view must not
-// panic. A wrapper can decode to maxDecoded bytes, and a buffer grows to
-// twice its size, so the memory of one input stays under three times
-// maxDecoded whatever size the input claims.
+// panic. The members and the wrappers of one input decode to
+// artifact.MaxDecoded bytes in all, and a buffer grows to twice its size,
+// so the memory of one input stays under three times artifact.MaxDecoded
+// whatever size the input claims.
 func FuzzContainer(f *testing.F) {
 	f.Add(zipOf(f, torch...))
 	f.Add(zipOf(f, member{"b.npy", npy("|O", mal), zip.Deflate}))
@@ -282,7 +283,7 @@ func FuzzContainer(f *testing.F) {
 			a.Parts(p)
 		}
 		runtime.ReadMemStats(&after)
-		if used := after.TotalAlloc - before.TotalAlloc; used > 3*maxDecoded {
+		if used := after.TotalAlloc - before.TotalAlloc; used > 3*artifact.MaxDecoded {
 			t.Fatalf("the view allocated %d bytes for an input of %d bytes", used, len(data))
 		}
 	})

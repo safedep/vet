@@ -339,8 +339,9 @@ vet also reads the first bytes of a file with no extension, or with the extensio
 `.bin` file needs the magic of a model format, because many tools write `.bin` files.
 
 - vet reads only the headers, the zip central directory and the pickle members, never the weights.
-  A GGUF file of 5 GiB costs about 256 KiB of reads. The read budget of one file is 256 MiB. A
-  file that vet could not read in full gives `model-partly-checked`, never a clean result.
+  A GGUF file of 5 GiB costs about 256 KiB of reads. The read budget of one file is 256 MiB. vet
+  decodes at most 256 MiB of compressed members and wrappers for one file. A file that vet could
+  not read in full gives `model-partly-checked`, never a clean result.
 - A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
   checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
   finding. One warning with the code `model_lfs_pointer` counts the pointers, because vet checked no

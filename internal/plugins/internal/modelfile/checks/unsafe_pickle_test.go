@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +83,46 @@ func TestUnsafePickleOfAPartlyReadStream(t *testing.T) {
 	r := scan.Run(context.Background(), s, &artifact.Artifact{Parts: []*artifact.Part{checktest.File("model.pkl", data)}}, split.All(), []check.Check{unsafePickle})
 	assert.True(t, r.Partial)
 	assert.Contains(t, strings.Join(r.Diagnostics, " "), "budget")
+}
+
+// TestUnsafePickleOfAZipThatDecodesPastTheBudget gives a small zip of
+// highly compressed pickle members that decode to more than
+// artifact.MaxDecoded together. vet stops at the budget, so the file is
+// partly checked and the memory that the session holds stays bounded.
+func TestUnsafePickleOfAZipThatDecodesPastTheBudget(t *testing.T) {
+	const member = 64 << 20
+	cases := []struct {
+		name    string
+		members int
+		partial bool
+	}{
+		{"members under the budget", artifact.MaxDecoded / member, false},
+		{"members over the budget", 2 * artifact.MaxDecoded / member, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			zeros := make([]byte, member)
+			ms := make([]checktest.ZipMember, tc.members)
+			for i := range ms {
+				ms[i] = checktest.ZipMember{Name: fmt.Sprintf("archive/data%d.pkl", i), Data: zeros, Deflate: true}
+			}
+			data := checktest.Zip(ms...)
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			s := view.NewSession(artifact.NewBudget(scan.DefaultLimits))
+			r := scan.Run(context.Background(), s, &artifact.Artifact{Parts: []*artifact.Part{checktest.File("model.pt", data)}}, split.All(), []check.Check{unsafePickle})
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			runtime.KeepAlive(s)
+			assert.Equal(t, tc.partial, r.Partial, r.Diagnostics)
+			if tc.partial {
+				assert.Contains(t, strings.Join(r.Diagnostics, " "), "decoded bytes")
+			}
+			assert.Less(t, r.Bytes, int64(len(data))+1<<20, "the read budget counts only the compressed bytes")
+			assert.Less(t, int64(after.HeapAlloc)-int64(before.HeapAlloc), int64(artifact.MaxDecoded+16<<20), "the session holds at most the decoded budget")
+		})
+	}
 }
 
 // TestUnsafePickleGrades grades the shapes of an attack.
