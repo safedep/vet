@@ -13,6 +13,14 @@ import (
 // Version, so a stored result of an old list is not current.
 const pickleGlobalsVersion = 2
 
+// pickleGlobalsHashes holds the hash of the lists in this file at each
+// version. TestPickleGlobalsHash fails when the lists do not give the hash
+// of pickleGlobalsVersion, so a list edit needs a new version and a new
+// row. Never edit an old row.
+var pickleGlobalsHashes = map[int]string{
+	2: "571fea8adba6839cafee241c40f455a7b04210e9236778ccd539758f1fd60761",
+}
+
 // pickleAllowed are the globals that a model pickle calls to rebuild its
 // tensors, arrays and containers. A global matches only by its exact
 // module and name, never by a prefix: protocol 4 walks dotted names, so

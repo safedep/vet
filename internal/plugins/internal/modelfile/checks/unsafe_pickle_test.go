@@ -3,6 +3,9 @@ package checks
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -228,3 +231,42 @@ func TestPartialIsGradedByItsCall(t *testing.T) {
 	got, _ = runPickle(t, "model.pkl", []byte("\x80\x02cfunctools\npartial\nccollections\nOrderedDict\n\x85R."))
 	assert.Empty(t, got)
 }
+
+// TestPickleGlobalsHash pins the lists of pickle_globals.go to their
+// version. A stored result of the check is current only while the
+// version stays the same, so a list edit with no new version would keep
+// stale results.
+func TestPickleGlobalsHash(t *testing.T) {
+	var lines []string
+	add := func(list string, items ...string) {
+		for _, it := range items {
+			lines = append(lines, list+" "+it)
+		}
+	}
+	sets := map[string]map[string]bool{
+		"allowed": pickleAllowed, "framework-class": pickleFrameworkClasses, "strong-name": pickleStrongNames,
+		"conditional": pickleConditional, "type-loader": pickleTypeLoaders, "sensitive-attr": pickleSensitiveAttrs,
+	}
+	for list, set := range sets {
+		add(list, slices.Collect(maps.Keys(set))...)
+	}
+	add("framework", pickleFrameworks...)
+	add("strong-module", pickleStrongModules...)
+	for m, names := range pickleDenied {
+		for _, n := range names {
+			add("denied", m+"."+n)
+		}
+	}
+	slices.Sort(lines)
+	h := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	got := hex.EncodeToString(h[:])
+	assert.Equal(t, pickleGlobalsHashes[pickleGlobalsVersion], got,
+		"the pickle lists changed: raise pickleGlobalsVersion and add its row to pickleGlobalsHashes")
+	assert.Less(t, pickleGlobalsVersion, 1000, "the list version must stay under the thousands of unsafePickleVersion")
+	seen := map[string]int{}
+	for v, hash := range pickleGlobalsHashes {
+		assert.NotContains(t, seen, hash, "versions %d and %d have one hash", v, seen[hash])
+		seen[hash] = v
+	}
+}
+
