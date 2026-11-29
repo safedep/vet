@@ -35,6 +35,8 @@ func TestClassify(t *testing.T) {
 		{"7z with a gguf name", []byte("7z\xbc\xaf\x27\x1c\x00"), "model.gguf", Class{Kind: Weights, Format: Format7z, Named: FormatGGUF}},
 		{"gguf with no model name", []byte("GGUF"), "blobs/sha256-1", Class{Kind: Weights, Format: FormatGGUF}},
 		{"bzip2 with no model name", []byte("BZh9"), "data", Class{Kind: Container, Format: FormatBzip2}},
+		{"numpy array", []byte("\x93NUMPY\x01\x00"), "a.npy", Class{Kind: Weights, Format: FormatNumpy, Named: FormatNumpy}},
+		{"npz", []byte("PK\x03\x04"), "arrays.npz", Class{Kind: Weights, Format: FormatZip, Named: FormatZip}},
 		{"gzip", []byte("\x1f\x8b\x08"), "model.pkl", Class{Kind: Weights, Format: FormatGzip, Named: FormatPickle}},
 		{"tokenizer config", []byte(`{"chat_template": "x"}`), "a/tokenizer_config.json", Class{Kind: Tokenizer, Format: FormatJSON, Named: FormatJSON}},
 		{"chat template file", []byte("{% for m in messages %}"), "chat_template.jinja", Class{Kind: ChatTemplate, Format: FormatText, Named: FormatText, Dialect: DialectJinja}},
