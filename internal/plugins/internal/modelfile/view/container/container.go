@@ -322,9 +322,17 @@ func decode(f artifact.Format, r io.Reader) ([]byte, error) {
 
 var npyDescr = regexp.MustCompile(`'descr':\s*('[^']*'|\[)`)
 
+// npyObject is a type string of the object dtype in a descr: the code O
+// with an optional subarray shape, byte-order prefix and width, such as
+// '|O', '<O', 'O8' or '(2,)|O', or the name object. NumPy writes '|O', and
+// a hand-built file can write any form that numpy.dtype reads.
+var npyObject = regexp.MustCompile(`['"](\([\d,\s]*\))?[|<>=]?(O\d*|object_?)['"]`)
+
 // npyMember returns the pickle stream of a NumPy array of the object
 // dtype, or nil for another dtype. A structured dtype can hold an object
-// field too. head starts at the array, which is at off in the part.
+// field too. A descr that the view cannot read can hold one, so the view
+// reads its payload. head starts at the array, which is at off in the
+// part.
 func npyMember(name string, head []byte, off, size int64) (*Member, error) {
 	if len(head) < 12 {
 		return nil, fmt.Errorf("the NumPy array %q has a short header", name)
@@ -337,8 +345,13 @@ func npyMember(name string, head []byte, off, size int64) (*Member, error) {
 		return nil, fmt.Errorf("the NumPy array %q has a header over %d bytes", name, len(head))
 	}
 	hdr := string(head[start : start+hl])
-	d := npyDescr.FindStringSubmatch(hdr)
-	if d != nil && !strings.Contains(d[1], "O") && (d[1] != "[" || !strings.Contains(hdr, "'O")) {
+	switch d := npyDescr.FindStringSubmatch(hdr); {
+	case d == nil:
+	case d[1] == "[":
+		if !npyObject.MatchString(hdr) {
+			return nil, nil
+		}
+	case !strings.Contains(d[1], "O") && !npyObject.MatchString(d[1]):
 		return nil, nil
 	}
 	body := int64(start + hl)

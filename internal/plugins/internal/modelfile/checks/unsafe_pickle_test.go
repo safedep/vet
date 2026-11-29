@@ -200,6 +200,52 @@ func TestUnsafePickleOfATorchZip(t *testing.T) {
 	}
 }
 
+// TestUnsafePickleOfANumPyFile grades the pickle stream of a NumPy array
+// whose dtype holds an object field, in an npy file and in an npz member.
+// An array with no object field holds raw bytes, and vet does not read
+// them as a pickle.
+func TestUnsafePickleOfANumPyFile(t *testing.T) {
+	mal := checktest.Pickle("os.system")
+	runs := []string{"unsafe-pickle runs-code os.system"}
+	cases := []struct {
+		name  string
+		descr string
+		data  []byte
+		want  []string
+	}{
+		{"a structured dtype with a '|O' field", "[('payload', '|O')]", mal, runs},
+		{"a structured dtype with a '<O' field", "[('a', '<f8'), ('payload', '<O')]", mal, runs},
+		{"a structured dtype with a '=O8' field", "[('payload', '=O8')]", mal, runs},
+		{"a structured dtype with a subarray of objects", "[('payload', '(2,)>O')]", mal, runs},
+		{"a structured dtype with a field in double quotes", `[("payload", "|O")]`, mal, runs},
+		{"the object dtype by its name", "'object'", mal, runs},
+		{"a nested structured dtype", "[('outer', [('payload', '|O')])]", mal, runs},
+		{"a field name that starts with O", "[('Output', '<f8')]", make([]byte, 8), nil},
+		{"a float dtype", "'<f8'", make([]byte, 8), nil},
+	}
+	for _, tc := range cases {
+		npy := checktest.NpyOf(tc.descr, tc.data)
+		files := []struct {
+			name string
+			data []byte
+		}{
+			{"model.npy", npy},
+			{"model.npz", checktest.Zip(checktest.ZipMember{Name: "w.npy", Data: npy})},
+		}
+		for _, f := range files {
+			t.Run(f.name+" "+tc.name, func(t *testing.T) {
+				r := checktest.Run(unsafePickle, checktest.File(f.name, f.data))
+				assert.False(t, r.Partial, r.Diagnostics)
+				var got []string
+				for _, s := range r.Signals {
+					got = append(got, s.Check+" "+string(s.Grade)+" "+s.At.Key)
+				}
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	}
+}
+
 // deniedCases holds one global for each entry of pickleDenied. A "*"
 // entry takes a name of the module or of a submodule.
 var deniedCases = []struct{ module, name string }{
