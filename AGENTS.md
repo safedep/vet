@@ -86,7 +86,8 @@ the wrong package. Move the code. Do not change the rule to make the test pass.
 - A model view, splitter or check (`internal/plugins/internal/modelfile/...`) imports no `net`, no
   `os/exec`, no control, no enricher, no `finding` and no `plugin`. Only the `artifact` package opens a
   file. No package imports `text/template` or `html/template`: parse a template with
-  `text/template/parse`. The model control imports no view and no splitter. A control imports no
+  `text/template/parse`. The model control imports no view and no splitter. The SDK is in layers:
+  `artifact`, the views, `split` and `check`, `checks`, then `scan` (`TestModelfileLayers`). A control imports no
   `net/http` and no `grpc`.
 - Read [docs/DEVGUIDE.md](docs/DEVGUIDE.md) before you add, rename or remove a command or a flag.
   Obey each rule that it marks **(lint)**. Use the skill `.claude/skills/vet-commands/SKILL.md`.

@@ -102,3 +102,49 @@ func TestControlsReadNoNetwork(t *testing.T) {
 		}
 	}
 }
+
+// modelfileLayer is a rule on the imports of the model check SDK. A
+// package of the rule imports from modelfile only the packages that
+// allow lists, when allow is set, and none that deny lists. tree applies
+// the rule to the sub-packages too.
+type modelfileLayer struct {
+	pkg   string
+	tree  bool
+	allow []string
+	deny  []string
+}
+
+// modelfileLayers keep the SDK in layers: artifact, then the views, then
+// split and check, then checks, then scan. A view reads one part and no
+// other view. A check and split stay free of the runner, so P0b can add a
+// splitter or a scan entry point and change no check, view or splitter.
+var modelfileLayers = []modelfileLayer{
+	{pkg: "/artifact", allow: []string{}},
+	{pkg: "/view", tree: true, allow: []string{"/artifact", "/view"}},
+	{pkg: "/split", tree: true, deny: []string{"/check", "/checks", "/scan"}},
+	{pkg: "/check", deny: []string{"/split", "/scan", "/checks"}},
+	{pkg: "/checks", tree: true, deny: []string{"/split", "/scan"}},
+}
+
+func TestModelfileLayers(t *testing.T) {
+	for _, p := range listPackages(t) {
+		for _, l := range modelfileLayers {
+			pkg := modelfile + l.pkg
+			if p.path != pkg && (!l.tree || !under(p.path, pkg)) {
+				continue
+			}
+			for _, imp := range p.imports {
+				if !under(imp, modelfile) {
+					continue
+				}
+				rel := imp[len(modelfile):]
+				if l.allow != nil {
+					assert.Contains(t, l.allow, rel, "package %s imports %s: the layer %s imports only %v from modelfile", p.path, imp, l.pkg, l.allow)
+				}
+				for _, d := range l.deny {
+					assert.False(t, under(imp, modelfile+d), "package %s imports %s: the layer %s imports no %s", p.path, imp, l.pkg, d)
+				}
+			}
+		}
+	}
+}
