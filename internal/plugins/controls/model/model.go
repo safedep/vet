@@ -102,7 +102,7 @@ func newControl(list []check.Check) (*Control, error) {
 		}
 		c.byID[i.ID] = i
 		info := plugin.ControlInfo{
-			ID: i.ID, Family: finding.FamilyModel, Severity: severity(i.Grade),
+			ID: i.ID, Family: finding.FamilyModel, Severity: severity(i.ID, i.Grade),
 			Title: i.Title, Description: i.Description, Attack: attacks[i.ID],
 		}
 		if info.Attack {
@@ -227,7 +227,7 @@ func (c *Control) finding(path string, s check.Signal, seen map[string]int) find
 		locus.StartLine, locus.EndLine = s.At.Line, s.At.Line
 	}
 	f := finding.ForFile(finding.Meta{
-		ControlID: s.Check, Family: finding.FamilyModel, Severity: severity(s.Grade), Confidence: confidence(s.Proof),
+		ControlID: s.Check, Family: finding.FamilyModel, Severity: severity(s.Check, s.Grade), Confidence: confidence(s.Proof),
 		Title: visible(cmp.Or(s.Title, info.Title)), Description: info.Description,
 	}, locus, finding.Key{Discriminator: disc, Occurrence: occ})
 	f.Evidence = []finding.Evidence{{Source: "model", Summary: where(s)}}
@@ -250,13 +250,22 @@ func where(s check.Signal) string {
 	return strings.Join(parts, ", ")
 }
 
-// severity maps a grade to the severity of a finding (FOU-705).
-func severity(g check.Grade) finding.Severity {
-	switch g {
-	case check.RunsCode:
+// lowUnknown are the checks whose unknown grade gives a low finding. Of
+// 168 real pickle files, 12 got the unknown grade from libraries such as
+// pyannote, flair and rdkit. At medium severity these findings hide the
+// pickles that run code.
+var lowUnknown = map[string]bool{"unsafe-pickle": true}
+
+// severity maps the grade of a signal of a check to the severity of a
+// finding (FOU-705).
+func severity(id string, g check.Grade) finding.Severity {
+	switch {
+	case g == check.RunsCode:
 		return finding.SeverityCritical
-	case check.Evasive:
+	case g == check.Evasive:
 		return finding.SeverityHigh
+	case lowUnknown[id]:
+		return finding.SeverityLow
 	}
 	return finding.SeverityMedium
 }

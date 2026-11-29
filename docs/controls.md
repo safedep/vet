@@ -320,6 +320,29 @@ and the fix still leaves it, because GitHub enforces the lockfile. Pin the step 
 the lockfile instead, and then run the fix to pin the step. See
 [fix-github-actions-run.md](cmd/fix-github-actions-run.md).
 
+## Model files
+
+The `model` control runs the model checks on each model file of the target. A check gives signals.
+Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
+the confidence from the proof.
+
+| Grade | What the signal shows | Severity |
+| --- | --- | --- |
+| `runs-code` | The file runs code when a loader reads it, or carries an executable. | critical |
+| `evasive` | The file has a shape that hides it from a scanner. | high |
+| `unknown` | vet cannot show that the file is safe. | medium, low for `unsafe-pickle` |
+
+An `unknown` pickle global is low. Of 168 real pickle files, 12 use globals that vet does not know,
+from libraries such as pyannote, flair and rdkit.
+
+| Proof | Confidence |
+| --- | --- |
+| `structural` | high |
+| `heuristic` | medium |
+| `metadata` | low |
+
+Each model control warns. None fails the attacks gate yet.
+
 ## Control reference
 
 <!-- controls:reference:start -->
@@ -550,7 +573,7 @@ The chat template adds prose that vet does not find in the benign templates of i
 
 **Pickle that runs code when a loader reads it.** Family `model`. Default severity critical. Plugin `model`.
 
-A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. pickle, torch.load, joblib and numpy run such a stream when they load the file. A stream that breaks after such a call is built to evade a scanner that stops at the error. A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding of medium severity, because vet cannot show that the file is safe. vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.
+A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. pickle, torch.load, joblib and numpy run such a stream when they load the file. A stream that breaks after such a call is built to evade a scanner that stops at the error. A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding of low severity, because vet cannot show that the file is safe. vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.
 
 ### evasive-model-archive
 

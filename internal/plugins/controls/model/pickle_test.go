@@ -27,7 +27,7 @@ func TestPickleFindings(t *testing.T) {
 		},
 		{
 			"a method reference", "model.pkl", "\x80\x02cbuiltins\ngetattr\nccollections\nOrderedDict\nX\x08\x00\x00\x00fromkeys\x86R.",
-			[]string{"unsafe-pickle medium medium The pickle stream fetches the method fromkeys of collections.OrderedDict with getattr"},
+			[]string{"unsafe-pickle low medium The pickle stream fetches the method fromkeys of collections.OrderedDict with getattr"},
 		},
 		{
 			"a 7z wrapper", "model.pt", "7z\xbc\xaf\x27\x1c\x00\x04",

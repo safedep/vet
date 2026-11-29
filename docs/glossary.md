@@ -793,8 +793,8 @@ _Avoid_: check alone (a doctor check), rule, detector
 One piece of evidence of a model check: the part, the place (`check.At`: offset, line and key), a title,
 the visible text, a grade and a proof. `check.Signal`. The **grade** (`check.Grade`) says what the
 signal shows: `runs-code`, `evasive` or `unknown`. The **proof** (`check.Proof`) says how the check
-knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the grade to a severity
-and the proof to a confidence.
+knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the check and the grade to
+a severity, and the proof to a confidence. [controls.md](controls.md#model-files) holds the table.
 _Avoid_: signal alone (a hidden-code signal), verdict
 
 **Chat template**:
