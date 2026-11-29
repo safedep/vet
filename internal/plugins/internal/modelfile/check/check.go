@@ -165,10 +165,11 @@ type Signal struct {
 func (s Signal) Ref() string { return s.Origin.Ref() }
 
 // maxExcerpt is the longest excerpt, in runes.
-const maxExcerpt = 200
+const maxExcerpt = 160
 
-// Excerpt returns the line of text around the byte index i, trimmed and
-// cut to 200 runes, for Signal.Visible.
+// Excerpt returns the line of text that holds the byte index i, for
+// Signal.Visible. A line over 160 runes is cut to a window that holds i,
+// with "..." at each cut end.
 func Excerpt(text string, i int) string {
 	i = min(max(i, 0), len(text))
 	start := strings.LastIndexByte(text[:i], '\n') + 1
@@ -178,11 +179,26 @@ func Excerpt(text string, i int) string {
 	} else {
 		end += i
 	}
-	line := strings.TrimSpace(text[start:end])
+	line := text[start:end]
+	at := i - start
 	if utf8.RuneCountInString(line) <= maxExcerpt {
-		return line
+		return strings.TrimSpace(line)
 	}
-	return string([]rune(line)[:maxExcerpt-3]) + "..."
+	lo, hi := max(at-maxExcerpt/4, 0), min(at+3*maxExcerpt/4, len(line))
+	for lo > 0 && !utf8.RuneStart(line[lo]) {
+		lo--
+	}
+	for hi < len(line) && !utf8.RuneStart(line[hi]) {
+		hi++
+	}
+	out := strings.TrimSpace(line[lo:hi])
+	if lo > 0 {
+		out = "..." + out
+	}
+	if hi < len(line) {
+		out += "..."
+	}
+	return out
 }
 
 // Fingerprint is the version of a list of checks. A stored result of an

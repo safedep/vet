@@ -21,9 +21,11 @@ type Class struct {
 // reads.
 const SniffLen = 16
 
-// maxSafetensorsHeader is the largest header length that ByContent takes
-// as safetensors. A real header holds a few MiB at most.
-const maxSafetensorsHeader = 100 << 20
+// MaxSafetensorsHeader is the reference limit of the header of the
+// safetensors library: 100,000,000 bytes. ByContent takes no longer header
+// as safetensors, and the safetensors view gives a FormatError with Limit
+// set for one. A real header holds a few MiB at most.
+const MaxSafetensorsHeader = 100_000_000
 
 var magics = []struct {
 	prefix string
@@ -53,7 +55,7 @@ func ByContent(head []byte) Format {
 	case len(head) >= 2 && head[0] == 0x80 && head[1] >= 2 && head[1] <= 5:
 		return FormatPickle
 	case len(head) >= 9 && head[8] == '{':
-		if n := binary.LittleEndian.Uint64(head); n >= 2 && n <= maxSafetensorsHeader {
+		if n := binary.LittleEndian.Uint64(head); n >= 2 && n <= MaxSafetensorsHeader {
 			return FormatSafetensors
 		}
 	}

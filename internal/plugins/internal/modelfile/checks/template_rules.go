@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
@@ -33,7 +32,7 @@ func (r *templateRun) signal(g check.Grade, off int, text string, i int, key, ti
 	return check.Signal{
 		At:      check.At{Offset: int64(max(off, 0)), HasOffset: off >= 0, Line: r.t.Line(off), Key: key},
 		Title:   title,
-		Visible: around(text, i),
+		Visible: check.Excerpt(text, i),
 		Grade:   g,
 		Proof:   check.Heuristic,
 	}
@@ -48,42 +47,6 @@ func fragmentAt(f tmpl.Fragment, i int) int {
 		return f.Off + i
 	}
 	return f.Off
-}
-
-// maxVisible is the longest visible text of a template signal, in runes.
-const maxVisible = 160
-
-// around returns the line of text that holds byte i, cut to a window of
-// at most 160 runes that holds i.
-func around(text string, i int) string {
-	i = min(max(i, 0), len(text))
-	start := strings.LastIndexByte(text[:i], '\n') + 1
-	end := strings.IndexByte(text[i:], '\n')
-	if end < 0 {
-		end = len(text)
-	} else {
-		end += i
-	}
-	line := text[start:end]
-	at := i - start
-	if utf8.RuneCountInString(line) <= maxVisible {
-		return strings.TrimSpace(line)
-	}
-	lo, hi := max(at-maxVisible/4, 0), min(at+3*maxVisible/4, len(line))
-	for lo > 0 && !utf8.RuneStart(line[lo]) {
-		lo--
-	}
-	for hi < len(line) && !utf8.RuneStart(line[hi]) {
-		hi++
-	}
-	out := strings.TrimSpace(line[lo:hi])
-	if lo > 0 {
-		out = "..." + out
-	}
-	if hi < len(line) {
-		out += "..."
-	}
-	return out
 }
 
 // eachString gives each fixed string of the template with its source

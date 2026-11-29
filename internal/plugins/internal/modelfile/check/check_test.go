@@ -21,7 +21,9 @@ func TestExcerpt(t *testing.T) {
 		{"first line", "one\ntwo", 0, "one"},
 		{"last line", "one\ntwo", 5, "two"},
 		{"index past the end", "one", 9, "one"},
-		{"long line", long, 10, strings.Repeat("a", 197) + "..."},
+		{"long line", long, 10, strings.Repeat("a", 130) + "..."},
+		{"window around the index", strings.Repeat("a", 100) + "MATCH" + strings.Repeat("b", 200), 100, "..." + strings.Repeat("a", 40) + "MATCH" + strings.Repeat("b", 115) + "..."},
+		{"a cut keeps whole runes", strings.Repeat("\u00e9", 200), 201, "..." + strings.Repeat("\u00e9", 81) + "..."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

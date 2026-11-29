@@ -19,11 +19,6 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
-// MaxHeader is the reference limit of the header of the safetensors
-// library: 100,000,000 bytes. A header over it is a FormatError with
-// Limit set.
-const MaxHeader = 100_000_000
-
 // MetadataKey is the key of the free-form string map of the header.
 const MetadataKey = "__metadata__"
 
@@ -92,13 +87,13 @@ func Parse(b *artifact.Blob) (*File, error) {
 	n := binary.LittleEndian.Uint64(head[:])
 	f := &File{HeaderLen: n, Size: b.Size()}
 	switch {
-	case n > MaxHeader:
-		return nil, fail(0, true, "the header length %d is over the limit of %d", n, MaxHeader)
+	case n > artifact.MaxSafetensorsHeader:
+		return nil, fail(0, true, "the header length %d is over the limit of %d", n, artifact.MaxSafetensorsHeader)
 	case n > uint64(b.Size()-8):
 		return nil, fail(0, false, "the header length %d runs past the end of the file", n)
 	}
 	f.DataStart = 8 + int64(n)
-	raw, err := b.Section(8, int64(n)).Bytes(MaxHeader)
+	raw, err := b.Section(8, int64(n)).Bytes(artifact.MaxSafetensorsHeader)
 	if err != nil {
 		return nil, err
 	}
