@@ -7,6 +7,7 @@ package scan
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"slices"
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
@@ -26,6 +27,24 @@ type Result struct {
 	Partial bool
 	Bytes   int64
 	Reads   int64
+}
+
+// DefaultLimits are the read budget of one model file. They cover the
+// headers, the zip central directory and the pickle members of a real
+// model, never the weights.
+var DefaultLimits = artifact.Limits{Bytes: 256 << 20, Reads: 1 << 16}
+
+// File runs the checks on one model file of a file system, such as the
+// target root or the base commit, with the built-in splitters. The caller
+// gives the checks, because its control ids come from them. A file that
+// fsys does not have gives an error that wraps fs.ErrNotExist.
+func File(ctx context.Context, fsys fs.FS, path string, lim artifact.Limits, checks []check.Check) (*Result, error) {
+	a, err := artifact.Local(fsys, path)
+	if err != nil {
+		return nil, err
+	}
+	res := Run(ctx, view.NewSession(artifact.NewBudget(lim)), a, split.All(), checks)
+	return res, a.Close()
 }
 
 // Run splits the parts of a with the splitters, runs each check on the

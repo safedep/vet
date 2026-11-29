@@ -49,10 +49,10 @@ func TestModelChecksStayInsideTheirLayer(t *testing.T) {
 // TestModelChecksReadNoFiles keeps the file system in the artifact
 // package. A check, a view and a splitter read a part through the read
 // budget, so a check cannot read a weights file whole or a file outside
-// the model.
+// the model. scan takes a file system only to give it to artifact.Local.
 func TestModelChecksReadNoFiles(t *testing.T) {
 	for _, p := range listPackages(t) {
-		if !under(p.path, modelfile) || under(p.path, modelfile+"/artifact") {
+		if !under(p.path, modelfile) || under(p.path, modelfile+"/artifact") || p.path == modelfile+"/scan" {
 			continue
 		}
 		for _, imp := range p.imports {
@@ -75,15 +75,14 @@ func TestNoPackageRunsATemplate(t *testing.T) {
 }
 
 // modelControlAllowed are the packages of the model check SDK that the
-// model control imports. The control maps signals to findings. A view or
-// a splitter that it imports would let it read bytes past the checks.
+// model control imports. The control maps signals to findings, and scan
+// reads the file. A view, a splitter or the artifact package that it
+// imports would let it read bytes past the checks.
 var modelControlAllowed = []string{
 	modelfile + "/artifact",
 	modelfile + "/check",
 	modelfile + "/checks",
 	modelfile + "/scan",
-	modelfile + "/split",
-	modelfile + "/view",
 }
 
 // controlsBanned are the imports of no control: a control reads the

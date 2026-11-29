@@ -21,12 +21,9 @@ import (
 	"github.com/safedep/dry/log"
 
 	"github.com/safedep/vet/v2/finding"
-	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/checks"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
-	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
-	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
@@ -40,14 +37,6 @@ const Name = "model"
 // only in part. The budget, an unread file or a part that vet could not
 // parse stops the checks, and the file is not clean.
 const CodePartlyChecked = "model_partly_checked"
-
-// maxBytes and maxReads are the read budget of one model file. They cover
-// the headers, the zip central directory and the pickle members of a real
-// model, never the weights.
-const (
-	maxBytes = 256 << 20
-	maxReads = 1 << 16
-)
 
 // attacks are the control ids that fail the attacks gate. A control id
 // joins it in a change that shows a clean false-positive run. Until then
@@ -131,7 +120,7 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	if m.Kind != model.ManifestKindModel || m.Root == nil {
 		return nil, nil
 	}
-	head, err := c.run(ctx, m.Root, m.Path)
+	head, err := scan.File(ctx, m.Root, m.Path, scan.DefaultLimits, c.checks)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", m.Path, err)
 	}
@@ -156,15 +145,6 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	return out, nil
 }
 
-func (c *Control) run(ctx context.Context, fsys fs.FS, path string) (*scan.Result, error) {
-	a, err := artifact.Local(fsys, path)
-	if err != nil {
-		return nil, err
-	}
-	res := scan.Run(ctx, view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: maxBytes, Reads: maxReads})), a, split.All(), c.checks)
-	return res, a.Close()
-}
-
 // baseKeys returns the count of each signal key of the base version of the
 // file in pull request mode, or nil in a full scan. A file that the base
 // does not have, or that vet cannot read there, gives an empty map. Then
@@ -177,7 +157,7 @@ func (c *Control) baseKeys(ctx context.Context, m *model.Manifest) map[string]in
 	if m.Base == nil {
 		return keys
 	}
-	res, err := c.run(ctx, m.Base, m.Path)
+	res, err := scan.File(ctx, m.Base, m.Path, scan.DefaultLimits, c.checks)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Warnf("model: read the base of %s: %v. vet takes each signal as new", m.Path, err)

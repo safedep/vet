@@ -1,16 +1,19 @@
-package model
+package scan_test
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check/checktest"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/checks"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
 )
 
 // TestLargeFileReadsOnlyTheHeader checks a sparse GGUF file of 5 GiB on
@@ -27,11 +30,14 @@ func TestLargeFileReadsOnlyTheHeader(t *testing.T) {
 	require.NoError(t, f.Truncate(int64(len(head))+weights))
 	require.NoError(t, f.Close())
 
-	c, err := newControl(checks.All())
-	require.NoError(t, err)
-	res, err := c.run(context.Background(), os.DirFS(dir), "q4.gguf")
+	res, err := scan.File(context.Background(), os.DirFS(dir), "q4.gguf", scan.DefaultLimits, checks.All())
 	require.NoError(t, err)
 	assert.False(t, res.Partial, res.Diagnostics)
 	assert.Empty(t, res.Signals)
 	assert.Less(t, res.Bytes, int64(1<<20))
+}
+
+func TestFileThatIsNotThere(t *testing.T) {
+	_, err := scan.File(context.Background(), fstest.MapFS{}, "q4.gguf", scan.DefaultLimits, checks.All())
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
