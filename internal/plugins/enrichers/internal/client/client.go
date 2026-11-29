@@ -24,10 +24,6 @@ import (
 // ErrNoEcosystem means that the SafeDep services do not take the ecosystem.
 var ErrNoEcosystem = errors.New("the SafeDep API has no ecosystem for the package")
 
-// CodeNotSent is the diagnostic of an enricher that kept the packages of an
-// ecosystem on the machine. The enricher did not check them.
-const CodeNotSent = "enrich_not_sent"
-
 // NotSent records the ecosystems whose packages an enricher kept on the
 // machine, so the report says that the enricher did not check them. A scan
 // with no diagnostic would look clean.
@@ -53,7 +49,7 @@ func (n *NotSent) Diagnostics(service string) []report.Diagnostic {
 	var out []report.Diagnostic
 	for _, e := range slices.Sorted(maps.Keys(n.ecosystems)) {
 		out = append(out, report.Diagnostic{
-			Level: report.DiagnosticWarning, Code: CodeNotSent,
+			Level: report.DiagnosticWarning, Code: report.CodeEnrichNotSent,
 			Message: fmt.Sprintf("vet does not send the names of %s packages to SafeDep, so %s did not check them.", e, service),
 		})
 	}

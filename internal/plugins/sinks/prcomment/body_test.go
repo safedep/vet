@@ -140,7 +140,12 @@ func TestWarning(t *testing.T) {
 		return &report.Diagnostic{Level: report.DiagnosticWarning, Code: report.CodeExtractFailed, Component: "extract", Message: "package-lock.json: bad JSON", Change: change}
 	}
 	enricher := &report.Diagnostic{Level: report.DiagnosticError, Code: report.CodeEnrichFailed, Component: "insights", Message: "timeout"}
+	kept := &report.Diagnostic{
+		Level: report.DiagnosticWarning, Code: report.CodeEnrichNotSent, Component: "insights",
+		Message: "vet does not send the names of huggingface packages to SafeDep, so SafeDep Insights did not check them.",
+	}
 	const runAgain, fixFiles = "Run the job again before you merge.", "Fix the files before you merge."
+	const notChecked = "SafeDep did not check some packages, because vet keeps their names on the machine."
 	cases := []struct {
 		name     string
 		diags    []*report.Diagnostic
@@ -156,6 +161,7 @@ func TestWarning(t *testing.T) {
 		{name: "a parse error outside pull request mode", diags: []*report.Diagnostic{parse(model.ChangeNone)}, want: []string{fixFiles}},
 		{name: "an enricher failure", diags: []*report.Diagnostic{enricher}, want: []string{runAgain, "`insights`: timeout"}},
 		{name: "both kinds", diags: []*report.Diagnostic{parse(model.ChangeAdded), enricher}, want: []string{runAgain, fixFiles}},
+		{name: "a package that vet keeps on the machine", diags: []*report.Diagnostic{kept}, want: []string{notChecked, "`insights`: vet does not send the names of huggingface packages to SafeDep"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -14,11 +14,11 @@ import (
 	"github.com/safedep/vet/v2/internal/credentials"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/actionrefs"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/insights"
-	"github.com/safedep/vet/v2/internal/plugins/enrichers/internal/client"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/malysis"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/plugin/plugintest"
+	"github.com/safedep/vet/v2/report"
 	"github.com/safedep/vet/v2/test/acceptance/stub"
 )
 
@@ -169,7 +169,7 @@ func TestPackagesThatStayOnTheMachine(t *testing.T) {
 				assert.Zero(t, s.Calls(sv.stub), "the enricher sends no request")
 				var msgs []string
 				for _, d := range en.(plugin.Diagnoser).Diagnostics() {
-					assert.Equal(t, client.CodeNotSent, d.Code)
+					assert.Equal(t, report.CodeEnrichNotSent, d.Code)
 					msgs = append(msgs, d.Message)
 				}
 				if tc.diag == "" {

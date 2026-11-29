@@ -525,6 +525,9 @@ const (
 	CodeDeltaFailed        = "delta_failed"
 	CodeEnrichUnavailable  = "enrich_unavailable"
 	CodeEnrichFailed       = "enrich_failed"
+	// CodeEnrichNotSent is an enricher that did not check the packages of an
+	// ecosystem, because vet keeps their names on the machine.
+	CodeEnrichNotSent      = "enrich_not_sent"
 	CodeControlUnavailable = "control_unavailable"
 	CodeControlFailed      = "control_failed"
 	CodeInvalidFinding     = "invalid_finding"

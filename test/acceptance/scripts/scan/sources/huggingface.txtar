@@ -1,8 +1,9 @@
 # vet scan of a Hugging Face package URL reads one package of the
 # huggingface ecosystem. vet sends no model name to SafeDep, so the stub gets
 # no Insights and no Threat Intel request. A warning from each enricher says
-# that it did not check the package, so the report does not read as clean.
-execexit 0 vet scan pkg:huggingface/Acme/Private-Model@0123456789ABCDEF0123456789abcdef01234567 --mode plain -o json
+# that it did not check the package, so the report and the pull request
+# comment do not read as clean.
+execexit 0 vet scan pkg:huggingface/Acme/Private-Model@0123456789ABCDEF0123456789abcdef01234567 --mode plain -o json --report pr-comment=comment.md
 jsonq stdout trailer.summary.packages 1
 jsonq stdout trailer.summary.diagnostics 2
 stdout '"ecosystem":"huggingface","name":"acme/private-model","version":"0123456789abcdef0123456789abcdef01234567","raw_name":"Acme/Private-Model"'
@@ -12,3 +13,5 @@ stdout '"code":"enrich_not_sent","component":"malysis"'
 stub calls insights 0
 stub calls malysis 0
 stub calls other 0
+grep 'SafeDep did not check some packages, because vet keeps their names on the machine' comment.md
+grep '`malysis`: vet does not send the names of huggingface packages to SafeDep, so SafeDep Threat Intel did not check them' comment.md

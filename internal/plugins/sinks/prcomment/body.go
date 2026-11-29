@@ -275,14 +275,20 @@ func (c *input) caution(b *strings.Builder) {
 	c.alert(b, "CAUTION", lines)
 }
 
-// warning names the checks that failed open and the files that vet cannot
-// read, so a missing finding does not look like a clean result.
+// warning names the checks that failed open, the packages that vet kept on
+// the machine and the files that vet cannot read, so a missing finding does
+// not look like a clean result.
 func (c *input) warning(b *strings.Builder) {
 	checks, files := gaps(c.view.Diagnostics)
+	kept := notSent(c.view.Diagnostics)
 	var lines []string
 	if len(checks) > 0 {
 		lines = append(lines, "Some checks did not complete, so a finding can be missing. Run the job again before you merge.")
 		lines = append(lines, diagLines(checks)...)
+	}
+	if len(kept) > 0 {
+		lines = append(lines, "SafeDep did not check some packages, because vet keeps their names on the machine. A finding can be missing.")
+		lines = append(lines, diagLines(kept)...)
 	}
 	if len(files) > 0 {
 		lines = append(lines, "vet cannot read some files, so a finding can be missing. Fix the files before you merge.")
@@ -309,6 +315,19 @@ func gaps(diags []*report.Diagnostic) (checks, files []*report.Diagnostic) {
 		}
 	}
 	return checks, files
+}
+
+// notSent returns the diagnostics of the enrichers that did not check some
+// packages, because vet keeps their names on the machine. A run again gives
+// the same result, so they are not gaps.
+func notSent(diags []*report.Diagnostic) []*report.Diagnostic {
+	var out []*report.Diagnostic
+	for _, d := range diags {
+		if d.Code == report.CodeEnrichNotSent {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func diagLines(diags []*report.Diagnostic) []string {
