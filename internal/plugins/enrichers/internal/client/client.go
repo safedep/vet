@@ -13,12 +13,17 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/safedep/vet/v2/internal/plugins/internal/egress"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 )
 
 // ErrNoEcosystem means that the SafeDep services do not take the ecosystem.
 var ErrNoEcosystem = errors.New("the SafeDep API has no ecosystem for the package")
+
+// ErrNotSent means that vet keeps the package names of the ecosystem on the
+// machine. egress holds the ecosystems that vet sends.
+var ErrNotSent = errors.New("vet does not send the package names of the ecosystem to SafeDep")
 
 // gap G2: the SafeDep API has ECOSYSTEM_PUB, but the services validate the
 // ecosystem against an older SDK and reject it. Pub packages get no
@@ -29,6 +34,9 @@ var notServed = map[model.Ecosystem]bool{model.EcosystemPub: true}
 // version, as the manifest writes them. The service folds them under its own
 // rule.
 func PackageVersion(id model.PackageVersion) (*packagev1.PackageVersion, error) {
+	if !egress.Sends(id.Ecosystem()) {
+		return nil, fmt.Errorf("%w: %s", ErrNotSent, id.Ecosystem())
+	}
 	if notServed[id.Ecosystem()] {
 		return nil, fmt.Errorf("%w: %s", ErrNoEcosystem, id.Ecosystem())
 	}
@@ -84,7 +92,8 @@ func codeText(c codes.Code) string {
 }
 
 // Each calls fn for each package with at most workers calls at once. A
-// NotFound answer and a package with no API ecosystem are no data. When the
+// NotFound answer, a package with no API ecosystem and a package that vet
+// does not send are no data. When the
 // backend does not answer, Each returns an error that wraps
 // plugin.ErrUnavailable. It returns the first other error.
 func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(context.Context, *model.Package) error) error {
@@ -107,7 +116,7 @@ func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(conte
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			err := fn(ctx, p)
-			if err == nil || status.Code(err) == codes.NotFound || errors.Is(err, ErrNoEcosystem) {
+			if err == nil || status.Code(err) == codes.NotFound || errors.Is(err, ErrNoEcosystem) || errors.Is(err, ErrNotSent) {
 				return
 			}
 			mu.Lock()

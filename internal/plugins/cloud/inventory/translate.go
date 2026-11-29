@@ -5,6 +5,7 @@ import (
 	packagev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/package/v1"
 	"github.com/safedep/dry/log"
 
+	"github.com/safedep/vet/v2/internal/plugins/internal/egress"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
 )
@@ -127,9 +128,10 @@ func extensionOf(it *report.InventoryItem) *controltowerv1pb.VetInventoryEvent_I
 }
 
 // packageOf returns the registry package of an extension, or nil when no
-// marketplace serves it.
+// marketplace serves it or vet keeps the names of its ecosystem on the
+// machine.
 func packageOf(e *report.InventoryExtension, version string) *packagev1.PackageVersion {
-	if e.Package == "" || version == "" || !e.Ecosystem.Valid() {
+	if e.Package == "" || version == "" || !egress.Sends(e.Ecosystem) {
 		return nil
 	}
 	pv, err := model.NewPackageVersion(e.Ecosystem, e.Package, version)

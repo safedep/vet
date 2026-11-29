@@ -45,6 +45,7 @@ helper or a list. Each row is the one place for its concern.
 | Control plugins, report formats | `internal/plugins/controls`, `internal/plugins/sinks` |
 | Attack techniques, their MITRE ATT&CK ids and corpus groups | `internal/technique`. An attack control names its technique in `plugin.ControlInfo.Technique`. |
 | Enrichers and their cache settings | `internal/plugins/enrichers` |
+| The ecosystems whose package names vet sends to SafeDep | `internal/plugins/internal/egress`. Each file that builds the wire form of a package asks `egress.Sends` (`TestWireFormAsksEgress`). |
 | The JSON Schema of plugin options | `internal/plugins/internal/optschema` |
 | Config: struct, defaults, layers, validation, lockdown | `internal/config` |
 | Global flags, exit codes, usage errors | `internal/app` |

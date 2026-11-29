@@ -236,6 +236,21 @@ func TestOnlyAPIClientsSendTheWireForm(t *testing.T) {
 	}
 }
 
+// TestWireFormAsksEgress keeps a package name on the machine when vet does
+// not send its ecosystem. A file that builds the wire form of a package asks
+// egress.Sends first, so a new sender cannot skip the list of egress.
+func TestWireFormAsksEgress(t *testing.T) {
+	var senders []string
+	for path, src := range sourcesOutside(t, []string{module + "/model", module + "/test/acceptance/stub"}) {
+		if !strings.Contains(src, ".RawProto()") {
+			continue
+		}
+		senders = append(senders, path)
+		assert.True(t, strings.Contains(src, "egress.Sends("), "%s sends the wire form of a package and does not ask egress.Sends", path)
+	}
+	assert.NotEmpty(t, senders, "no file sends the wire form of a package: the test checks nothing")
+}
+
 // purlIdentity matches a PURL that the code compares or uses as a map key.
 // A PURL is for display and for the wire. A name that forms no PURL has an
 // empty PURL, so two packages would have the same PURL.
