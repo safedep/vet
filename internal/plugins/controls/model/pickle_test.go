@@ -33,6 +33,10 @@ func TestPickleFindings(t *testing.T) {
 			"a 7z wrapper", "model.pt", "7z\xbc\xaf\x27\x1c\x00\x04",
 			[]string{"evasive-model-archive high high The model file is wrapped in 7z, which vet does not unpack", "model-partly-checked medium high vet checked only part of the model file: pickle-container split of model.pt: vet does not unpack the 7z wrapper, so it did not check what the wrapper holds"},
 		},
+		{
+			"an xz wrapper that joblib writes", "model.joblib", "\xfd7zXZ\x00\x00\x04",
+			[]string{"model-partly-checked medium high vet checked only part of the model file: pickle-container split of model.joblib: vet does not unpack the xz wrapper, so it did not check what the wrapper holds"},
+		},
 		{"a clean state dict", "model.pkl", "\x80\x02ccollections\nOrderedDict\n)R.", nil},
 	}
 	for _, tc := range cases {

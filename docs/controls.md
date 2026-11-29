@@ -556,7 +556,7 @@ A pickle stream in a model file imports a global that runs code, builds a global
 
 **Model archive built to evade a scanner.** Family `model`. Default severity high. Plugin `model`.
 
-A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). A 7z, xz or lzma wrapper hides the model from vet, which does not unpack it. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.
+A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). A 7z wrapper hides the model from vet, which does not unpack it, and no torch or joblib writer makes one. joblib writes the xz and lzma wrappers itself, so vet reports a file in one of them as partly checked, not as built to evade. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.
 
 ### model-payload-carrier
 

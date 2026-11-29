@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/container"
@@ -17,7 +18,9 @@ var evasiveModelArchive = check.Check{
 		Description: "A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. " +
 			"The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. " +
 			"A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). " +
-			"A 7z, xz or lzma wrapper hides the model from vet, which does not unpack it. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.",
+			"A 7z wrapper hides the model from vet, which does not unpack it, and no torch or joblib writer makes one. " +
+			"joblib writes the xz and lzma wrappers itself, so vet reports a file in one of them as partly checked, not as built to evade. " +
+			"MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.",
 		Remediation: "Do not load the file. Get the model in the safetensors format from its publisher, or ask the publisher why the archive has this shape.",
 		Technique:   "evasive-model-archive",
 		Grade:       check.Evasive,
@@ -25,6 +28,12 @@ var evasiveModelArchive = check.Check{
 	Version: 1,
 	Run:     runEvasiveModelArchive,
 }
+
+// evasiveWrappers are the wrappers that no model writer makes. joblib
+// writes xz and lzma, so an xz or lzma wrapper only leaves the file partly
+// checked: the container view gives a problem for each wrapper that vet
+// does not unpack.
+var evasiveWrappers = []artifact.Format{artifact.Format7z}
 
 var anomalyTitles = map[string]string{
 	"duplicate-name":      "Two members of the zip have one name, so two zip readers can load different members",
@@ -48,7 +57,7 @@ func runEvasiveModelArchive(in *check.Input) ([]check.Signal, error) {
 		return nil, err
 	}
 	var out []check.Signal
-	if slices.Contains(container.Opaque, a.Format) {
+	if slices.Contains(evasiveWrappers, a.Format) {
 		out = append(out, check.Signal{
 			At:    check.At{Key: "wrapper:" + string(a.Format)},
 			Title: fmt.Sprintf("The model file is wrapped in %s, which vet does not unpack", a.Format),

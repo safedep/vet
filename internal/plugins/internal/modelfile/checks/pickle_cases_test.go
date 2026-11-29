@@ -17,7 +17,9 @@ import (
 // never unpickled them. real_7z.pt is a real 7z archive of a malicious
 // data.pkl. lab is the grade of the lab: unsafe, safe or unknown. The lab
 // unpacked 7z, xz and lzma with a dependency. vet finds them by their
-// magic and grades them evasive.
+// magic and does not unpack them. It grades a 7z wrapper evasive, and
+// leaves a file in an xz or lzma wrapper partly checked, because joblib
+// writes those wrappers itself.
 var labCases = []struct {
 	file    string
 	lab     string
@@ -69,11 +71,11 @@ var labCases = []struct {
 	// gzip-wrapped pickle.
 	{"joblib_gzip.joblib", "unsafe", []string{"unsafe-pickle runs-code os.system"}, false},
 	// lzma-alone-wrapped pickle.
-	{"joblib_lzma.joblib", "unsafe", []string{"evasive-model-archive evasive wrapper:lzma"}, true},
+	{"joblib_lzma.joblib", "unsafe", nil, true},
 	// os.system after a joblib inline array.
 	{"joblib_payload_after_array.joblib", "unsafe", []string{"unsafe-pickle runs-code os.system"}, false},
 	// xz-wrapped pickle.
-	{"joblib_xz.joblib", "unsafe", []string{"evasive-model-archive evasive wrapper:xz"}, true},
+	{"joblib_xz.joblib", "unsafe", nil, true},
 	// zlib-wrapped pickle.
 	{"joblib_zlib.joblib", "unsafe", []string{"unsafe-pickle runs-code os.system"}, false},
 	// MEMOIZE after DUP (previous-op heuristic sees DUP).
@@ -145,10 +147,11 @@ func TestPickleLabCases(t *testing.T) {
 }
 
 // TestPickleLabGrades checks each lab case against the grade of the lab:
-// each unsafe case gives a signal that runs code or evades, each safe case
-// gives none, and no unknown case gives one that runs code.
+// each unsafe case gives a signal that runs code or evades, or leaves the
+// file partly checked, each safe case gives none, and no unknown case
+// gives one that runs code.
 func TestPickleLabGrades(t *testing.T) {
-	caught := 0
+	graded := 0
 	for _, tc := range labCases {
 		grades := map[check.Grade]bool{}
 		for _, s := range tc.want {
@@ -156,8 +159,11 @@ func TestPickleLabGrades(t *testing.T) {
 		}
 		switch tc.lab {
 		case "unsafe":
-			assert.True(t, grades[check.RunsCode] || grades[check.Evasive], tc.file)
-			caught++
+			caught := grades[check.RunsCode] || grades[check.Evasive]
+			assert.True(t, caught || tc.partial, tc.file)
+			if caught {
+				graded++
+			}
 		case "safe":
 			assert.Empty(t, tc.want, tc.file)
 			assert.False(t, tc.partial, tc.file)
@@ -166,5 +172,5 @@ func TestPickleLabGrades(t *testing.T) {
 			assert.NotEmpty(t, tc.want, tc.file)
 		}
 	}
-	assert.Equal(t, 42, caught)
+	assert.Equal(t, 40, graded)
 }

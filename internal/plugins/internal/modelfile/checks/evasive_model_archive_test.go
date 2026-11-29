@@ -37,7 +37,8 @@ func TestEvasiveModelArchive(t *testing.T) {
 		{"duplicate names", "m.pt", torchZip(t, "archive/data.pkl", "archive/data.pkl"), []string{"duplicate-name:archive/data.pkl"}, false},
 		{"bytes before the zip", "m.pt", append([]byte("junk"), clean...), []string{"prepended-data:"}, false},
 		{"7z wrapper", "m.pt", []byte("7z\xbc\xaf\x27\x1c\x00\x04"), []string{"wrapper:7z"}, true},
-		{"xz wrapper", "m.joblib", []byte("\xfd7zXZ\x00\x00\x04"), []string{"wrapper:xz"}, true},
+		{"xz wrapper", "m.joblib", []byte("\xfd7zXZ\x00\x00\x04"), nil, true},
+		{"lzma wrapper", "m.joblib", []byte("\x5d\x00\x00\x80\x00\xff\xff"), nil, true},
 		{"raw pickle", "m.pkl", checktest.Pickle("collections.OrderedDict"), nil, false},
 		{"gguf file", "m.gguf", weights().Bytes(), nil, false},
 	}
