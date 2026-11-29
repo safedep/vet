@@ -740,6 +740,50 @@ A folder that `vet endpoint audit --projects` walks for the repositories of a ma
 the agent and editor configs, build configs, assets and scripts of each one, and follows a linked
 config folder. `agentfiles.ConfigDirs` names the config folders.
 
+## Model files
+
+**Model artifact**:
+One model that the model checks read, as the parts of its files. `artifact.Artifact` in
+`internal/plugins/internal/modelfile/artifact`. A local model artifact is one model file of the
+target. A file that vet cannot read lists in `Artifact.Unread`, and the scan of the artifact is then
+partly checked, never clean.
+_Avoid_: artifact alone (a source artifact), model (the `model` package of vet)
+
+**Part**:
+One typed piece of a model artifact: the weights, a chat template, a tokenizer config or a container.
+`artifact.Part` has a kind, the format of its content, the format that its name claims (`Named`), a
+template dialect and an origin. The origin is the path of the file and the place in it (`Element`),
+such as a GGUF key, a JSON pointer or a zip member. `Part.Ref` names it as `path#element`. The content
+decides the format: one real `.pt` file was ONNX. A part reads its bytes on demand, and each read
+charges the **read budget** (`artifact.Budget`) of the artifact. A read past the budget gives an
+`artifact.BudgetError`.
+
+**Split**:
+The step that gives the parts that a part holds, such as the chat template in the GGUF metadata or the
+pickle members of a torch zip. `split.Splitter` and `split.Expand`. A child part is a byte range of
+its parent when it can be, so an offset maps back into the file.
+
+**Model view**:
+A parsed form of a part, such as the GGUF header or the pickle call stream. `view.View` in
+`internal/plugins/internal/modelfile/view`, with one sub-package for each view. A `view.Session`
+builds each view of a part once and shares it with the split step and every model check. A view
+parses bytes and never runs them.
+_Avoid_: view alone (the stderr view of `internal/view`)
+
+**Model check**:
+A function that reads the views of the parts of a model artifact and returns signals. `check.Check`
+in `internal/plugins/internal/modelfile/check`. Each model check feeds one control id of the `model`
+control. A model check sets no severity, no attack flag and no gate. `checks.All` lists them.
+_Avoid_: check alone (a doctor check), rule, detector
+
+**Model signal**:
+One piece of evidence of a model check: the part, the place (`check.At`: offset, line and key), a title,
+the visible text, a grade and a proof. `check.Signal`. The **grade** (`check.Grade`) says what the
+signal shows: `runs-code`, `evasive` or `unknown`. The **proof** (`check.Proof`) says how the check
+knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the grade to a severity
+and the proof to a confidence.
+_Avoid_: signal alone (a hidden-code signal), verdict
+
 ## Tests
 
 **Golden file**:
@@ -775,17 +819,20 @@ Some words name more than one thing in the code. Qualify them.
 
 | Word | Meanings | Write |
 | --- | --- | --- |
+| artifact | the input that a source yields (`plugin.Artifact`); a model and its parts (`artifact.Artifact`) | artifact; model artifact |
 | base | the base ref of pull request mode; the older scan of `vet report diff` | base ref; base scan |
 | cache | the enrichment cache; the base extraction cache; the `cache` config section | enrichment cache; base cache |
 | cause | a finding group, as the pull request comment counts it; the reach cause of a vulnerability finding | cause in the comment and its docs; finding group in code; reach cause |
-| check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check | doctor check; Scorecard check. Never for a control |
+| check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check; a model check (`check.Check`) | doctor check; Scorecard check; model check. Never for a control |
 | cooldown | the dependency cooldown of the `dependency-cooldown` control; the release cooldown of the action | dependency cooldown; release cooldown |
 | endpoint | the machine; a SafeDep service URL | endpoint; service URL |
 | key | package key; finding key; target key | the full term |
-| kind | scan, artifact, manifest, record, subject, inventory, capability and plugin kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
+| kind | scan, artifact, manifest, record, subject, inventory, capability, plugin and part kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
 | mode | scan mode (`full`, `delta`); messaging mode (`--mode`) | scan mode or pull request mode; messaging mode |
 | report | the report stream; `plugin.Report`; a report format; the `cloud` report sink | the full term |
 | root | the roots of a dependency graph; `Artifact.Root`; an application root | graph root; target root; application root |
 | rule | a policy rule; a workflow control rule; the identity rule of an ecosystem | policy rule; identity rule |
+| signal | a sign of hidden code (`hiddencode.Signal`); the evidence of a model check (`check.Signal`) | hidden-code signal; model signal |
 | source | a source plugin; a policy source; an evidence source | the full term |
 | store | `state.Store`; the `policy.Store` interface | state store |
+| view | the stderr view of a scan (`internal/view`); a parsed form of a part of a model (`view.View`) | stderr view; model view |

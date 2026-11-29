@@ -1,0 +1,93 @@
+package check
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
+)
+
+// Result is the outcome of the checks on one artifact.
+type Result struct {
+	Signals []Signal
+	// Diagnostics say what vet could not read or check.
+	Diagnostics []string
+	// Partial marks a scan that an unread file, the budget, an error or a
+	// cancel cut short. A report shows it as partly checked, never as
+	// clean.
+	Partial bool
+	Bytes   int64
+	Reads   int64
+}
+
+// Run splits the parts of a, runs each check on the parts that it accepts,
+// and collects the signals. A check that fails on a part leaves the
+// artifact partly checked.
+func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, checks []Check) *Result {
+	res := &Result{Diagnostics: slices.Clone(a.Unread), Partial: len(a.Unread) > 0}
+	parts, errs := split.Expand(s, a.Parts, split.All())
+	for _, err := range errs {
+		res.note(err)
+	}
+	for _, c := range checks {
+		if err := ctx.Err(); err != nil {
+			res.note(err)
+			break
+		}
+		if c.Scope == PerArtifact {
+			res.run(c, &Input{Views: s, Parts: parts})
+			continue
+		}
+		for _, p := range parts {
+			if c.Accepts(p) {
+				res.run(c, &Input{Views: s, Part: p, Parts: parts})
+			}
+		}
+	}
+	res.Bytes, res.Reads = s.Budget.Used(), s.Budget.Reads()
+	return res
+}
+
+func (r *Result) run(c Check, in *Input) {
+	sigs, err := safeRun(c, in)
+	if err != nil {
+		where := "the artifact"
+		if in.Part != nil {
+			where = in.Part.Ref()
+		}
+		r.note(fmt.Errorf("%s on %s: %w", c.Info.ID, where, err))
+	}
+	for _, sg := range sigs {
+		sg.Check, sg.Technique = c.Info.ID, c.Info.Technique
+		if sg.Part == "" && in.Part != nil {
+			sg.Part = in.Part.Ref()
+		}
+		if sg.Grade == "" {
+			sg.Grade = c.Info.Grade
+		}
+		if sg.Proof == "" {
+			sg.Proof = Heuristic
+		}
+		r.Signals = append(r.Signals, sg)
+	}
+}
+
+// safeRun runs a check and turns a panic into an error. A view parses
+// hostile bytes, and a bug in one must not stop the scan of the other
+// files.
+func safeRun(c Check, in *Input) (sigs []Signal, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			sigs, err = nil, fmt.Errorf("the check stopped: %v", v)
+		}
+	}()
+	return c.Run(in)
+}
+
+func (r *Result) note(err error) {
+	r.Partial = true
+	r.Diagnostics = append(r.Diagnostics, err.Error())
+}
