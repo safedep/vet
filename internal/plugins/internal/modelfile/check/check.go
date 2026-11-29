@@ -135,6 +135,9 @@ type Signal struct {
 	// Part is the Ref of the part.
 	Part string
 	At   At
+	// FileOffset is At.Offset in the root file, or -1 when the part holds
+	// decoded bytes. The runner sets it.
+	FileOffset int64
 	// Title says what the part does, as "The pickle stream calls
 	// os.system on load".
 	Title string

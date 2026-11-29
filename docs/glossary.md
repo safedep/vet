@@ -764,7 +764,8 @@ charges the **read budget** (`artifact.Budget`) of the artifact. A read past the
 **Split**:
 The step that gives the parts that a part holds, such as the chat template in the GGUF metadata or the
 pickle members of a torch zip. `split.Splitter` and `split.Expand`. A child part is a byte range of
-its parent when it can be, so an offset maps back into the file.
+its parent when it can be. Its offset (`artifact.Origin.Offset`) counts from the start of the root file,
+at any depth, so a finding names the byte that a reader of the file finds.
 
 **Model view**:
 A parsed form of a part, such as the GGUF header or the pickle call stream. `view.View` in

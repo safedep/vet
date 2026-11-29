@@ -117,6 +117,27 @@ func TestRange(t *testing.T) {
 	assert.Same(t, parent, child.Parent)
 }
 
+// TestRangeOfARange keeps the offset of a part absolute in the root file,
+// so that a finding names the byte that a reader of the file finds.
+func TestRangeOfARange(t *testing.T) {
+	file := Memory("m.pt", []byte("0123456789abcdefghij"))
+	member := file.Range(Class{Kind: Weights, Format: FormatZip}, "archive/inner.zip", 4, 12)
+	inner := member.Range(Class{Kind: Weights, Format: FormatPickle}, "archive/inner.zip/data.pkl", 3, 5)
+	b, err := inner.Open(NewBudget(Limits{Bytes: 100, Reads: 10}))
+	require.NoError(t, err)
+	got, err := b.Bytes(100)
+	require.NoError(t, err)
+	assert.Equal(t, "789ab", string(got))
+	assert.Equal(t, int64(4), member.Origin.Offset)
+	assert.Equal(t, int64(7), inner.Origin.Offset)
+	assert.Equal(t, int64(9), inner.FileOffset(2))
+	assert.Equal(t, int64(2), file.FileOffset(2))
+
+	decoded := file.Decoded(Class{Kind: Weights, Format: FormatPickle}, "gzip", []byte("abcdef"))
+	assert.Equal(t, int64(-1), decoded.FileOffset(2))
+	assert.Equal(t, int64(-1), decoded.Range(Class{Kind: Weights, Format: FormatPickle}, "x", 1, 2).Origin.Offset)
+}
+
 // streamFS gives files with no random access, as the git tree of the base
 // commit does.
 type streamFS struct {

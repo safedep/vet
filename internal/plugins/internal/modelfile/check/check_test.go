@@ -81,7 +81,7 @@ func TestRunFillsTheSignal(t *testing.T) {
 	require.Len(t, r.Signals, 1)
 	assert.Equal(t, check.Signal{
 		Check: "test-word", Technique: "test-technique", Part: "m.txt",
-		At: check.At{Offset: 8, Key: "evil"}, Title: "evil", Visible: "an evil line",
+		At: check.At{Offset: 8, Key: "evil"}, FileOffset: 8, Title: "evil", Visible: "an evil line",
 		Grade: check.Unknown, Proof: check.Heuristic,
 	}, r.Signals[0])
 	assert.Equal(t, int64(len("text\nan evil line\nnext")), r.Bytes)

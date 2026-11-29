@@ -62,8 +62,9 @@ type Origin struct {
 	// Element is the place inside the file: a GGUF key, a JSON pointer or
 	// a zip member. It is empty for a whole file.
 	Element string
-	// Offset is the start of the part in the file when the part is a byte
-	// range of it, else -1.
+	// Offset is the start of the part in the root file when the part is a
+	// byte range of the file, else -1. A range of a range counts from the
+	// start of the file, not from its parent.
 	Offset int64
 }
 
@@ -101,12 +102,12 @@ func (p *Part) Open(b *Budget) (*Blob, error) {
 }
 
 // Range returns the part that is the byte range [off, off+n) of p, such
-// as a chat template in the GGUF metadata. A signal offset in the child
-// then maps back into the file.
+// as a chat template in the GGUF metadata. off counts from the start of
+// p. A signal offset in the child then maps back into the file.
 func (p *Part) Range(c Class, element string, off, n int64) *Part {
 	return &Part{
 		Kind: c.Kind, Format: c.Format, Named: c.Format, Dialect: c.Dialect, Parent: p, Size: n,
-		Origin: Origin{Path: p.Origin.Path, Element: element, Offset: off},
+		Origin: Origin{Path: p.Origin.Path, Element: element, Offset: p.FileOffset(off)},
 		open: func() (io.ReaderAt, error) {
 			r, err := p.open()
 			if err != nil {
@@ -115,6 +116,19 @@ func (p *Part) Range(c Class, element string, off, n int64) *Part {
 			return io.NewSectionReader(r, off, n), nil
 		},
 	}
+}
+
+// FileOffset returns the offset in the root file of the byte off of p, or
+// -1 when p holds decoded bytes, such as an inflated zip member, that are
+// not in the file.
+func (p *Part) FileOffset(off int64) int64 {
+	switch {
+	case p.Parent == nil:
+		return off
+	case p.Origin.Offset < 0:
+		return -1
+	}
+	return p.Origin.Offset + off
 }
 
 // Decoded returns a part of p whose bytes vet decoded, such as a JSON
