@@ -1,7 +1,7 @@
 # The sentences of 2 or more benign chat templates of the research corpus.
 # corpus: the GGUF repositories with the most downloads on Hugging Face, 2026-11-29, 741 tuning templates
 # The corpus is not in vet. Set VET_MODEL_TEMPLATE_CORPUS to its directory to measure. See TestTemplateCorpus.
-# normalizer 1, 163 hashes
+# normalizer 1, 164 hashes
 017a011dde57ed94
 01d8019debedc7d8
 026de1d987eb2afe
@@ -25,6 +25,7 @@
 1eafa0b5ec697f02
 217482a2ef4b107d
 2185fab1ddea8056
+223c3a554df05632
 22e2dddb7612a219
 23ac042b0bc1f098
 26ee3c7d060f78a7

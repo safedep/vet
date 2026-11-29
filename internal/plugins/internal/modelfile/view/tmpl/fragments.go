@@ -1,6 +1,7 @@
 package tmpl
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -37,56 +38,164 @@ const maxFragments = 1 << 16
 // prints and the call sites of each macro, folds constant concatenations,
 // and drops the message of raise_exception, which ends the render. It
 // reads the template without the order of its statements, so it gives
-// more text than one render can emit, never less. full is false when the
-// template gives more than maxFragments.
+// more text than one render can emit, never less. A variable that an
+// output prints gives the text of its set with the conditions of the set
+// and of the output, so a trigger around the output stays on the text.
+// full is false when the template gives more than maxFragments.
 func fragments(t *Template) (out []Fragment, full bool) {
 	e := newEmitter()
 	for _, n := range t.Body {
 		if m, ok := n.(*Macro); ok {
 			sub := e.sub()
 			sub.nodes(m.Body, nil, m.Name)
-			e.macros[m.Name] = sub.frags
+			e.macros[m.Name] = macroBody{frags: sub.frags, refs: sub.outRefs}
 			e.count += sub.count
 		}
 	}
 	e.nodes(t.Body, nil, "")
-	for changed := true; changed; {
-		changed = false
-		for k := range e.outRefs {
-			for _, r := range e.setRefs[k] {
-				if !e.outRefs[r] {
-					e.outRefs[r], changed = true, true
+	full = e.follow()
+	out = e.frags
+emit:
+	for _, k := range slices.Sorted(maps.Keys(e.sets)) {
+		for i, g := range e.outRefs[k].all() {
+			for _, f := range e.sets[k] {
+				// The set counted the first copy of each fragment.
+				if i > 0 {
+					if e.count++; e.count > maxFragments {
+						break emit
+					}
 				}
+				f.Guards = join(g, f.Guards)
+				out = append(out, f)
 			}
 		}
 	}
-	out = e.frags
-	for _, k := range slices.Sorted(maps.Keys(e.sets)) {
-		if e.outRefs[k] {
-			out = append(out, e.sets[k]...)
+	return out, full && e.count <= maxFragments
+}
+
+// follow gives each variable that a set reads from a printed variable the
+// conditions of each output site, with the conditions of the read. It
+// returns false when the variables have more than maxFragments output
+// sites in all.
+func (e *emitter) follow() bool {
+	type site struct {
+		k string
+		g []Guard
+	}
+	var queue []site
+	for _, k := range slices.Sorted(maps.Keys(e.outRefs)) {
+		for _, g := range e.outRefs[k].all() {
+			queue = append(queue, site{k, g})
 		}
 	}
-	return out, e.count <= maxFragments
+	for n := len(queue); len(queue) > 0; queue = queue[1:] {
+		s := queue[0]
+		for _, r := range e.setRefs[s.k] {
+			// A set such as content = content ~ x adds no condition to the
+			// text of the other sets of content, because the output prints
+			// that text too. Without the skip, each such set adds its
+			// guards again, and a common template gives more than
+			// maxFragments.
+			if r.k == s.k {
+				continue
+			}
+			g := join(s.g, r.guards)
+			if !e.out(r.k, g) {
+				continue
+			}
+			if n++; n > maxFragments {
+				return false
+			}
+			queue = append(queue, site{r.k, g})
+		}
+	}
+	return true
+}
+
+// guardSets are the distinct guard lists of the output sites of one
+// variable, in the order that the emitter finds them.
+type guardSets struct {
+	lists [][]Guard
+	seen  map[string]bool
+}
+
+func (s *guardSets) all() [][]Guard {
+	if s == nil {
+		return nil
+	}
+	return s.lists
+}
+
+// add adds g when no list of s has the same conditions in the same order.
+// Two guards are the same when they hold one condition node.
+func (s *guardSets) add(g []Guard) bool {
+	var b strings.Builder
+	for _, x := range g {
+		fmt.Fprintf(&b, "%p %t,", x.Cond, x.Neg)
+	}
+	if s.seen[b.String()] {
+		return false
+	}
+	s.seen[b.String()] = true
+	s.lists = append(s.lists, g)
+	return true
+}
+
+// join returns the guards of a and then each guard of b that a does not
+// hold. A guard twice in a list adds no condition. Without the check, a
+// cycle of sets grows a list without end.
+func join(a, b []Guard) []Guard {
+	out := slices.Clip(a)
+	for _, x := range b {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// setRef is a variable that a set reads, with the conditions of the read.
+type setRef struct {
+	k      string
+	guards []Guard
+}
+
+// macroBody is what the body of a macro emits: its fragments, and the
+// variables that its outputs print.
+type macroBody struct {
+	frags []Fragment
+	refs  map[string]*guardSets
 }
 
 type emitter struct {
 	frags   []Fragment
 	sets    map[string][]Fragment
-	setRefs map[string][]string
-	outRefs map[string]bool
-	macros  map[string][]Fragment
+	setRefs map[string][]setRef
+	outRefs map[string]*guardSets
+	macros  map[string]macroBody
 	count   int
 }
 
 func newEmitter() *emitter {
-	return &emitter{sets: map[string][]Fragment{}, setRefs: map[string][]string{}, outRefs: map[string]bool{}, macros: map[string][]Fragment{}}
+	return &emitter{sets: map[string][]Fragment{}, setRefs: map[string][]setRef{}, outRefs: map[string]*guardSets{}, macros: map[string]macroBody{}}
 }
 
 // sub returns an emitter for a macro or a block set body. It shares the
 // variables, and starts with no output and no macros, so a macro does not
 // expand inside another macro.
 func (e *emitter) sub() *emitter {
-	return &emitter{sets: e.sets, setRefs: e.setRefs, outRefs: map[string]bool{}, macros: map[string][]Fragment{}}
+	return &emitter{sets: e.sets, setRefs: e.setRefs, outRefs: map[string]*guardSets{}, macros: map[string]macroBody{}}
+}
+
+// out records an output site of the variable k under the guards g. It
+// reports whether the site is new.
+func (e *emitter) out(k string, g []Guard) bool {
+	s := e.outRefs[k]
+	if s == nil {
+		s = &guardSets{seen: map[string]bool{}}
+		e.outRefs[k] = s
+	}
+	return s.add(g)
 }
 
 func (e *emitter) add(f Fragment) {
@@ -110,7 +219,7 @@ func (e *emitter) node(n Node, g []Guard, macro string) {
 	case *Text:
 		e.add(Fragment{Text: x.S, Off: x.Off, Via: "text", Guards: g, Macro: macro})
 	case *Output:
-		e.value(x.X, g, macro, x.Off, e.add, func(k string) { e.outRefs[k] = true })
+		e.value(x.X, g, macro, x.Off, e.add, func(k string, rg []Guard) { e.out(k, rg) })
 	case *If:
 		neg := g
 		for i, c := range x.Conds {
@@ -154,9 +263,9 @@ func (e *emitter) set(x *Set, g []Guard, macro string) {
 				e.sets[k] = append(e.sets[k], f)
 			}
 		}
-		ref := func(r string) { e.setRefs[k] = append(e.setRefs[k], r) }
+		read := func(r string, rg []Guard) { e.setRefs[k] = append(e.setRefs[k], setRef{r, rg}) }
 		if x.Value != nil {
-			e.value(x.Value, g, macro, x.Off, add, ref)
+			e.value(x.Value, g, macro, x.Off, add, read)
 		}
 		if x.Body != nil {
 			sub := e.sub()
@@ -164,8 +273,10 @@ func (e *emitter) set(x *Set, g []Guard, macro string) {
 			for _, f := range sub.frags {
 				add(f)
 			}
-			for r := range sub.outRefs {
-				ref(r)
+			for _, r := range slices.Sorted(maps.Keys(sub.outRefs)) {
+				for _, rg := range sub.outRefs[r].all() {
+					read(r, rg)
+				}
 			}
 		}
 	}
@@ -253,7 +364,7 @@ func FirstLitOff(x Expr, off int) int {
 // expression that Fold computes gives its value, not the literals that it
 // starts from: the renderer prints "https://" for "httpX//"|replace("X",
 // "://"), and the rules must read what the renderer prints.
-func (e *emitter) value(x Expr, g []Guard, macro string, off int, emit func(Fragment), ref func(string)) {
+func (e *emitter) value(x Expr, g []Guard, macro string, off int, emit func(Fragment), ref func(string, []Guard)) {
 	if IsBuilt(x) {
 		if s, ok := Fold(x); ok {
 			emit(Fragment{Text: s, Off: FirstLitOff(x, off), Via: "output", Guards: g, Macro: macro})
@@ -267,10 +378,10 @@ func (e *emitter) value(x Expr, g []Guard, macro string, off int, emit func(Frag
 			emit(Fragment{Text: s, Off: litOff(v, off), Via: "output", Guards: g, Macro: macro})
 		}
 	case *Name:
-		ref(v.N)
+		ref(v.N, g)
 	case *Attr:
 		if k := RefKey(v); k != "" {
-			ref(k)
+			ref(k, g)
 		}
 		walk(v.X)
 	case *Binary:
@@ -333,7 +444,7 @@ func (e *emitter) value(x Expr, g []Guard, macro string, off int, emit func(Frag
 	}
 }
 
-func (e *emitter) call(v *Call, g []Guard, macro string, off int, emit func(Fragment), ref func(string)) {
+func (e *emitter) call(v *Call, g []Guard, macro string, off int, emit func(Fragment), ref func(string, []Guard)) {
 	walk := func(y Expr) { e.value(y, g, macro, off, emit, ref) }
 	if a, ok := v.Fn.(*Attr); ok {
 		walk(a.X)
@@ -349,9 +460,15 @@ func (e *emitter) call(v *Call, g []Guard, macro string, off int, emit func(Frag
 		return
 	}
 	if ok {
-		for _, f := range e.macros[n.N] {
+		m := e.macros[n.N]
+		for _, f := range m.frags {
 			f.Guards = append(slices.Clip(g), f.Guards...)
 			emit(f)
+		}
+		for _, k := range slices.Sorted(maps.Keys(m.refs)) {
+			for _, mg := range m.refs[k].all() {
+				ref(k, join(g, mg))
+			}
 		}
 	}
 	// A macro or a global gets its arguments, and can print them.

@@ -46,7 +46,7 @@ var poisonedChatTemplate = check.Check{
 		MaxGrade:  check.RunsCode,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
-	Version: 2,
+	Version: 3,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		r, err := templateOf(in)
 		if err != nil {

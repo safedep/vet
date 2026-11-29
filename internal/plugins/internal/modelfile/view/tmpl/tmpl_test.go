@@ -1,6 +1,7 @@
 package tmpl
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -198,6 +199,67 @@ func TestFragments(t *testing.T) {
 			}
 			assert.Equal(t, tc.want, got)
 		})
+	}
+}
+
+// TestFragmentGuards gives the conditions around the text of a variable.
+// The text of a set has the conditions of the set and of each output site
+// that prints the variable, through a chain of sets, a macro and a block
+// set. Each guard shows as the name of its condition, with "!" for the
+// else side.
+func TestFragmentGuards(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{"output in a condition", "{% set p = 'x' %}{% if a %}{{ p }}{% endif %}", []string{"x [a]"}},
+		{"output in the else branch", "{% set p = 'x' %}{% if a %}{% else %}{{ p }}{% endif %}", []string{"x [!a]"}},
+		{"two output sites", "{% set p = 'x' %}{% if a %}{{ p }}{% endif %}{% if b %}{{ p }}{% endif %}", []string{"x [a]", "x [b]"}},
+		{"one guard list once", "{% set p = 'x' %}{% if a %}{{ p }}{{ p }}{% endif %}", []string{"x [a]"}},
+		{"set and output in conditions", "{% if s %}{% set p = 'x' %}{% endif %}{% if a %}{{ p }}{% endif %}", []string{"x [a s]"}},
+		{"chain of variables", "{% set p = 'x' %}{% if b %}{% set q = p %}{% endif %}{% if a %}{{ q }}{% endif %}", []string{"x [a b]"}},
+		{"set that reads its own variable", "{% set c = 'x' %}{% if t %}{% set c = c ~ 'y' %}{% endif %}{% if a %}{{ c }}{% endif %}", []string{"x [a]", "y [a t]"}},
+		{"cycle of variables", "{% set a = b %}{% set b = a ~ 'x' %}{% if c %}{{ a }}{% endif %}", []string{"x [c]"}},
+		{"variable that only a macro prints", "{% set p = 'x' %}{% macro m() %}{{ p }}{% endmacro %}{{ m() }}", []string{"x []"}},
+		{"macro call in a condition", "{% set p = 'x' %}{% macro m() %}{% if c %}{{ p }}{% endif %}{% endmacro %}{% if a %}{{ m() }}{% endif %}", []string{"x [a c]"}},
+		{"block set in a condition", "{% set p = 'x' %}{% set b %}{% if c %}{{ p }}{% endif %}{% endset %}{% if a %}{{ b }}{% endif %}", []string{"x [a c]"}},
+		{"unconditional output", "{% set p = 'x' %}{{ p }}", []string{"x []"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tp, err := ParseJinja(tc.src)
+			require.NoError(t, err)
+			var got []string
+			for _, f := range tp.Facts().Fragments {
+				var gs []string
+				for _, g := range f.Guards {
+					n, ok := g.Cond.(*Name)
+					require.True(t, ok, "the test names only conditions that are a name")
+					gs = append(gs, map[bool]string{true: "!"}[g.Neg]+n.N)
+				}
+				got = append(got, f.Text+" ["+strings.Join(gs, " ")+"]")
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// TestFragmentCopiesCount gives one variable more output sites than
+// maxFragments. Each copy of its text counts, so the facts keep at most
+// maxFragments fragments and are not complete.
+func TestFragmentCopiesCount(t *testing.T) {
+	for _, sites := range []int{maxFragments, maxFragments + 1} {
+		var b strings.Builder
+		b.WriteString("{% set p = 'x' %}")
+		for i := range sites {
+			fmt.Fprintf(&b, "{%% if a%d %%}{{ p }}{%% endif %%}", i)
+		}
+		tp, err := ParseJinja(b.String())
+		require.NoError(t, err)
+		f := tp.Facts()
+		assert.Equal(t, sites <= maxFragments, f.Complete, sites)
+		assert.Len(t, f.Fragments, min(sites, maxFragments))
 	}
 }
 
