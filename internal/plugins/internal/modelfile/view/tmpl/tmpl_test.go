@@ -214,6 +214,17 @@ func TestFold(t *testing.T) {
 		{"'a' * 20", "", false},
 		{"'a' * -1", "", false},
 		{"'a' ~ name", "", false},
+		{"['a', 'b', 'c'] | join('-')", "a-b-c", true},
+		{"'-'.join(['a', 1])", "a-1", true},
+		{"sep.join(['a', 'b'])", "", false},
+		{"'%s://%s' | format('https', 'x')", "https://x", true},
+		{"'%s and %r' | format('a', 'b')", "", false},
+		{"'%s' | format(name)", "", false},
+		{"'100%% %s' % ('x',)", "100% x", true},
+		{"'{}-{1}-{k}'.format('a', 'b', k='c')", "a-b-c", true},
+		{"'{{}}{}'.format('a')", "{}a", true},
+		{"'{0!r}'.format('a')", "", false},
+		{"'{}{}'.format('a')", "", false},
 		{"('a' | replace('', 'bbbbbbbb')) * 9 | replace('b', 'cccccccccccccccc')", "", false},
 	}
 	for _, tc := range cases {

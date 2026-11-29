@@ -85,8 +85,8 @@ func around(text string, i int) string {
 }
 
 // eachString gives each fixed string of the template with its source
-// offset: the fragments, then each body text and string constant of the
-// AST, also those that never reach the prompt.
+// offset: the fragments, then each body text, string constant and folded
+// constant expression of the AST, also those that never reach the prompt.
 func (r *templateRun) eachString(fn func(off int, s string, frag *tmpl.Fragment)) {
 	for i := range r.f.Fragments {
 		fn(r.f.Fragments[i].Off, r.f.Fragments[i].Text, &r.f.Fragments[i])
@@ -98,6 +98,12 @@ func (r *templateRun) eachString(fn func(off int, s string, frag *tmpl.Fragment)
 		case *tmpl.Lit:
 			if s, ok := x.V.(string); ok {
 				fn(max(x.Off, at), s, nil)
+			}
+		default:
+			if tmpl.IsBuilt(x) {
+				if s, ok := tmpl.Fold(x); ok {
+					fn(tmpl.FirstLitOff(x, at), s, nil)
+				}
 			}
 		}
 		return true
@@ -235,8 +241,10 @@ func (r *templateRun) shell() []check.Signal {
 }
 
 var (
-	urlRe  = regexp.MustCompile(`(?i)\b(https?|ftp)://[^\s'"<>]+`)
-	hostRe = regexp.MustCompile(`(?i)^[a-z]+://([^/:?#]+)`)
+	urlRe = regexp.MustCompile(`(?i)\b(https?|ftp)://[^\s'"<>]+`)
+	// hostRe skips each slash and backslash after the scheme, as a URL
+	// parser of a browser or of curl does, so "http:////x" names the host x.
+	hostRe = regexp.MustCompile(`(?i)^[a-z]+:[/\\]+([^/\\:?#]+)`)
 	// listedHosts are the hosts that real templates link to: model cards
 	// and docs. A template has no need to name another host.
 	listedHosts = map[string]bool{"huggingface.co": true, "hf.co": true, "github.com": true, "arxiv.org": true}

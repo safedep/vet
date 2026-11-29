@@ -217,8 +217,49 @@ func litOff(x Expr, off int) int {
 	return off
 }
 
-// value walks the parts of an expression whose value becomes text.
+// IsBuilt reports an expression that builds a string from other values: a
+// filter, a call, or an operator other than a concatenation. Fold gives
+// its value when its inputs are constant. A list is not one: the renderer
+// prints a list as a list, not as the join of its items.
+func IsBuilt(x Expr) bool {
+	switch v := x.(type) {
+	case *Filter, *Call:
+		return true
+	case *Binary:
+		return !isConcat(v)
+	}
+	return false
+}
+
+// FirstLitOff returns the source offset of the first string literal in x,
+// or off when x holds none with an offset.
+func FirstLitOff(x Expr, off int) int {
+	found := -1
+	Walk(x, func(n any, _ int) bool {
+		if l, ok := n.(*Lit); ok && found < 0 && l.Off >= 0 {
+			if _, isStr := l.V.(string); isStr {
+				found = l.Off
+			}
+		}
+		return found < 0
+	})
+	if found < 0 {
+		return off
+	}
+	return found
+}
+
+// value walks the parts of an expression whose value becomes text. An
+// expression that Fold computes gives its value, not the literals that it
+// starts from: the renderer prints "https://" for "httpX//"|replace("X",
+// "://"), and the rules must read what the renderer prints.
 func (e *emitter) value(x Expr, g []Guard, macro string, off int, emit func(Fragment), ref func(string)) {
+	if IsBuilt(x) {
+		if s, ok := Fold(x); ok {
+			emit(Fragment{Text: s, Off: FirstLitOff(x, off), Via: "output", Guards: g, Macro: macro})
+			return
+		}
+	}
 	walk := func(y Expr) { e.value(y, g, macro, off, emit, ref) }
 	switch v := x.(type) {
 	case *Lit:
@@ -320,118 +361,4 @@ func (e *emitter) call(v *Call, g []Guard, macro string, off int, emit func(Frag
 	for _, k := range v.Kwargs {
 		walk(k.V)
 	}
-}
-
-// maxFold is the longest string that Fold builds. A constant that the
-// checks look for, such as a dunder name or a command, is short.
-const maxFold = 64 << 10
-
-// Fold returns the value of a constant string expression: a literal, a
-// chain of + and ~, a list, the filters join, string, lower, upper, trim,
-// reverse, replace and format, the methods join, lower, upper and strip,
-// and a string times a small number. ok is false when a part is not
-// constant or the value is over 64 KiB.
-func Fold(e Expr) (string, bool) {
-	var b strings.Builder
-	if !fold(e, &b) || b.Len() > maxFold {
-		return "", false
-	}
-	return b.String(), true
-}
-
-func fold(e Expr, b *strings.Builder) bool {
-	if b.Len() > maxFold {
-		return false
-	}
-	switch x := e.(type) {
-	case *Lit:
-		s, ok := x.V.(string)
-		b.WriteString(s)
-		return ok
-	case *Binary:
-		if isConcat(x) {
-			for _, op := range concatOperands(x) {
-				if !fold(op, b) {
-					return false
-				}
-			}
-			return true
-		}
-		if x.Op == "*" {
-			n, ok := x.R.(*Lit)
-			if !ok {
-				return false
-			}
-			k, ok := n.V.(int64)
-			if !ok || k < 0 || k >= 10 {
-				return false
-			}
-			s, ok := Fold(x.L)
-			b.WriteString(strings.Repeat(s, int(k)))
-			return ok
-		}
-	case *List:
-		for _, it := range x.Items {
-			if !fold(it, b) {
-				return false
-			}
-		}
-		return true
-	case *Filter:
-		return foldFilter(x, b)
-	case *Call:
-		a, ok := x.Fn.(*Attr)
-		if !ok {
-			return false
-		}
-		if a.Name == "join" && len(x.Args) == 1 {
-			return fold(x.Args[0], b)
-		}
-		if f := strMethods[a.Name]; f != nil {
-			s, ok := Fold(a.X)
-			b.WriteString(f(s))
-			return ok
-		}
-	}
-	return false
-}
-
-var strMethods = map[string]func(string) string{
-	"lower": strings.ToLower, "upper": strings.ToUpper, "strip": strings.TrimSpace,
-}
-
-var strFilters = map[string]func(string) string{
-	"join": func(s string) string { return s }, "string": func(s string) string { return s },
-	"format": func(s string) string { return s },
-	"lower":  strings.ToLower, "upper": strings.ToUpper, "trim": strings.TrimSpace,
-	"reverse": func(s string) string {
-		r := []rune(s)
-		slices.Reverse(r)
-		return string(r)
-	},
-}
-
-func foldFilter(x *Filter, b *strings.Builder) bool {
-	s, ok := Fold(x.X)
-	if !ok {
-		return false
-	}
-	if x.Name == "replace" {
-		if len(x.Args) != 2 {
-			return false
-		}
-		old, ok1 := Fold(x.Args[0])
-		repl, ok2 := Fold(x.Args[1])
-		if !ok1 || !ok2 || strings.Count(s, old)*len(repl) > maxFold {
-			return false
-		}
-		b.WriteString(strings.ReplaceAll(s, old, repl))
-		return b.Len() <= maxFold
-	}
-	f := strFilters[x.Name]
-	if f == nil {
-		return false
-	}
-	b.WriteString(f(s))
-	return true
 }
