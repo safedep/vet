@@ -7,6 +7,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/container"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/gguf"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/safetensors"
 )
@@ -35,16 +36,16 @@ var compatible = map[artifact.Format][]artifact.Format{
 // modelPayloadCarrier finds the room for a payload in a model file: bytes
 // after the tensor data, bytes between tensors, a weights file with no
 // tensors or of a few bytes, and a content that does not match the file
-// name, such as a 7z archive with the name of a torch file.
+// name, such as a GGUF file with the name of a safetensors file. A 7z, xz
+// or lzma wrapper is the evasive-model-archive check's.
 var modelPayloadCarrier = check.Check{
 	Info: check.Info{
 		ID:    "model-payload-carrier",
 		Title: "Model file that carries bytes that its loader ignores",
 		Description: "The model file holds bytes that its loader does not read: bytes after the tensor data, bytes between tensors that the alignment does not need, " +
-			"or content of another format than its name claims, such as a 7z or an xz archive. " +
+			"or content of another format than its name claims, such as a GGUF file with the name of a safetensors file. " +
 			"A weights file with no tensors, or of a few bytes, is a decoy. " +
 			"An attacker hides a payload in such bytes, and a second stage, such as a poisoned chat template, reads it. " +
-			"vet does not unpack a 7z or an xz archive, and an attacker uses one to hide a model file from scanners. " +
 			"The technique is MITRE ATT&CK T1027.009.",
 		Remediation: "Do not load the model. Get the model from its original publisher, and compare the sha256 of the file with the one that the publisher gives.",
 		Technique:   TechniqueModelPayloadCarrier,
@@ -110,18 +111,12 @@ func layoutRegions(trailing view.Region, gaps []view.Region, afterData, between 
 	return out
 }
 
-// disguise reports a file whose content does not match its name, and a
-// 7z or xz wrapper, which vet does not unpack.
+// disguise reports a file whose content does not match its name. The
+// evasive-model-archive check reports a wrapper that vet does not unpack,
+// so disguise leaves it out and a file gets one finding.
 func disguise(p *artifact.Part) (check.Signal, bool) {
-	if p.Parent != nil {
+	if p.Parent != nil || slices.Contains(container.Opaque, p.Format) {
 		return check.Signal{}, false
-	}
-	if p.Format == artifact.Format7z || p.Format == artifact.FormatXZ {
-		return check.Signal{
-			At:    check.At{Key: "wrapper:" + string(p.Format)},
-			Title: fmt.Sprintf("The file is %s, which vet does not unpack. An attacker wraps a model file in it to hide it from scanners", formatNames[p.Format]),
-			Grade: check.Evasive, Proof: check.Structural,
-		}, true
 	}
 	allowed, named := compatible[p.Named]
 	if !named || slices.Contains(allowed, p.Format) {

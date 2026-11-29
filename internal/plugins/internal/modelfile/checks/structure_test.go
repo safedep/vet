@@ -1,6 +1,8 @@
 package checks
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -60,11 +62,10 @@ func TestModelPayloadCarrier(t *testing.T) {
 		{"safetensors with trailing bytes", "model.safetensors", checktest.Safetensors(exactSafetensors, append(make([]byte, 1024), "PK\x03\x04"...)), []string{"trailing evasive"}},
 		{"safetensors with a gap", "model.safetensors", checktest.Safetensors(`{"a":{"dtype":"U8","shape":[512],"data_offsets":[0,512]},"b":{"dtype":"U8","shape":[512],"data_offsets":[1024,1536]}}`, append(append(make([]byte, 512), "#!/bin/sh\n"...), make([]byte, 1014)...)), []string{"gap:1 runs-code"}},
 		{"safetensors decoy of 42 bytes", "model.safetensors", checktest.Safetensors(`{"__metadata__":{"a":"b"}}`, make([]byte, 8))[:42], []string{"no-tensors unknown", "trailing unknown"}},
-		{"7z with a torch name", "pytorch_model.bin", []byte("7z\xbc\xaf\x27\x1c\x00\x04rest"), []string{"wrapper:7z evasive"}},
-		{"xz with a joblib name", "model.joblib", []byte("\xfd7zXZ\x00\x00rest"), []string{"wrapper:xz evasive"}},
 		{"gguf with a safetensors name", "model.safetensors", weights().Bytes(), []string{"magic:safetensors:gguf evasive"}},
-		{"torch zip", "pytorch_model.bin", []byte("PK\x03\x04rest"), nil},
-		{"compressed pickle", "frame.pkl", []byte("\x1f\x8b\x08rest"), nil},
+		{"zip with a gguf name", "q4.gguf", torchZip(t, "archive/data.pkl"), []string{"magic:gguf:zip evasive"}},
+		{"torch zip", "pytorch_model.bin", torchZip(t, "archive/data.pkl"), nil},
+		{"compressed pickle", "frame.pkl", gzipped(t, checktest.Pickle("collections.OrderedDict")), nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,6 +74,24 @@ func TestModelPayloadCarrier(t *testing.T) {
 			assert.Equal(t, tc.want, signalsOf(r))
 		})
 	}
+}
+
+// TestModelPayloadCarrierLeavesWrappers keeps a 7z or an xz wrapper out
+// of the check. The evasive-model-archive check reports it.
+func TestModelPayloadCarrierLeavesWrappers(t *testing.T) {
+	for name, data := range map[string]string{"pytorch_model.bin": "7z\xbc\xaf\x27\x1c\x00\x04", "model.joblib": "\xfd7zXZ\x00\x00\x04"} {
+		r := checktest.Run(modelPayloadCarrier, checktest.File(name, []byte(data)))
+		assert.Empty(t, r.Signals, name)
+	}
+}
+
+func gzipped(t *testing.T, data []byte) []byte {
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	_, err := w.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return buf.Bytes()
 }
 
 func TestModelPayloadCarrierSignal(t *testing.T) {

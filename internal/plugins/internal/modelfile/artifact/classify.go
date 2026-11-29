@@ -35,6 +35,7 @@ var magics = []struct {
 	{"7z\xbc\xaf\x27\x1c", Format7z},
 	{"\xfd7zXZ\x00", FormatXZ},
 	{"\x1f\x8b", FormatGzip},
+	{"\x93NUMPY", FormatNumpy},
 }
 
 // ByContent returns the format of the first bytes of a file, or "" when
@@ -76,6 +77,8 @@ var byExt = map[string]Class{
 	".pickle":      {Kind: Weights, Named: FormatPickle},
 	".joblib":      {Kind: Weights, Named: FormatPickle},
 	".dill":        {Kind: Weights, Named: FormatPickle},
+	".npy":         {Kind: Weights, Named: FormatNumpy},
+	".npz":         {Kind: Weights, Named: FormatZip},
 }
 
 // ByPath returns the class that the slash path of a file claims. Format is
@@ -109,7 +112,7 @@ func Classify(head []byte, p string) Class {
 
 func kindOf(f Format) Kind {
 	switch f {
-	case FormatGGUF, FormatSafetensors, FormatPickle:
+	case FormatGGUF, FormatSafetensors, FormatPickle, FormatNumpy:
 		return Weights
 	case FormatZip, Format7z, FormatXZ, FormatGzip, FormatBzip2:
 		return Container

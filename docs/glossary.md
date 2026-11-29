@@ -809,6 +809,19 @@ A part whose bytes break the rules of its format, or hold a field over a referen
 (`Limit`). `view.FormatError`. The `malformed-model-file` check reports it. A budget error is not a
 format error: it leaves the file partly checked.
 
+**Pickle globals**:
+The lists that grade the globals of a pickle stream, in
+`internal/plugins/internal/modelfile/checks/pickle_globals.go`: the exact allowlist, the framework
+class prefixes, the strong set that runs code, the denylist of picklescan, and the globals that the
+check grades by each call. `pickleGlobalsVersion` changes with each list, and the `unsafe-pickle`
+check folds it into its version. The allowlist matches only an exact module and name, never a prefix.
+_Avoid_: safe list, denylist alone
+
+**Zip differential**:
+A place where two zip readers see different files: the central directory and a local header give a
+different name, method or flag, a CRC does not match, two members have one name, or bytes come
+before the archive. `container.Anomaly`. The `evasive-model-archive` check reports each one.
+
 ## Tests
 
 **Golden file**:

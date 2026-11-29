@@ -40,6 +40,10 @@ const (
 	FormatBzip2   Format = "bzip2"
 	FormatJSON    Format = "json"
 	FormatText    Format = "text"
+
+	// FormatNumpy is a NumPy array file. An array of the object dtype
+	// holds a pickle stream.
+	FormatNumpy Format = "npy"
 )
 
 // Dialect is the template language of a chat template.

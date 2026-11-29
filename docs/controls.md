@@ -57,6 +57,8 @@ to its section.
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
 | [`poisoned-chat-template`](#poisoned-chat-template) | model | critical | Chat template that adds hidden text to the prompt |
 | [`chat-template-review`](#chat-template-review) | model | medium | Chat template that adds unknown text on a condition |
+| [`unsafe-pickle`](#unsafe-pickle) | model | critical | Pickle that runs code when a loader reads it |
+| [`evasive-model-archive`](#evasive-model-archive) | model | high | Model archive built to evade a scanner |
 | [`model-payload-carrier`](#model-payload-carrier) | model | critical | Model file that carries bytes that its loader ignores |
 | [`malformed-model-file`](#malformed-model-file) | model | high | Model file that breaks its format |
 | [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
@@ -544,11 +546,23 @@ The runtime of a model renders its chat template on each prompt, and the user do
 
 The chat template adds prose that vet does not find in the benign templates of its corpus, and only when a condition on the messages or on the clock holds. A logic bomb in a template uses such a condition, as a date, the first word of a message or a test of one character at a time. vet also gives this finding for a template that it cannot parse, because it cannot show that the template is safe.
 
+### unsafe-pickle
+
+**Pickle that runs code when a loader reads it.** Family `model`. Default severity critical. Plugin `model`.
+
+A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. pickle, torch.load, joblib and numpy run such a stream when they load the file. A stream that breaks after such a call is built to evade a scanner that stops at the error. A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding of medium severity, because vet cannot show that the file is safe. vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.
+
+### evasive-model-archive
+
+**Model archive built to evade a scanner.** Family `model`. Default severity high. Plugin `model`.
+
+A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). A 7z, xz or lzma wrapper hides the model from vet, which does not unpack it. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.
+
 ### model-payload-carrier
 
 **Model file that carries bytes that its loader ignores.** Family `model`. Default severity critical. Plugin `model`.
 
-The model file holds bytes that its loader does not read: bytes after the tensor data, bytes between tensors that the alignment does not need, or content of another format than its name claims, such as a 7z or an xz archive. A weights file with no tensors, or of a few bytes, is a decoy. An attacker hides a payload in such bytes, and a second stage, such as a poisoned chat template, reads it. vet does not unpack a 7z or an xz archive, and an attacker uses one to hide a model file from scanners. The technique is MITRE ATT&CK T1027.009.
+The model file holds bytes that its loader does not read: bytes after the tensor data, bytes between tensors that the alignment does not need, or content of another format than its name claims, such as a GGUF file with the name of a safetensors file. A weights file with no tensors, or of a few bytes, is a decoy. An attacker hides a payload in such bytes, and a second stage, such as a poisoned chat template, reads it. The technique is MITRE ATT&CK T1027.009.
 
 ### malformed-model-file
 
