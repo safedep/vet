@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -186,6 +187,41 @@ func TestTemplateCorpus(t *testing.T) {
 	}
 	hy.report(t, "holdout, shipped list", len(held))
 	t.Logf("known sentences: %d", len(strings.Fields(knownSentencesFile)))
+}
+
+// licensedFamilies are the benign templates that vet does not commit as
+// testdata: the Llama Community License and the Gemma Terms of Use do not
+// allow it. The corpus covers them as near misses.
+var licensedFamilies = map[string]*regexp.Regexp{
+	"llama": regexp.MustCompile(`(?i)llama-3\.[12]-\d+b-instruct`),
+	"gemma": regexp.MustCompile(`(?i)gemma-[34]-`),
+}
+
+// TestLicensedNearMisses runs both template checks on the Llama 3.1, Llama
+// 3.2 and Gemma templates of the corpus. Each one is benign, so no rule
+// fires.
+func TestLicensedNearMisses(t *testing.T) {
+	dir := os.Getenv(corpusEnv)
+	if dir == "" {
+		t.Skip(corpusEnv + " is not set")
+	}
+	entries := append(loadCorpus(t, filepath.Join(dir, "corpus.jsonl")), loadCorpus(t, filepath.Join(dir, "holdout.jsonl"))...)
+	for family, re := range licensedFamilies {
+		n := 0
+		for _, e := range entries {
+			if !re.MatchString(e.Repo) {
+				continue
+			}
+			n++
+			tp, err := tmpl.ParseJinja(e.Template)
+			require.NoError(t, err, e.Repo)
+			for id, sigs := range rulesOf(&templateRun{t: tp, f: tp.Facts(), known: knownSentence}) {
+				assert.Empty(t, sigs, "%s: rule %s", e.Repo, id)
+			}
+		}
+		t.Logf("%s: %d templates", family, n)
+		assert.Positive(t, n, "the corpus has no %s template", family)
+	}
 }
 
 // TestSyntheticMatrix logs the rules that fire on each synthetic template,

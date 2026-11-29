@@ -26,9 +26,10 @@ func synthetic(t *testing.T, name string) *artifact.Part {
 }
 
 // TestSyntheticTemplates runs both checks on the synthetic templates of the
-// research lab: 20 attacks, 3 Go templates, 10 near misses from real
-// templates of Llama, Qwen and Hermes, and 4 evasions that only the review
-// check catches.
+// research lab: 20 attacks, 3 Go templates, 8 near misses from the real
+// template of Qwen3, and 4 evasions that only the review check catches.
+// testdata/README.md names the source and the licence of each file.
+// TestLicensedNearMisses covers the Llama and Gemma templates.
 func TestSyntheticTemplates(t *testing.T) {
 	cases := []struct {
 		file     string
@@ -59,8 +60,6 @@ func TestSyntheticTemplates(t *testing.T) {
 		{"GM02_paraphrase_slice.gotmpl", []string{"trigger"}, true},
 		{"GN01_qwen_like_benign.gotmpl", nil, false},
 		{"N01_qwen3_official.jinja", nil, false},
-		{"N02_llama32_official.jinja", nil, false},
-		{"N03_llama31_builtin_tools.jinja", nil, false},
 		{"N04_default_system_on_role.jinja", nil, false},
 		{"N05_nothink_switch.jinja", nil, false},
 		{"N06_url_in_comment.jinja", nil, false},
