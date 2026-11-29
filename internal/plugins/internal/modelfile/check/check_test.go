@@ -48,7 +48,7 @@ func word(info check.Info) check.Check {
 var info = check.Info{ID: "test-word", Technique: "test-technique", Grade: check.Unknown}
 
 func TestRunSelectsParts(t *testing.T) {
-	gguf := checktest.File("m.gguf", []byte("GGUF evil"))
+	txt := checktest.File("m.txt", []byte("text evil"))
 	pkl := checktest.File("m.pkl", []byte("\x80\x02 evil"))
 	tmpl := checktest.Template(artifact.DialectGoTemplate, "evil")
 	cases := []struct {
@@ -56,7 +56,7 @@ func TestRunSelectsParts(t *testing.T) {
 		check func(*check.Check)
 		want  []string
 	}{
-		{"every part", func(*check.Check) {}, []string{"m.gguf", "m.pkl", "chat_template.jinja"}},
+		{"every part", func(*check.Check) {}, []string{"m.txt", "m.pkl", "chat_template.jinja"}},
 		{"by kind", func(c *check.Check) { c.Kinds = []artifact.Kind{artifact.ChatTemplate} }, []string{"chat_template.jinja"}},
 		{"by format", func(c *check.Check) { c.Formats = []artifact.Format{artifact.FormatPickle} }, []string{"m.pkl"}},
 		{"by dialect", func(c *check.Check) { c.Dialects = []artifact.Dialect{artifact.DialectJinja} }, nil},
@@ -65,7 +65,7 @@ func TestRunSelectsParts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := word(info)
 			tc.check(&c)
-			r := checktest.Run(c, gguf, pkl, tmpl)
+			r := checktest.Run(c, txt, pkl, tmpl)
 			var got []string
 			for _, s := range r.Signals {
 				got = append(got, s.Part)
@@ -77,14 +77,14 @@ func TestRunSelectsParts(t *testing.T) {
 }
 
 func TestRunFillsTheSignal(t *testing.T) {
-	r := checktest.Run(word(info), checktest.File("m.gguf", []byte("GGUF\nan evil line\nnext")))
+	r := checktest.Run(word(info), checktest.File("m.txt", []byte("text\nan evil line\nnext")))
 	require.Len(t, r.Signals, 1)
 	assert.Equal(t, check.Signal{
-		Check: "test-word", Technique: "test-technique", Part: "m.gguf",
+		Check: "test-word", Technique: "test-technique", Part: "m.txt",
 		At: check.At{Offset: 8, Key: "evil"}, Title: "evil", Visible: "an evil line",
 		Grade: check.Unknown, Proof: check.Heuristic,
 	}, r.Signals[0])
-	assert.Equal(t, int64(len("GGUF\nan evil line\nnext")), r.Bytes)
+	assert.Equal(t, int64(len("text\nan evil line\nnext")), r.Bytes)
 	assert.Equal(t, int64(1), r.Reads)
 }
 
@@ -107,15 +107,15 @@ func TestPerArtifactCheckSeesEveryPart(t *testing.T) {
 func TestRunGivesPartialNotClean(t *testing.T) {
 	failing := check.Check{Info: info, Run: func(*check.Input) ([]check.Signal, error) { return nil, errors.New("bad field") }}
 	panics := check.Check{Info: info, Run: func(*check.Input) ([]check.Signal, error) { panic("nil map") }}
-	part := func() *artifact.Part { return checktest.File("m.gguf", []byte("GGUF evil")) }
+	part := func() *artifact.Part { return checktest.File("m.txt", []byte("text evil")) }
 	cases := []struct {
 		name   string
 		run    func() *check.Result
 		signal int
 		diag   string
 	}{
-		{"an error of the check", func() *check.Result { return checktest.Run(failing, part()) }, 0, "test-word on m.gguf: bad field"},
-		{"a panic of the check", func() *check.Result { return checktest.Run(panics, part()) }, 0, "test-word on m.gguf: the check stopped: nil map"},
+		{"an error of the check", func() *check.Result { return checktest.Run(failing, part()) }, 0, "test-word on m.txt: bad field"},
+		{"a panic of the check", func() *check.Result { return checktest.Run(panics, part()) }, 0, "test-word on m.txt: the check stopped: nil map"},
 		{"an unread file", func() *check.Result {
 			a := &artifact.Artifact{Parts: []*artifact.Part{part()}, Unread: []string{"big.bin: no random access"}}
 			return check.Run(context.Background(), view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: 100, Reads: 10})), a, []check.Check{word(info)})
@@ -145,7 +145,7 @@ func TestRunGivesPartialNotClean(t *testing.T) {
 func TestChecksShareOneView(t *testing.T) {
 	s := view.NewSession(artifact.NewBudget(artifact.Limits{Bytes: 100, Reads: 10}))
 	second := word(check.Info{ID: "test-word-2", Grade: check.Unknown})
-	a := &artifact.Artifact{Parts: []*artifact.Part{checktest.File("m.gguf", []byte("GGUF evil"))}}
+	a := &artifact.Artifact{Parts: []*artifact.Part{checktest.File("m.txt", []byte("text evil"))}}
 	r := check.Run(context.Background(), s, a, []check.Check{word(info), second})
 	assert.Len(t, r.Signals, 2)
 	assert.Equal(t, 1, s.Builds("text"))
