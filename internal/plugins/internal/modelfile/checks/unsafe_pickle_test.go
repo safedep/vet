@@ -15,6 +15,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/scan"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/split"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
+	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view/pickle"
 )
 
 // runPickle runs the pickle checks on one file and returns each signal as
@@ -157,4 +158,73 @@ func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
 			assert.Less(t, r.Bytes, int64(len(weights)), "vet skips the raw storage bytes")
 		})
 	}
+}
+
+// deniedCases holds one global for each entry of pickleDenied. A "*"
+// entry takes a name of the module or of a submodule.
+var deniedCases = []struct{ module, name string }{
+	{"builtins", "apply"},
+	{"aiohttp", "request"},
+	{"commands", "getoutput"},
+	{"httplib", "HTTPSConnection"},
+	{"logging", "FileHandler"},
+	{"numpy.f2py", "crackfortran.getlincoef"},
+	{"numpy.testing._private.utils", "runstring"},
+	{"ssl", "get_server_certificate"},
+	{"distutils.file_util", "write_file"},
+	{"doctest", "debug_script"},
+	{"idlelib.autocomplete", "AutoComplete.get_entity"},
+	{"idlelib.calltip", "get_entity"},
+	{"idlelib.debugobj", "ObjectTreeItem.SetText"},
+	{"idlelib.pyshell", "ModifiedInterpreter.runcommand"},
+	{"idlelib.run", "Executive.runcode"},
+	{"imaplib", "IMAP4_stream"},
+	{"lib2to3.pgen2.grammar", "Grammar.loads"},
+	{"lib2to3.pgen2.pgen", "ParserGenerator.make_label"},
+	{"test.support.script_helper", "assert_python_ok"},
+	{"torch._dynamo.guards", "GuardBuilder.get"},
+	{"torch._inductor.codecache", "compile_file"},
+	{"torch.fx.experimental.symbolic_shapes", "ShapeEnv.evaluate_guards_expression"},
+	{"torch.jit.unsupported_tensor_ops", "execWrapper"},
+	{"torch.utils._config_module", "ConfigModule.load_config"},
+	{"torch.utils.bottleneck.__main__", "run_cprofile"},
+	{"torch.utils.collect_env", "run"},
+	{"torch.utils.data.datapipes.utils.decoder", "basichandlers"},
+	{"uuid", "_get_command_stdout"},
+	{"_osx_support", "_read_output"},
+	{"_aix_support", "_read_cmd_output"},
+	{"_pyrepl", "pager.pipe_pager"},
+}
+
+// TestPickleDenied grades a global of each entry of the picklescan list
+// as code that runs. Each entry is one that the strong set does not
+// cover, so the grade fails without the list.
+func TestPickleDenied(t *testing.T) {
+	var modules []string
+	for _, tc := range deniedCases {
+		modules = append(modules, tc.module)
+		t.Run(tc.module+"."+tc.name, func(t *testing.T) {
+			got, partial := runPickle(t, "model.pkl", stackGlobal(tc.module, tc.name))
+			assert.Equal(t, []string{"unsafe-pickle runs-code " + tc.module + "." + tc.name}, got)
+			assert.False(t, partial)
+			saved := pickleDenied
+			pickleDenied = nil
+			defer func() { pickleDenied = saved }()
+			assert.False(t, strongGlobal(pickle.Ref{Module: tc.module, Name: tc.name}), "the strong set covers the entry, so drop it from pickleDenied")
+		})
+	}
+	for m := range pickleDenied {
+		has := slices.ContainsFunc(modules, func(c string) bool { return c == m || strings.HasPrefix(c, m+".") })
+		assert.True(t, has, "pickleDenied has %s and no case in deniedCases", m)
+	}
+}
+
+// TestPartialIsGradedByItsCall covers functools.partial. The picklescan
+// list denies it, but the callable that partial wraps has an import of
+// its own, so the check grades that import.
+func TestPartialIsGradedByItsCall(t *testing.T) {
+	got, _ := runPickle(t, "model.pkl", []byte("\x80\x02cfunctools\npartial\ncos\nsystem\nX\x02\x00\x00\x00id\x86R)R."))
+	assert.Equal(t, []string{"unsafe-pickle runs-code os.system", `unsafe-pickle runs-code call:functools.partial(os.system, "id")`}, got)
+	got, _ = runPickle(t, "model.pkl", []byte("\x80\x02cfunctools\npartial\nccollections\nOrderedDict\n\x85R."))
+	assert.Empty(t, got)
 }

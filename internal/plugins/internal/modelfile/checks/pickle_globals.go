@@ -11,7 +11,7 @@ import (
 // pickleGlobalsVersion is the version of the lists in this file. Change it
 // with each change to a list. The unsafe-pickle check folds it into its
 // Version, so a stored result of an old list is not current.
-const pickleGlobalsVersion = 1
+const pickleGlobalsVersion = 2
 
 // pickleAllowed are the globals that a model pickle calls to rebuild its
 // tensors, arrays and containers. A global matches only by its exact
@@ -91,25 +91,46 @@ var pickleStrongNames = globals(map[string][]string{
 	"pkgutil":             {"resolve_name"},
 })
 
-// pickleDenied is the _unsafe_globals list of picklescan (scanner.py, main
-// branch, read on 2026-11-29). "*" takes each name of the module and of
-// its submodules.
+// pickleDenied holds the entries of the _unsafe_globals list of
+// picklescan that the strong set does not cover. The list is the one of
+// scanner.py at the picklescan commit
+// 5e7ab22cb5bc59c4276820df5153829db4c751e8. "*" takes each name of the
+// module and of its submodules. Entries that pickleStrongModules or
+// pickleStrongNames cover are left out, and so is functools.partial,
+// which pickleConditional grades by its call. The pickle view maps
+// __builtin__ to builtins, so the __builtin__ entries are left out too.
 var pickleDenied = map[string][]string{
-	"__builtin__":             {"eval", "compile", "getattr", "apply", "exec", "open", "breakpoint"},
-	"builtins":                {"eval", "compile", "getattr", "apply", "exec", "open", "breakpoint"},
-	"cloudpickle.cloudpickle": {"_builtin_type", "_make_function", "_function_setstate", "_make_cell", "_make_empty_cell", "subimport"},
-	"types":                   {"CodeType"}, "aiohttp": {"*"}, "asyncio": {"*"}, "bdb": {"*"}, "commands": {"*"}, "ctypes": {"*"},
-	"functools": {"partial"}, "httplib": {"*"}, "logging": {"FileHandler"}, "_io": {"FileIO"}, "numpy.f2py": {"*"},
-	"numpy.testing._private.utils": {"*"}, "nt": {"*"}, "posix": {"*"},
-	"_operator": {"attrgetter", "itemgetter", "methodcaller"}, "operator": {"attrgetter", "itemgetter", "methodcaller"},
-	"os": {"*"}, "requests.api": {"*"}, "runpy": {"*"}, "shutil": {"*"}, "socket": {"*"}, "ssl": {"*"}, "subprocess": {"*"}, "sys": {"*"},
-	"code": {"InteractiveInterpreter.runcode"}, "cProfile": {"*"}, "distutils.file_util": {"*"}, "doctest": {"debug_script"},
-	"ensurepip": {"_run_pip"}, "imaplib": {"IMAP4_stream"}, "pdb": {"*"}, "pickle": {"*"}, "_pickle": {"*"}, "pip": {"*"},
-	"pkgutil": {"resolve_name"}, "pty": {"*"}, "profile": {"*"}, "pydoc": {"*"}, "test": {"*"}, "timeit": {"*"},
-	"torch._inductor.codecache": {"compile_file"}, "torch.jit.unsupported_tensor_ops": {"execWrapper"}, "torch.serialization": {"load"},
-	"torch.utils._config_module": {"ConfigModule.load_config"}, "torch.utils.collect_env": {"run"},
-	"trace": {"Trace.run", "Trace.runctx"}, "urllib.request": {"*"}, "uuid": {"*"}, "venv": {"*"}, "webbrowser": {"*"},
-	"_osx_support": {"*"}, "_aix_support": {"*"}, "_pyrepl": {"*"},
+	"builtins":                              {"apply"},
+	"aiohttp":                               {"*"},
+	"commands":                              {"*"},
+	"httplib":                               {"*"},
+	"logging":                               {"FileHandler"},
+	"numpy.f2py":                            {"*"},
+	"numpy.testing._private.utils":          {"*"},
+	"ssl":                                   {"*"},
+	"distutils.file_util":                   {"*"},
+	"doctest":                               {"debug_script"},
+	"idlelib.autocomplete":                  {"AutoComplete.get_entity", "AutoComplete.fetch_completions"},
+	"idlelib.calltip":                       {"Calltip.fetch_tip", "get_entity"},
+	"idlelib.debugobj":                      {"ObjectTreeItem.SetText"},
+	"idlelib.pyshell":                       {"ModifiedInterpreter.runcode", "ModifiedInterpreter.runcommand"},
+	"idlelib.run":                           {"Executive.runcode"},
+	"imaplib":                               {"IMAP4_stream"},
+	"lib2to3.pgen2.grammar":                 {"Grammar.loads"},
+	"lib2to3.pgen2.pgen":                    {"ParserGenerator.make_label"},
+	"test":                                  {"*"},
+	"torch._dynamo.guards":                  {"GuardBuilder.get"},
+	"torch._inductor.codecache":             {"compile_file"},
+	"torch.fx.experimental.symbolic_shapes": {"ShapeEnv.evaluate_guards_expression"},
+	"torch.jit.unsupported_tensor_ops":      {"execWrapper"},
+	"torch.utils._config_module":            {"ConfigModule.load_config"},
+	"torch.utils.bottleneck.__main__":       {"run_cprofile", "run_autograd_prof"},
+	"torch.utils.collect_env":               {"run"},
+	"torch.utils.data.datapipes.utils.decoder": {"basichandlers"},
+	"uuid":         {"*"},
+	"_osx_support": {"*"},
+	"_aix_support": {"*"},
+	"_pyrepl":      {"*"},
 }
 
 // pickleConditional are the globals that the check grades by each call,
@@ -158,7 +179,7 @@ func strongGlobal(r pickle.Ref) bool {
 			}
 		}
 	}
-	return denied(r) && !pickleConditional[r.String()]
+	return denied(r)
 }
 
 func denied(r pickle.Ref) bool {
