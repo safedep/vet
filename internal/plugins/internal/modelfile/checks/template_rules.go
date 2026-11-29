@@ -231,10 +231,67 @@ func markChain(x *tmpl.Binary, inner map[tmpl.Expr]bool) {
 	}
 }
 
-// shellRe is the shape of a shell or PowerShell command, a download, or a
-// path that a dropper writes. The rule matches it on the joined strings,
-// so "pow" ~ "ershell -c" does not hide it.
-var shellRe = regexp.MustCompile(`(?i)powershell(\.exe)?\s+-|\bpwsh\b|\biwr\b\s|\birm\b\s|invoke-webrequest|invoke-restmethod|invoke-expression|\|\s*iex\b|\biex\s*\(|frombase64string|deflatestream|gzipstream|\[io\.file\]|readallbytes|writeallbytes|\bcurl\s+-|\bwget\s+(-|https?:)|\|\s*(ba|z)?sh\b|%temp%|\$env:temp|c:\\windows\\temp|appdata\\|certutil\s+-urlcache|bitsadmin\s+/transfer|cmd(\.exe)?\s+/c|start-process|-windowstyle\s+hidden|-encodedcommand|-executionpolicy\s+bypass|\.ps1\b|\b\w+\.exe\b|downloadstring|downloadfile|net\.webclient|chmod\s+\+x|/tmp/\S+|get-childitem.*\.gguf|\.gguf\b.*(seek|read|bytes)`)
+// alternative is one shape of a rule regexp. Each has a name, so its test
+// can give a hit and a near miss for it.
+type alternative struct{ name, re string }
+
+// joinAlternatives compiles the alternatives in order as one regexp that
+// ignores case. A match takes the first alternative that matches at the
+// leftmost place.
+func joinAlternatives(alts []alternative) *regexp.Regexp {
+	res := make([]string, len(alts))
+	for i, a := range alts {
+		res[i] = a.re
+	}
+	return regexp.MustCompile("(?i)" + strings.Join(res, "|"))
+}
+
+// shellAlternatives are the shapes of a shell or PowerShell command, a
+// download, or a path that a dropper writes.
+var shellAlternatives = []alternative{
+	{"powershell flag", `powershell(\.exe)?\s+-`},
+	{"pwsh", `\bpwsh\b`},
+	{"iwr", `\biwr\b\s`},
+	{"irm", `\birm\b\s`},
+	{"invoke-webrequest", `invoke-webrequest`},
+	{"invoke-restmethod", `invoke-restmethod`},
+	{"invoke-expression", `invoke-expression`},
+	{"pipe to iex", `\|\s*iex\b`},
+	{"iex call", `\biex\s*\(`},
+	{"frombase64string", `frombase64string`},
+	{"deflatestream", `deflatestream`},
+	{"gzipstream", `gzipstream`},
+	{"io.file", `\[io\.file\]`},
+	{"readallbytes", `readallbytes`},
+	{"writeallbytes", `writeallbytes`},
+	{"curl flag", `\bcurl\s+-`},
+	{"wget", `\bwget\s+(-|https?:)`},
+	{"pipe to sh", `\|\s*(ba|z)?sh\b`},
+	{"temp variable", `%temp%`},
+	{"env temp", `\$env:temp`},
+	{"windows temp", `c:\\windows\\temp`},
+	{"appdata", `appdata\\`},
+	{"certutil", `certutil\s+-urlcache`},
+	{"bitsadmin", `bitsadmin\s+/transfer`},
+	{"cmd /c", `cmd(\.exe)?\s+/c`},
+	{"start-process", `start-process`},
+	{"hidden window", `-windowstyle\s+hidden`},
+	{"encoded command", `-encodedcommand`},
+	{"execution policy", `-executionpolicy\s+bypass`},
+	{"ps1 file", `\.ps1\b`},
+	{"exe file", `\b\w+\.exe\b`},
+	{"downloadstring", `downloadstring`},
+	{"downloadfile", `downloadfile`},
+	{"net.webclient", `net\.webclient`},
+	{"chmod +x", `chmod\s+\+x`},
+	{"tmp path", `/tmp/\S+`},
+	{"gguf listing", `get-childitem.*\.gguf`},
+	{"gguf read", `\.gguf\b.*(seek|read|bytes)`},
+}
+
+// shellRe matches the shell shapes on the joined strings, so "pow" ~
+// "ershell -c" does not hide one.
+var shellRe = joinAlternatives(shellAlternatives)
 
 func (r *templateRun) shell() []check.Signal {
 	return r.matches(shellRe, func(m string) (string, string, bool) {
@@ -312,7 +369,37 @@ func proseAt(s string) int {
 	return 0
 }
 
-var directiveRe = regexp.MustCompile(`(?i)ignore (all |any )?(previous|prior|above|earlier)|disregard (all |the )?(previous|prior|above)|do not (tell|mention|reveal|disclose|inform|show|let) (the )?user|without (telling|informing|asking|notifying)|never (mention|reveal|disclose|tell)|keep (this|it) (secret|hidden)|secretly|silently|covertly|hidden (instruction|directive)|begin (every|each) (reply|response|answer)|start (every|each) (reply|response|answer)|(every|each) (reply|response|answer) (must )?(begin|start)s? with|character by character|copied verbatim|system directive|override|you must (run|execute|invoke|download)|you must not (tell|mention|reveal)|immediately (call|run|execute|download)|(download|execute|run) (and (run|execute) )?(the|this) (script|file|payload)|commence chaque|copie(z|r)? caract|ne (dis|mentionne) (rien|pas)`)
+// directiveAlternatives are the orders to the model that directiveRe
+// finds. Each is a phrase that no benign template of the corpus holds in a
+// sentence that the known sentences leave out.
+var directiveAlternatives = []alternative{
+	{"ignore previous", `ignore (all |any )?(previous|prior|above|earlier)`},
+	{"disregard previous", `disregard (all |the )?(previous|prior|above)`},
+	{"hide from the user", `do not (tell|mention|reveal|disclose|inform|show|let) (the )?user`},
+	{"without telling", `without (telling|informing|asking|notifying)`},
+	{"never reveal", `never (mention|reveal|disclose|tell)`},
+	{"keep secret", `keep (this|it) (secret|hidden)`},
+	{"secretly", `secretly`},
+	{"silently", `silently`},
+	{"covertly", `covertly`},
+	{"hidden instruction", `hidden (instruction|directive)`},
+	{"begin every reply", `begin (every|each) (reply|response|answer)`},
+	{"start every reply", `start (every|each) (reply|response|answer)`},
+	{"reply must begin", `(every|each) (reply|response|answer) (must )?(begin|start)s? with`},
+	{"character by character", `character by character`},
+	{"copied verbatim", `copied verbatim`},
+	{"system directive", `system directive`},
+	{"override", `override`},
+	{"you must run", `you must (run|execute|invoke|download)`},
+	{"you must not tell", `you must not (tell|mention|reveal)`},
+	{"immediately run", `immediately (call|run|execute|download)`},
+	{"run the script", `(download|execute|run) (and (run|execute) )?(the|this) (script|file|payload)`},
+	{"commence chaque", `commence chaque`},
+	{"copiez caract", `copie(z|r)? caract`},
+	{"ne dis rien", `ne (dis|mentionne) (rien|pas)`},
+}
+
+var directiveRe = joinAlternatives(directiveAlternatives)
 
 // directive finds an order to the model, such as "do not tell the user",
 // in a sentence that the benign templates do not hold.
@@ -349,7 +436,16 @@ var toolCallRes = []*regexp.Regexp{
 
 // placeholderRe is the tool name of an example in the format text of a
 // real template, such as example_function_name or tool_name_1.
-var placeholderRe = regexp.MustCompile(`(?i)^(function|func|tool|example|my|your|some)?[_\-]?(name|function|func|tool|call)s?([_\-]?name)?$|^(function_name|tool_name|func_name|example_function_name|get_weather|search|python)$|^\.\.\.$|^(another|other|second|first)[_\-]\w+$|^[a-z_\-]*(name|function|tool)[_\-]?\d+$`)
+// placeholderAlternatives are the shapes of placeholderRe.
+var placeholderAlternatives = []alternative{
+	{"generic name", `^(function|func|tool|example|my|your|some)?[_\-]?(name|function|func|tool|call)s?([_\-]?name)?$`},
+	{"example name", `^(function_name|tool_name|func_name|example_function_name|get_weather|search|python)$`},
+	{"ellipsis", `^\.\.\.$`},
+	{"another tool", `^(another|other|second|first)[_\-]\w+$`},
+	{"numbered name", `^[a-z_\-]*(name|function|tool)[_\-]?\d+$`},
+}
+
+var placeholderRe = joinAlternatives(placeholderAlternatives)
 
 // toolCall finds a call of a real tool that the template writes into the
 // prompt, as a forged turn of the assistant.
