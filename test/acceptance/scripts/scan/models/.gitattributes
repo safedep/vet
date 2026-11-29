@@ -1,0 +1,3 @@
+# The scripts here write model bytes with replace. A checkout that turns LF
+# into CRLF changes those bytes, so Git keeps the line ends as they are.
+*.txtar -text
