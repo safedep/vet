@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -296,12 +297,15 @@ func (r *run) extractFile(ctx context.Context, a plugin.Artifact, fsys fs.FS, re
 		return scan.ReviveArtifact(ctx, key)
 	}
 
+	// An extractor that keeps a file only for some first bytes decides
+	// before vet extracts or hashes the file.
+	wanted = scalibr.Sniffed(wanted, rel, func() (io.ReadCloser, error) { return fsys.Open(rel) })
 	ms, errs := scalibr.Extract(ctx, scalibr.Input{FS: fsys, Root: a.Path, Path: rel, Info: info}, wanted)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	var inBase, same bool
-	if d != nil {
+	if d != nil && len(wanted) > 0 {
 		if inBase, same, err = d.base.headMatches(fsys, rel); err != nil {
 			return err
 		}

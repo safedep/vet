@@ -161,7 +161,8 @@ func (r *run) loadBase(ctx context.Context, a plugin.Artifact, exs []plugin.Extr
 				hash = plumbing.ZeroHash
 			}
 		}
-		if len(scalibr.Wanted(exs, rel, blobInfo{name: path.Base(rel), size: f.Size})) == 0 {
+		wanted := scalibr.Wanted(exs, rel, blobInfo{name: path.Base(rel), size: f.Size})
+		if len(wanted) == 0 || len(scalibr.Sniffed(wanted, rel, f.Reader)) == 0 {
 			return nil
 		}
 		if err := gitbase.WriteBlob(f, filepath.Join(tmp, filepath.FromSlash(rel))); err != nil {

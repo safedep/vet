@@ -336,7 +336,10 @@ never unpickles a file and never renders a template.
 
 vet also reads the first bytes of a file with no extension, or with the extension `.dat`, `.data`,
 `.model` or `.weights`. It checks such a file when the content is a GGUF file or a pickle stream. A
-`.bin` file needs the magic of a model format, because many tools write `.bin` files.
+`.bin` file needs the magic of a model format, because many tools write `.bin` files. In pull request
+mode, vet reads these first bytes before it copies or hashes the file, so an ordinary data file costs
+64 bytes of reads. vet checks an empty file with a name from the table, other than `.bin`, and
+reports its short header.
 
 - vet reads only the headers, the zip central directory and the pickle members, never the weights.
   A GGUF file of 5 GiB costs about 256 KiB of reads. The read budget of one file is 256 MiB. vet
@@ -344,7 +347,8 @@ vet also reads the first bytes of a file with no extension, or with the extensio
   not read in full gives `model-partly-checked`, never a clean result.
 - A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
   checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
-  finding. One warning with the code `model_lfs_pointer` counts the pointers, because vet checked no
+  finding. A pointer with a name from the table is a skipped model. A pointer with a name that only
+  a renamed model can have, such as `cities.dat`, is ordinary data, and gives no warning. One warning with the code `model_lfs_pointer` counts the pointers, because vet checked no
   model bytes for them. Run `git lfs pull` before the scan to check the models. In pull request
   mode, a model file that the base commit holds as a Git LFS pointer is unchanged when its SHA-256
   and its size match the pointer.

@@ -106,6 +106,10 @@ func (d declared) FileRequired(api filesystem.FileAPI) bool {
 	return !installed.InInstallDir(api.Path()) && d.Extractor.FileRequired(api)
 }
 
+// Unwrap returns the extractor that declared wraps, so that a caller can
+// find its optional interfaces, such as scalibr.Sniffer.
+func (d declared) Unwrap() filesystem.Extractor { return d.Extractor }
+
 // Override replaces each extractor of base that has the name of an
 // extractor in with, and adds the others.
 func Override(base []filesystem.Extractor, with ...filesystem.Extractor) []filesystem.Extractor {

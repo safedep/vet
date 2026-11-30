@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -865,4 +866,30 @@ func TestPullRequestModeComparesAGitLFSObjectWithItsPointer(t *testing.T) {
 			assert.Equal(t, tc.want, changes["model.pkl"])
 		})
 	}
+}
+
+// TestPullRequestModeSniffsAFileBeforeItCopiesTheBase scans a change with
+// an ordinary data file and a renamed model, both with a name that a
+// renamed model can have. vet copies and hashes only the model.
+func TestPullRequestModeSniffsAFileBeforeItCopiesTheBase(t *testing.T) {
+	dir := gitbasetest.Repo(t, map[string]string{
+		"calibration.dat": strings.Repeat("0.12,0.98,0.33\n", 1000),
+		"weights.dat":     "\x80\x02cos\nsystem\nX\x02\x00\x00\x00id\x85R.",
+		"README.md":       "a\n",
+	})
+	write(t, dir, "README.md", "b\n")
+	f := newFixture(t)
+	o := f.options(t, dir, &fakeEnricher{})
+	o.BaseRef = "HEAD"
+	runScan(t, o)
+
+	files, err := filepath.Glob(filepath.Join(f.store.StateDir(), baseDir, "*.json"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	data, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	var kept baseFile
+	require.NoError(t, json.Unmarshal(data, &kept))
+	assert.Contains(t, kept.Hashes, "weights.dat")
+	assert.NotContains(t, kept.Hashes, "calibration.dat")
 }
