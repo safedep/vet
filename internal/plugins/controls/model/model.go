@@ -149,11 +149,13 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	case base == nil:
 		return found, nil
 	case unread != nil:
-		// signalsOf puts the model-partly-checked signal last. The other
-		// signals can be in the base, so none of them counts as added.
-		p := found[len(found)-1]
-		p.Change = model.ChangeModified
-		return []finding.Finding{p}, nil
+		// vet cannot tell which signals the base had. A signal that it
+		// drops can be the payload that the change adds, so each one stays,
+		// with the change of the file, next to model-partly-checked.
+		for i := range found {
+			found[i].Change = model.ChangeModified
+		}
+		return found, nil
 	}
 	var out []finding.Finding
 	for i, change := range compare(base, sigs, found) {

@@ -349,7 +349,7 @@ func TestPullRequestModeWithABaseThatIsLargeOrUnreadable(t *testing.T) {
 		want   []string
 	}{
 		{"unchanged with an unreadable base", gguf("\ncurl a\n"), unreadable{}, model.ChangeUnchanged, nil},
-		{"modified with an unreadable base", gguf("\ncurl a\ncurl b\n"), unreadable{}, model.ChangeModified, []string{"model-partly-checked MODIFIED"}},
+		{"modified with an unreadable base", gguf("\ncurl a\ncurl b\n"), unreadable{}, model.ChangeModified, []string{"test-marker MODIFIED", "test-marker MODIFIED", "model-partly-checked MODIFIED"}},
 		{"modified over 64 MiB with no random access", gguf("\ncurl a\ncurl b\n") + pad, streamOnly{fstest.MapFS{"q.gguf": {Data: []byte(large)}}}, model.ChangeModified, []string{"test-marker ADDED"}},
 	}
 	for _, tc := range cases {

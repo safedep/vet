@@ -362,7 +362,8 @@ reports its short header.
   id in a full scan and in pull request mode. A model file that the change keeps byte for byte
   gives no finding. vet reads a base file of up to 16 GiB, and copies to a temporary file only the
   bytes that the checks read. When vet cannot read the base version of a changed file, it reports
-  `model-partly-checked` with the change `MODIFIED`, and no other finding for the file.
+  each finding of the file and `model-partly-checked`, all with the change `MODIFIED`, because a
+  finding that it drops can be the payload that the change adds.
 
 The `model` control runs the model checks on each model file of the target. A check gives signals.
 Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
