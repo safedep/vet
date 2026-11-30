@@ -31,7 +31,7 @@ var malformedModelFile = check.Check{
 		MaxGrade:    check.Evasive,
 	},
 	Formats: []artifact.Format{artifact.FormatGGUF, artifact.FormatSafetensors},
-	Version: 2,
+	Version: 3,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		file := fileNames[in.Part.Format]
 		var l layout

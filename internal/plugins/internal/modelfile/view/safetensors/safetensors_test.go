@@ -56,6 +56,17 @@ func TestParseFindsCoverageFaults(t *testing.T) {
 			assert.Empty(t, f.Tensors)
 			assert.Zero(t, f.Trailing.Len)
 		}},
+		{"empty tensor at the start of a filled one", `{"a":{"dtype":"U8","shape":[4],"data_offsets":[0,4]},"e":{"dtype":"U8","shape":[0],"data_offsets":[0,0]},"f":{"dtype":"U8","shape":[2,0],"data_offsets":[4,4]}}`, 4, func(t *testing.T, f *safetensors.File) {
+			assert.Empty(t, f.Overlaps)
+			assert.Empty(t, f.Gaps)
+			assert.Equal(t, []string{"e", "a", "f"}, []string{f.Tensors[0].Name, f.Tensors[1].Name, f.Tensors[2].Name}, "the empty tensor comes first")
+		}},
+		{"empty tensor in a filled one", `{"a":{"dtype":"U8","shape":[8],"data_offsets":[0,8]},"e":{"dtype":"U8","shape":[0],"data_offsets":[4,4]}}`, 8, func(t *testing.T, f *safetensors.File) {
+			assert.Equal(t, []string{"e"}, f.Overlaps)
+		}},
+		{"FNUZ float8 dtypes", `{"a":{"dtype":"F8_E4M3FNUZ","shape":[2],"data_offsets":[0,2]},"b":{"dtype":"F8_E5M2FNUZ","shape":[2],"data_offsets":[2,4]}}`, 4, func(t *testing.T, f *safetensors.File) {
+			assert.Len(t, f.Tensors, 2)
+		}},
 		{"sub-byte dtype", `{"a":{"dtype":"F4","shape":[2,4],"data_offsets":[0,4]}}`, 4, func(t *testing.T, f *safetensors.File) {
 			assert.Len(t, f.Tensors, 1)
 		}},

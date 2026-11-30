@@ -51,7 +51,7 @@ var modelPayloadCarrier = check.Check{
 		Technique:   TechniqueModelPayloadCarrier,
 		MaxGrade:    check.RunsCode,
 	},
-	Version: 1,
+	Version: 2,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		var out []check.Signal
 		if s, ok := disguise(in.Part); ok {

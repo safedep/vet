@@ -65,9 +65,10 @@ func fail(off int64, limit bool, format string, args ...any) error {
 	return &view.FormatError{Format: "safetensors", Offset: off, Reason: fmt.Sprintf(format, args...), Limit: limit}
 }
 
-// bits is the size of one item of each dtype of the safetensors format.
+// bits is the size of one item of each dtype of the safetensors format,
+// as the reference library 0.8.0 lists them.
 var bits = map[string]uint64{
-	"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "F8_E8M0": 8,
+	"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "F8_E8M0": 8, "F8_E5M2FNUZ": 8, "F8_E4M3FNUZ": 8,
 	"I16": 16, "U16": 16, "F16": 16, "BF16": 16,
 	"I32": 32, "U32": 32, "F32": 32, "C64": 64,
 	"I64": 64, "U64": 64, "F64": 64,
@@ -204,7 +205,11 @@ func tensor(name string, raw json.RawMessage) (Tensor, error) {
 // overlaps and the trailing bytes. A strict loader takes only data that
 // the tensors cover exactly, so any other byte is room for a payload.
 func (f *File) layout() error {
-	slices.SortStableFunc(f.Tensors, func(a, b Tensor) int { return cmp.Compare(a.Begin, b.Begin) })
+	// The reference library orders the tensors by start and then by end,
+	// so an empty tensor comes before a tensor with data at the same start.
+	slices.SortStableFunc(f.Tensors, func(a, b Tensor) int {
+		return cmp.Or(cmp.Compare(a.Begin, b.Begin), cmp.Compare(a.End, b.End))
+	})
 	room := uint64(f.Size - f.DataStart)
 	cursor := uint64(0)
 	for _, t := range f.Tensors {
