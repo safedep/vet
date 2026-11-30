@@ -351,7 +351,10 @@ vet also reads the first bytes of a file with no extension, or with the extensio
 - In pull request mode, vet also checks the base version of a model file that the change adds or
   edits. It reports the signals that the base did not have, with the change `ADDED`. It reports a
   signal that the base had at a lower severity, with the change `MODIFIED`. A finding has the same
-  id in a full scan and in pull request mode.
+  id in a full scan and in pull request mode. A model file that the change keeps byte for byte
+  gives no finding. vet reads a base file of up to 16 GiB, and copies to a temporary file only the
+  bytes that the checks read. When vet cannot read the base version of a changed file, it reports
+  `model-partly-checked` with the change `MODIFIED`, and no other finding for the file.
 
 The `model` control runs the model checks on each model file of the target. A check gives signals.
 Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
@@ -641,7 +644,7 @@ The header of the model file breaks the rules of its format, holds a field over 
 
 **Model file that vet checked only in part.** Family `model`. Default severity medium. Plugin `model`.
 
-vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.
+vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. In pull request mode, vet also gives it when it cannot read the base version of a changed file, because it cannot tell which signals the change adds. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.
 
 ### typosquat
 

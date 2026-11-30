@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -139,7 +140,7 @@ func TestRangeOfARange(t *testing.T) {
 }
 
 // streamFS gives files with no random access, as the git tree of the base
-// commit does.
+// commit does. A file holds data and then zero bytes up to size.
 type streamFS struct {
 	data []byte
 	size int64
@@ -162,8 +163,16 @@ func (fileInfo) ModTime() time.Time { return time.Time{} }
 func (fileInfo) IsDir() bool        { return false }
 func (fileInfo) Sys() any           { return nil }
 
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
+}
+
 func (s streamFS) Open(string) (fs.File, error) {
-	return streamFile{Reader: bytes.NewReader(s.data), size: s.size}, nil
+	pad := io.LimitReader(zeros{}, s.size-int64(len(s.data)))
+	return streamFile{Reader: io.MultiReader(bytes.NewReader(s.data), pad), size: s.size}, nil
 }
 
 func TestLocal(t *testing.T) {
@@ -171,12 +180,14 @@ func TestLocal(t *testing.T) {
 	cases := []struct {
 		name   string
 		fsys   fs.FS
+		size   int64
 		parts  int
 		unread int
 	}{
-		{"random access", fstest.MapFS{"m.gguf": {Data: gguf}}, 1, 0},
-		{"stream read whole", streamFS{data: gguf, size: int64(len(gguf))}, 1, 0},
-		{"stream over the limit is unread", streamFS{data: gguf, size: maxBuffered + 1}, 0, 1},
+		{"random access", fstest.MapFS{"m.gguf": {Data: gguf}}, int64(len(gguf)), 1, 0},
+		{"stream", streamFS{data: gguf, size: int64(len(gguf))}, int64(len(gguf)), 1, 0},
+		{"stream over 64 MiB", streamFS{data: gguf, size: 64<<20 + 1}, 64<<20 + 1, 1, 0},
+		{"stream over the limit is unread", streamFS{data: gguf, size: maxSpooled + 1}, 0, 0, 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,10 +201,11 @@ func TestLocal(t *testing.T) {
 			}
 			p := a.Parts[0]
 			assert.Equal(t, FormatGGUF, p.Format)
-			assert.Equal(t, int64(len(gguf)), p.Size)
+			assert.Equal(t, tc.size, p.Size)
 			b, err := p.Open(NewBudget(Limits{Bytes: 100, Reads: 10}))
 			require.NoError(t, err)
-			got, err := b.Bytes(100)
+			got := make([]byte, len(gguf))
+			_, err = b.ReadAt(got, 0)
 			require.NoError(t, err)
 			assert.Equal(t, gguf, got)
 		})
@@ -201,4 +213,27 @@ func TestLocal(t *testing.T) {
 
 	_, err := Local(fstest.MapFS{}, "missing.gguf")
 	require.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// TestLocalSpoolsOnlyWhatAReadNeeds reads a stream of 64 MiB through a
+// temporary file. A read of the start copies only the start, and Close
+// removes the file.
+func TestLocalSpoolsOnlyWhatAReadNeeds(t *testing.T) {
+	size := int64(64 << 20)
+	a, err := Local(streamFS{data: []byte("GGUF\x03\x00\x00\x00"), size: size}, "m.gguf")
+	require.NoError(t, err)
+	require.Len(t, a.closers, 1)
+	s, ok := a.closers[0].(*spool)
+	require.True(t, ok)
+	assert.Equal(t, int64(SniffLen), s.n, "the classify step copies only the sniffed bytes")
+
+	end := make([]byte, 4)
+	n, err := s.ReadAt(end, size-2)
+	assert.ErrorIs(t, err, io.EOF)
+	assert.Equal(t, 2, n)
+	assert.Equal(t, size, s.n)
+
+	require.NoError(t, a.Close())
+	_, err = os.Stat(s.tmp.Name())
+	assert.ErrorIs(t, err, fs.ErrNotExist, "Close removes the temporary file")
 }

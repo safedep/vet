@@ -25,8 +25,11 @@ type Result struct {
 	// cancel cut short. A report shows it as partly checked, never as
 	// clean.
 	Partial bool
-	Bytes   int64
-	Reads   int64
+	// Unread marks a scan of an artifact with a file that vet could not
+	// read at all.
+	Unread bool
+	Bytes  int64
+	Reads  int64
 }
 
 // DefaultLimits are the read budget of one model file. They cover the
@@ -51,7 +54,7 @@ func File(ctx context.Context, fsys fs.FS, path string, lim artifact.Limits, che
 // parts that it accepts, and collects the signals. A check that fails on a
 // part leaves the artifact partly checked.
 func Run(ctx context.Context, s *view.Session, a *artifact.Artifact, splitters []split.Splitter, checks []check.Check) *Result {
-	res := &Result{Diagnostics: slices.Clone(a.Unread), Partial: len(a.Unread) > 0}
+	res := &Result{Diagnostics: slices.Clone(a.Unread), Partial: len(a.Unread) > 0, Unread: len(a.Unread) > 0}
 	parts, errs := split.Expand(s, a.Parts, splitters)
 	for _, err := range errs {
 		res.note(err)

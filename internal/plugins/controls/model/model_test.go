@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ import (
 // text is a view of the tests, so a test check reads a part through the
 // session as a real check does.
 var text = view.New("test-text", func(*artifact.Part) bool { return true }, func(b *artifact.Blob) (string, error) {
-	data, err := b.Bytes(1 << 20)
+	data, err := b.Section(0, min(b.Size(), 1<<20)).Bytes(1 << 20)
 	return string(data), err
 })
 
@@ -318,6 +319,48 @@ func TestPullRequestModeReportsAHigherSeverity(t *testing.T) {
 			}
 			assert.Equal(t, tc.want, sevs)
 			assert.Equal(t, tc.changes, changes)
+		})
+	}
+}
+
+// streamOnly gives the files of a file system with no random access, as
+// the git tree of the base commit does.
+type streamOnly struct{ fs.FS }
+
+func (s streamOnly) Open(name string) (fs.File, error) {
+	f, err := s.FS.Open(name)
+	return struct{ fs.File }{f}, err
+}
+
+// unreadable fails to open each file with an error that is not
+// fs.ErrNotExist.
+type unreadable struct{}
+
+func (unreadable) Open(string) (fs.File, error) { return nil, fs.ErrPermission }
+
+func TestPullRequestModeWithABaseThatIsLargeOrUnreadable(t *testing.T) {
+	pad := strings.Repeat("\x00", 65<<20)
+	large := gguf("\ncurl a\n") + pad
+	cases := []struct {
+		name   string
+		head   string
+		base   fs.FS
+		change model.Change
+		want   []string
+	}{
+		{"unchanged with an unreadable base", gguf("\ncurl a\n"), unreadable{}, model.ChangeUnchanged, nil},
+		{"modified with an unreadable base", gguf("\ncurl a\ncurl b\n"), unreadable{}, model.ChangeModified, []string{"model-partly-checked MODIFIED"}},
+		{"modified over 64 MiB with no random access", gguf("\ncurl a\ncurl b\n") + pad, streamOnly{fstest.MapFS{"q.gguf": {Data: []byte(large)}}}, model.ChangeModified, []string{"test-marker ADDED"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := manifest("q.gguf", tc.head)
+			m.Base, m.Change = tc.base, tc.change
+			var got []string
+			for _, f := range plugintest.TestControl(t, newTest(t, marker(check.RunsCode, check.Structural)), m, nil) {
+				got = append(got, f.ControlID+" "+string(f.Change))
+			}
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }

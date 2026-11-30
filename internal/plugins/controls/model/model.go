@@ -18,8 +18,6 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/safedep/dry/log"
-
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/checks"
@@ -50,7 +48,7 @@ const IDPartlyChecked = "model-partly-checked"
 var partlyChecked = check.Info{
 	ID:          IDPartlyChecked,
 	Title:       "Model file that vet checked only in part",
-	Description: "vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.",
+	Description: "vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. In pull request mode, vet also gives it when it cannot read the base version of a changed file, because it cannot tell which signals the change adds. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.",
 	Remediation: "Check the file with another scanner, or get the model in the safetensors format from its publisher.",
 	MaxGrade:    check.Unknown,
 }
@@ -121,9 +119,19 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	if m.Kind != model.ManifestKindModel || m.Root == nil {
 		return nil, nil
 	}
+	if m.Base != nil && m.Change == model.ChangeUnchanged {
+		// The file has the bytes of its base blob, so the change adds no
+		// signal.
+		return nil, nil
+	}
 	head, err := scan.File(ctx, m.Root, m.Path, scan.DefaultLimits, c.checks)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", m.Path, err)
+	}
+	base, unread := c.baseSeverities(ctx, m)
+	if unread != nil {
+		head.Partial = true
+		head.Diagnostics = append(head.Diagnostics, "vet could not read the base version of the file, so it cannot tell which signals the change adds: "+unread.Error())
 	}
 	if head.Partial {
 		c.partly(m, head.Diagnostics)
@@ -137,9 +145,15 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	for i, s := range sigs {
 		found[i] = c.finding(m.Path, s, seen)
 	}
-	base := c.baseSeverities(ctx, m)
-	if base == nil {
+	switch {
+	case base == nil:
 		return found, nil
+	case unread != nil:
+		// signalsOf puts the model-partly-checked signal last. The other
+		// signals can be in the base, so none of them counts as added.
+		p := found[len(found)-1]
+		p.Change = model.ChangeModified
+		return []finding.Finding{p}, nil
 	}
 	var out []finding.Finding
 	for i, change := range compare(base, sigs, found) {
@@ -153,23 +167,25 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 
 // baseSeverities returns the severities of each signal key of the base
 // version of the file in pull request mode, from the lowest, or nil in a
-// full scan. A file that the base does not have, or that vet cannot read
-// there, gives an empty map. Then each signal counts as new, so vet
-// reports more, not less.
-func (c *Control) baseSeverities(ctx context.Context, m *model.Manifest) map[string][]finding.Severity {
+// full scan. A file that the base does not have gives an empty map, so
+// each signal counts as added. A base that vet cannot read gives an error,
+// because vet cannot tell which signals are new.
+func (c *Control) baseSeverities(ctx context.Context, m *model.Manifest) (map[string][]finding.Severity, error) {
 	if m.Base == nil && !m.Change.Introduces() {
-		return nil
+		return nil, nil
 	}
 	sevs := map[string][]finding.Severity{}
 	if m.Base == nil {
-		return sevs
+		return sevs, nil
 	}
 	res, err := scan.File(ctx, m.Base, m.Path, scan.DefaultLimits, c.checks)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			log.Warnf("model: read the base of %s: %v. vet takes each signal as new", m.Path, err)
-		}
-		return sevs
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return sevs, nil
+	case err != nil:
+		return sevs, err
+	case res.Unread:
+		return sevs, errors.New(strings.Join(res.Diagnostics, "; "))
 	}
 	for _, s := range signalsOf(res, m.Path) {
 		k := signalKey(s)
@@ -178,7 +194,7 @@ func (c *Control) baseSeverities(ctx context.Context, m *model.Manifest) map[str
 	for _, list := range sevs {
 		slices.SortFunc(list, bySeverity)
 	}
-	return sevs
+	return sevs, nil
 }
 
 // compare returns the change of each head finding against the base. It is
