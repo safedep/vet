@@ -145,7 +145,7 @@ func TestWarning(t *testing.T) {
 		Message: "vet does not send the names of huggingface packages to SafeDep, so SafeDep Insights did not check them.",
 	}
 	const runAgain, fixFiles = "Run the job again before you merge.", "Fix the files before you merge."
-	const notChecked = "SafeDep did not check some packages, because vet keeps their names on the machine."
+	const notChecked = "SafeDep does not check some packages yet, so vet did not send their names."
 	cases := []struct {
 		name     string
 		diags    []*report.Diagnostic

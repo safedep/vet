@@ -17,12 +17,12 @@ import (
 	"github.com/safedep/vet/v2/model"
 )
 
-// ErrNotSent means that vet keeps the package names of the ecosystem on the
-// machine.
+// ErrNotSent means that vet does not send the package names of the ecosystem
+// to SafeDep.
 var ErrNotSent = errors.New("vet does not send the package names of the ecosystem to SafeDep")
 
 // sent is the decision table for each ecosystem. vet does not send an
-// ecosystem with no row, so a new ecosystem stays on the machine until a
+// ecosystem with no row, so vet sends no name of a new ecosystem until a
 // change adds its row. TestSendsEachEcosystemOnPurpose fails until that
 // change decides.
 var sent = map[model.Ecosystem]bool{
@@ -39,16 +39,16 @@ var sent = map[model.Ecosystem]bool{
 	model.EcosystemTerraformProvider: true,
 	model.EcosystemVSCode:            true,
 	model.EcosystemOpenVSX:           true,
-	// FOU-690 decides whether vet may send the name of a private model to
-	// SafeDep. Until that decision, vet keeps each model name on the
-	// machine, because a model name can name a private model.
+	// SafeDep Insights and SafeDep Threat Intel have no data about models
+	// yet, so a request gives nothing. Set the row to true when SafeDep
+	// checks models. FOU-690 decides how vet treats private models then.
 	model.EcosystemHuggingFace: false,
 }
 
 // Wire returns the wire form of a package for a SafeDep API: the raw name
 // and version, as the manifest writes them. The service folds them under
-// its own rule. Wire returns ErrNotSent when vet keeps the names of the
-// ecosystem on the machine.
+// its own rule. Wire returns ErrNotSent when vet does not send the names of
+// the ecosystem.
 func Wire(id model.PackageVersion) (*packagev1.PackageVersion, error) {
 	if !sent[id.Ecosystem()] {
 		return nil, fmt.Errorf("%w: %s", ErrNotSent, id.Ecosystem())

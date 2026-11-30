@@ -29,9 +29,9 @@ vet extracts the packages and the GitHub Actions workflows, checks the packages 
 Insights and SafeDep Threat Intel, and runs the controls: malware, known vulnerabilities, the dependency
 cooldown, lockfile poisoning, dangerous workflow triggers, template injection and unpinned actions.
 vet works with no credentials. `vet auth login` uses the API of your tenant.
-vet does not send the name of a Hugging Face model (`pkg:huggingface/...`) to SafeDep, because a
-model name can name a private model. SafeDep Insights and SafeDep Threat Intel do not check it, and
-each of the two enrichers records an `enrich_not_sent` warning.
+SafeDep Insights and SafeDep Threat Intel have no data about Hugging Face models (`pkg:huggingface/...`)
+yet. vet does not send the name of a model to them today, and each of the two enrichers records an
+`enrich_not_sent` warning. A later version of vet can send the name when SafeDep checks models.
 
 A plain scan reports and exits 0. `--fail-on` and `--policy` set a gate. The gate fails, and vet
 exits 1, when an unsuppressed finding is at the severity or above, or matches a fail rule of the

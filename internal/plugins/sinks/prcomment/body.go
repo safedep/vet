@@ -287,7 +287,7 @@ func (c *input) warning(b *strings.Builder) {
 		lines = append(lines, diagLines(checks)...)
 	}
 	if len(kept) > 0 {
-		lines = append(lines, "SafeDep did not check some packages, because vet keeps their names on the machine. A finding can be missing.")
+		lines = append(lines, "SafeDep does not check some packages yet, so vet did not send their names. A finding can be missing.")
 		lines = append(lines, diagLines(kept)...)
 	}
 	if len(files) > 0 {
@@ -318,7 +318,7 @@ func gaps(diags []*report.Diagnostic) (checks, files []*report.Diagnostic) {
 }
 
 // notSent returns the diagnostics of the enrichers that did not check some
-// packages, because vet keeps their names on the machine. A run again gives
+// packages, because vet did not send their names. A run again gives
 // the same result, so they are not gaps.
 func notSent(diags []*report.Diagnostic) []*report.Diagnostic {
 	var out []*report.Diagnostic

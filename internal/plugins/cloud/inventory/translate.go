@@ -128,8 +128,7 @@ func extensionOf(it *report.InventoryItem) *controltowerv1pb.VetInventoryEvent_I
 }
 
 // packageOf returns the registry package of an extension, or nil when no
-// marketplace serves it or vet keeps the names of its ecosystem on the
-// machine. It gates only the package version of the event: itemOf sends the
+// marketplace serves it or vet does not send the names of its ecosystem. It gates only the package version of the event: itemOf sends the
 // name and the identity of each item.
 func packageOf(e *report.InventoryExtension, version string) *packagev1.PackageVersion {
 	if e.Package == "" || version == "" {

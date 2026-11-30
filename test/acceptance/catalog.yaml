@@ -540,7 +540,7 @@
   title: "sources: a Hugging Face package URL"
   category: scan
   tier: P1
-  guarantee: "vet scan pkg:huggingface/... reads one package of the huggingface ecosystem, folds the case of the repository id and of a commit hash, and sends no request to SafeDep Insights or SafeDep Threat Intel. A warning from each enricher says that it did not check the package, and the pull request comment shows each warning."
+  guarantee: "vet scan pkg:huggingface/... reads one package of the huggingface ecosystem, folds the case of the repository id and of a commit hash, and completes with no data from SafeDep, which has no data about models yet. A warning from each enricher says that it did not check the package, and the pull request comment shows each warning."
   labels: [scan, enrichers, identity]
 - id: scan/sources/sbom
   title: "sources: sbom"
