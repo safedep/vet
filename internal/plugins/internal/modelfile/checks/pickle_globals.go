@@ -11,7 +11,7 @@ import (
 // pickleGlobalsVersion is the version of the lists in this file. Change it
 // with each change to a list. The unsafe-pickle check folds it into its
 // Version, so a stored result of an old list is not current.
-const pickleGlobalsVersion = 2
+const pickleGlobalsVersion = 3
 
 // pickleGlobalsHashes holds the hash of the lists in this file at each
 // version. TestPickleGlobalsHash fails when the lists do not give the hash
@@ -19,6 +19,7 @@ const pickleGlobalsVersion = 2
 // row. Never edit an old row.
 var pickleGlobalsHashes = map[int]string{
 	2: "571fea8adba6839cafee241c40f455a7b04210e9236778ccd539758f1fd60761",
+	3: "40adf6caeaaf2d3c276bbdb08d5d4c61a0731c4abc76b1eb07f770633de1e2e5",
 }
 
 // pickleAllowed are the globals that a model pickle calls to rebuild its
@@ -39,6 +40,8 @@ var pickleAllowed = globals(map[string][]string{
 		"ByteStorage", "BoolStorage", "ComplexFloatStorage", "ComplexDoubleStorage", "QUInt8Storage", "QInt8Storage", "QInt32Storage",
 		"QUInt4x2Storage", "QUInt2x4Storage", "Size", "device", "dtype", "float32", "float16", "bfloat16", "float64", "int64", "int32", "int8", "uint8", "bool",
 		"per_tensor_affine", "per_channel_affine", "contiguous_format", "channels_last", "preserve_format", "strided", "sparse_coo",
+		"FloatTensor", "DoubleTensor", "HalfTensor", "BFloat16Tensor", "LongTensor", "IntTensor", "ShortTensor", "CharTensor",
+		"ByteTensor", "BoolTensor",
 	},
 	"torch.nn.parameter":     {"Parameter"},
 	"torch.serialization":    {"_get_layout"},

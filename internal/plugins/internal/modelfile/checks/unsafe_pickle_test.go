@@ -225,7 +225,7 @@ func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
 			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
 			{Name: "pickle", Data: clean},
 			{Name: "storages", Data: join(checktest.LegacyCount(2), storage, storage, checktest.LegacyViews())},
-			{Name: "tensors", Data: join(checktest.LegacyCount(2), checktest.LegacyTensor("1", "0", "torch.FloatStorage", 2, 3), checktest.LegacyTensor("2", "0", "torch.FloatStorage"))},
+			{Name: "tensors", Data: join(checktest.LegacyCount(2), checktest.LegacyTensor("1", "0", "torch.FloatTensor", 2, 3), checktest.LegacyTensor("2", "0", "torch.LongTensor"))},
 		}, nil, ""},
 	}
 	for _, tc := range cases {
