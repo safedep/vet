@@ -248,3 +248,76 @@ func TestVisible(t *testing.T) {
 		})
 	}
 }
+
+// TestPullRequestModeKeepsTheIDOfAFullScan checks that a finding has the
+// same id in a full scan and in a pull request scan. The base has one
+// occurrence of a signal and the head has two, so the change adds the
+// second occurrence.
+func TestPullRequestModeKeepsTheIDOfAFullScan(t *testing.T) {
+	head := manifest("q.gguf", gguf("\ncurl a\ncurl a\n"))
+	full := plugintest.TestControl(t, newTest(t, marker(check.RunsCode, check.Structural)), head, nil)
+	require.Len(t, full, 2)
+
+	head.Base, head.Change = fstest.MapFS{"q.gguf": {Data: []byte(gguf("\ncurl a\n"))}}, model.ChangeModified
+	pr := plugintest.TestControl(t, newTest(t, marker(check.RunsCode, check.Structural)), head, nil)
+	require.Len(t, pr, 1)
+	assert.Equal(t, full[1].ID, pr[0].ID, "the new occurrence has the id of the second occurrence of the full scan")
+	assert.NotEqual(t, full[0].ID, pr[0].ID, "a suppression of the first occurrence does not hide the new one")
+}
+
+// armed is a check of the tests. It gives one signal for each line of a
+// GGUF file that holds "curl". The grade comes from another line, so the
+// key and the visible text of the signal do not show it: a line "armed"
+// gives runs-code, else the grade is unknown.
+func armed() check.Check {
+	c := marker(check.RunsCode, check.Structural)
+	run := c.Run
+	c.Run = func(in *check.Input) ([]check.Signal, error) {
+		s, err := text.Of(in.Views, in.Part)
+		if err != nil {
+			return nil, err
+		}
+		sigs, err := run(in)
+		for i := range sigs {
+			sigs[i].Title = "The file runs curl"
+			if !strings.Contains(s, "\narmed\n") {
+				sigs[i].Grade = check.Unknown
+			}
+		}
+		return sigs, err
+	}
+	return c
+}
+
+func TestPullRequestModeReportsAHigherSeverity(t *testing.T) {
+	cases := []struct {
+		name, base, head string
+		want             []finding.Severity
+		changes          []model.Change
+	}{
+		{"same severity", "\ncurl a\n", "\ncurl a\n", nil, nil},
+		{"lower severity", "\narmed\ncurl a\n", "\ncurl a\n", nil, nil},
+		{"higher severity", "\ncurl a\n", "\narmed\ncurl a\n", []finding.Severity{finding.SeverityCritical}, []model.Change{model.ChangeModified}},
+		{
+			"one more and higher", "\ncurl a\n", "\narmed\ncurl a\ncurl a\n",
+			[]finding.Severity{finding.SeverityCritical, finding.SeverityCritical},
+			[]model.Change{model.ChangeModified, model.ChangeAdded},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := manifest("q.gguf", gguf(tc.head))
+			full := plugintest.TestControl(t, newTest(t, armed()), m, nil)
+			m.Base, m.Change = fstest.MapFS{"q.gguf": {Data: []byte(gguf(tc.base))}}, model.ChangeModified
+			fs := plugintest.TestControl(t, newTest(t, armed()), m, nil)
+			var sevs []finding.Severity
+			var changes []model.Change
+			for i, f := range fs {
+				sevs, changes = append(sevs, f.Severity), append(changes, f.Change)
+				assert.Equal(t, full[len(full)-len(fs)+i].ID, f.ID, "a finding keeps the id of the full scan")
+			}
+			assert.Equal(t, tc.want, sevs)
+			assert.Equal(t, tc.changes, changes)
+		})
+	}
+}

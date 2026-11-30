@@ -796,7 +796,7 @@ file that vet checked only in part. It maps the grade of a signal to the severit
 confidence. The finding has a file subject. The part and the key of the signal go in the discriminator
 and in the evidence, so each part of a file gets its own finding id. It shows the visible text in
 ASCII with URLs defanged, as `hxxps[:]//x[.]example`. In pull request mode it reports only the signals
-that the base version of the file did not have. Each model control warns until a false-positive run
+that the base version of the file did not have, or had at a lower severity. Each model control warns until a false-positive run
 makes it an attack control.
 
 **Model check**:

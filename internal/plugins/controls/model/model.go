@@ -115,7 +115,8 @@ func (*Control) OptionsSchema() []byte { return optschema.Of(&Options{}) }
 
 // Evaluate runs the model checks on the file of a model manifest. In pull
 // request mode it also runs them on the base version of the file, and
-// reports only the signals that the base did not have.
+// reports only the signals that the base did not have, or had at a lower
+// severity.
 func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.State) ([]finding.Finding, error) {
 	if m.Kind != model.ManifestKindModel || m.Root == nil {
 		return nil, nil
@@ -127,48 +128,90 @@ func (c *Control) Evaluate(ctx context.Context, m *model.Manifest, _ plugin.Stat
 	if head.Partial {
 		c.partly(m, head.Diagnostics)
 	}
-	base := c.baseKeys(ctx, m)
+	// The occurrence ids come from the whole head, before the base drops
+	// a signal, so a finding has the same id in a full scan and in pull
+	// request mode.
+	sigs := signalsOf(head, m.Path)
 	seen := map[string]int{}
+	found := make([]finding.Finding, len(sigs))
+	for i, s := range sigs {
+		found[i] = c.finding(m.Path, s, seen)
+	}
+	base := c.baseSeverities(ctx, m)
+	if base == nil {
+		return found, nil
+	}
 	var out []finding.Finding
-	for _, s := range signalsOf(head, m.Path) {
-		k := signalKey(s)
-		if base != nil && base[k] > 0 {
-			base[k]--
-			continue
+	for i, change := range compare(base, sigs, found) {
+		if change != model.ChangeNone {
+			found[i].Change = change
+			out = append(out, found[i])
 		}
-		f := c.finding(m.Path, s, seen)
-		if base != nil {
-			f.Change = model.ChangeAdded
-		}
-		out = append(out, f)
 	}
 	return out, nil
 }
 
-// baseKeys returns the count of each signal key of the base version of the
-// file in pull request mode, or nil in a full scan. A file that the base
-// does not have, or that vet cannot read there, gives an empty map. Then
-// each signal counts as new, so vet reports more, not less.
-func (c *Control) baseKeys(ctx context.Context, m *model.Manifest) map[string]int {
+// baseSeverities returns the severities of each signal key of the base
+// version of the file in pull request mode, from the lowest, or nil in a
+// full scan. A file that the base does not have, or that vet cannot read
+// there, gives an empty map. Then each signal counts as new, so vet
+// reports more, not less.
+func (c *Control) baseSeverities(ctx context.Context, m *model.Manifest) map[string][]finding.Severity {
 	if m.Base == nil && !m.Change.Introduces() {
 		return nil
 	}
-	keys := map[string]int{}
+	sevs := map[string][]finding.Severity{}
 	if m.Base == nil {
-		return keys
+		return sevs
 	}
 	res, err := scan.File(ctx, m.Base, m.Path, scan.DefaultLimits, c.checks)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Warnf("model: read the base of %s: %v. vet takes each signal as new", m.Path, err)
 		}
-		return keys
+		return sevs
 	}
 	for _, s := range signalsOf(res, m.Path) {
-		keys[signalKey(s)]++
+		k := signalKey(s)
+		sevs[k] = append(sevs[k], severity(s.Check, s.Grade))
 	}
-	return keys
+	for _, list := range sevs {
+		slices.SortFunc(list, bySeverity)
+	}
+	return sevs
 }
+
+// compare returns the change of each head finding against the base. It is
+// none when the base has the signal at the same or a higher severity,
+// modified when the base has it only at a lower severity, and added when
+// the base does not have it. It pairs the signals of one key from the
+// lowest severity up, so a base signal never hides a rise in severity.
+func compare(base map[string][]finding.Severity, sigs []check.Signal, found []finding.Finding) []model.Change {
+	order := make([]int, len(found))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return bySeverity(found[a].Severity, found[b].Severity) })
+	out := make([]model.Change, len(found))
+	for _, i := range order {
+		k := signalKey(sigs[i])
+		left := base[k]
+		j := slices.IndexFunc(left, func(s finding.Severity) bool { return s.AtLeast(found[i].Severity) })
+		switch {
+		case j >= 0:
+			out[i] = model.ChangeNone
+		case len(left) > 0:
+			j, out[i] = len(left)-1, model.ChangeModified
+		default:
+			out[i] = model.ChangeAdded
+			continue
+		}
+		base[k] = slices.Delete(left, j, j+1)
+	}
+	return out
+}
+
+func bySeverity(a, b finding.Severity) int { return cmp.Compare(a.Rank(), b.Rank()) }
 
 // signalsOf returns the signals of a result, and one model-partly-checked
 // signal when the checks did not cover the whole file. In pull request
@@ -202,8 +245,7 @@ func signalKey(s check.Signal) string {
 // one key, so that each one has its own id.
 func (c *Control) finding(path string, s check.Signal, seen map[string]int) finding.Finding {
 	info := c.byID[s.Check]
-	disc := s.Ref() + "\x00" + s.At.Key
-	k := s.Check + "\x00" + disc + "\x00" + finding.NormalizeSnippet(s.Visible)
+	k := signalKey(s)
 	occ := seen[k]
 	seen[k]++
 	locus := finding.Locus{Path: path, Snippet: visible(s.Visible)}
@@ -213,7 +255,7 @@ func (c *Control) finding(path string, s check.Signal, seen map[string]int) find
 	f := finding.ForFile(finding.Meta{
 		ControlID: s.Check, Family: finding.FamilyModel, Severity: severity(s.Check, s.Grade), Confidence: confidence(s.Proof),
 		Title: visible(cmp.Or(s.Title, info.Title)), Description: info.Description,
-	}, locus, finding.Key{Discriminator: disc, Occurrence: occ})
+	}, locus, finding.Key{Discriminator: s.Ref() + "\x00" + s.At.Key, Occurrence: occ})
 	f.Evidence = []finding.Evidence{{Source: "model", Summary: where(s)}}
 	f.Remediation = &finding.Remediation{Summary: info.Remediation}
 	return f

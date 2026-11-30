@@ -349,7 +349,9 @@ vet also reads the first bytes of a file with no extension, or with the extensio
 - `--exclude` and `scan.exclude` skip model files as they skip other files. vet does not follow a
   symbolic link out of the target.
 - In pull request mode, vet also checks the base version of a model file that the change adds or
-  edits. It reports only the signals that the base did not have, with the change `ADDED`.
+  edits. It reports the signals that the base did not have, with the change `ADDED`. It reports a
+  signal that the base had at a lower severity, with the change `MODIFIED`. A finding has the same
+  id in a full scan and in pull request mode.
 
 The `model` control runs the model checks on each model file of the target. A check gives signals.
 Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
