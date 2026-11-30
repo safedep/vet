@@ -28,6 +28,23 @@ func Fold(e Expr) (string, bool) {
 	return b.String(), true
 }
 
+// fits reports whether n more bytes keep b within maxFold. Each fold
+// step calls it before it builds a string, so a step never allocates more
+// than maxFold: a join or a repeat of strings that each fit can give a
+// string of gigabytes.
+func fits(b *strings.Builder, n int) bool {
+	return n >= 0 && n <= maxFold-b.Len()
+}
+
+// write writes s to b when it fits.
+func write(b *strings.Builder, s string) bool {
+	if !fits(b, len(s)) {
+		return false
+	}
+	b.WriteString(s)
+	return true
+}
+
 func fold(e Expr, b *strings.Builder) bool {
 	if b.Len() > maxFold {
 		return false
@@ -35,8 +52,7 @@ func fold(e Expr, b *strings.Builder) bool {
 	switch x := e.(type) {
 	case *Lit:
 		s, ok := x.V.(string)
-		b.WriteString(s)
-		return ok
+		return ok && write(b, s)
 	case *Binary:
 		return foldBinary(x, b)
 	case *List:
@@ -73,8 +89,11 @@ func foldBinary(x *Binary, b *strings.Builder) bool {
 			return false
 		}
 		s, ok := Fold(x.L)
+		if !ok || !fits(b, len(s)*int(k)) {
+			return false
+		}
 		b.WriteString(strings.Repeat(s, int(k)))
-		return ok
+		return true
 	case x.Op == "%":
 		s, ok := Fold(x.L)
 		if !ok {
@@ -104,16 +123,11 @@ func foldCall(x *Call, b *strings.Builder) bool {
 	}
 	switch {
 	case a.Name == "join" && len(x.Args) == 1:
-		items, ok := foldItems(x.Args[0])
-		b.WriteString(strings.Join(items, s))
-		return ok
+		return writeJoin(b, x.Args[0], s)
 	case a.Name == "format":
-		out, ok := braceFormat(s, x.Args, x.Kwargs)
-		b.WriteString(out)
-		return ok
+		return braceFormat(b, s, x.Args, x.Kwargs)
 	case strMethods[a.Name] != nil:
-		b.WriteString(strMethods[a.Name](s))
-		return true
+		return write(b, strMethods[a.Name](s))
 	}
 	return false
 }
@@ -135,18 +149,14 @@ var strFilters = map[string]func(string) string{
 func foldFilter(x *Filter, b *strings.Builder) bool {
 	switch x.Name {
 	case "join":
-		items, ok := foldItems(x.X)
-		if !ok {
-			return false
-		}
 		sep := ""
 		if len(x.Args) > 0 {
+			var ok bool
 			if sep, ok = Fold(x.Args[0]); !ok {
 				return false
 			}
 		}
-		b.WriteString(strings.Join(items, sep))
-		return b.Len() <= maxFold
+		return writeJoin(b, x.X, sep)
 	case "format":
 		s, ok := Fold(x.X)
 		return ok && writeFormatted(b, s, x.Args)
@@ -157,29 +167,56 @@ func foldFilter(x *Filter, b *strings.Builder) bool {
 		}
 		old, ok1 := Fold(x.Args[0])
 		repl, ok2 := Fold(x.Args[1])
-		if !ok1 || !ok2 || strings.Count(s, old)*len(repl) > maxFold {
+		if !ok1 || !ok2 {
+			return false
+		}
+		n := strings.Count(s, old)
+		if len(repl) > len(old) && n > (maxFold-len(s))/(len(repl)-len(old)) {
+			return false
+		}
+		if !fits(b, len(s)+n*(len(repl)-len(old))) {
 			return false
 		}
 		b.WriteString(strings.ReplaceAll(s, old, repl))
-		return b.Len() <= maxFold
+		return true
 	}
 	f := strFilters[x.Name]
 	if f == nil {
 		return false
 	}
 	s, ok := Fold(x.X)
-	b.WriteString(f(s))
-	return ok
+	return ok && write(b, f(s))
+}
+
+// writeJoin writes the items of e joined with sep. It sums the length of
+// the result before it joins, so a long separator between many items
+// fails without an allocation of the result.
+func writeJoin(b *strings.Builder, e Expr, sep string) bool {
+	items, ok := foldItems(e)
+	if !ok {
+		return false
+	}
+	n := -len(sep)
+	for _, it := range items {
+		n += len(it) + len(sep)
+		if !fits(b, n) {
+			return false
+		}
+	}
+	b.WriteString(strings.Join(items, sep))
+	return true
 }
 
 // foldItems returns the constant items of a list, or the characters of a
-// constant string, which join reads one at a time.
+// constant string, which join reads one at a time. The items together hold
+// at most maxFold bytes.
 func foldItems(e Expr) ([]string, bool) {
 	if l, ok := e.(*List); ok {
 		out := make([]string, 0, len(l.Items))
+		n := 0
 		for _, it := range l.Items {
 			s, ok := constText(it)
-			if !ok {
+			if n += len(s); !ok || n > maxFold {
 				return nil, false
 			}
 			out = append(out, s)
@@ -212,69 +249,66 @@ func writeFormatted(b *strings.Builder, s string, args []Expr) bool {
 	for {
 		i := strings.IndexByte(s, '%')
 		if i < 0 || i == len(s)-1 {
-			b.WriteString(s)
-			return b.Len() <= maxFold
+			return write(b, s)
 		}
-		b.WriteString(s[:i])
+		if !write(b, s[:i]) {
+			return false
+		}
 		verb := s[i+1]
 		s = s[i+2:]
 		if verb == '%' {
-			b.WriteByte('%')
+			if !write(b, "%") {
+				return false
+			}
 			continue
 		}
 		if !strings.ContainsRune("sdiv", rune(verb)) || len(args) == 0 {
 			return false
 		}
 		t, ok := constText(args[0])
-		if !ok {
+		if !ok || !write(b, t) {
 			return false
 		}
-		b.WriteString(t)
 		args = args[1:]
-		if b.Len() > maxFold {
-			return false
-		}
 	}
 }
 
-// braceFormat returns s with each {}, {0} and {name} field replaced, as
+// braceFormat writes s with each {}, {0} and {name} field replaced, as
 // str.format gives it. ok is false for a field with a conversion or a
 // format spec, or an argument that is not constant.
-func braceFormat(s string, args []Expr, kwargs []KW) (string, bool) {
-	var b strings.Builder
+func braceFormat(b *strings.Builder, s string, args []Expr, kwargs []KW) bool {
 	next := 0
 	for len(s) > 0 {
 		i := strings.IndexAny(s, "{}")
 		if i < 0 {
-			b.WriteString(s)
-			break
+			return write(b, s)
 		}
-		b.WriteString(s[:i])
+		if !write(b, s[:i]) {
+			return false
+		}
 		if i+1 < len(s) && s[i+1] == s[i] {
-			b.WriteByte(s[i])
+			if !write(b, s[i:i+1]) {
+				return false
+			}
 			s = s[i+2:]
 			continue
 		}
 		end := strings.IndexByte(s[i:], '}')
 		if s[i] == '}' || end < 0 {
-			return "", false
+			return false
 		}
 		field := s[i+1 : i+end]
 		s = s[i+end+1:]
 		arg, ok := formatArg(field, &next, args, kwargs)
 		if !ok {
-			return "", false
+			return false
 		}
 		t, ok := constText(arg)
-		if !ok {
-			return "", false
-		}
-		b.WriteString(t)
-		if b.Len() > maxFold {
-			return "", false
+		if !ok || !write(b, t) {
+			return false
 		}
 	}
-	return b.String(), true
+	return true
 }
 
 func formatArg(field string, next *int, args []Expr, kwargs []KW) (Expr, bool) {

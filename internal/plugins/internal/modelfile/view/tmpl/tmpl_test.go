@@ -2,6 +2,7 @@ package tmpl
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -296,6 +297,33 @@ func TestFold(t *testing.T) {
 		s, ok := Fold(x)
 		assert.Equal(t, tc.ok, ok, tc.src)
 		assert.Equal(t, tc.want, s, tc.src)
+	}
+}
+
+// TestFoldBoundsBeforeBuild folds joins whose items and separator each
+// fit in maxFold but whose result holds megabytes. Fold must fail without
+// an allocation of the result.
+func TestFoldBoundsBeforeBuild(t *testing.T) {
+	big := "'x' * 9 * 9 * 9 * 9 * 9"
+	as := strings.TrimSuffix(strings.Repeat("'a', ", 1000), ", ")
+	cases := []struct{ name, src string }{
+		{"join filter", "[" + as + "] | join(" + big + ")"},
+		{"join method", "(" + big + ").join([" + as + "])"},
+		{"join of the characters of a string", "('a' * 9 * 9 * 9) | join(" + big + ")"},
+		{"join of long items", "[" + strings.TrimSuffix(strings.Repeat(big+", ", 200), ", ") + "] | join"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			x, err := parseExprString(tc.src, 0)
+			require.NoError(t, err)
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			_, ok := Fold(x)
+			runtime.ReadMemStats(&after)
+			assert.False(t, ok)
+			assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(4<<20))
+		})
 	}
 }
 
