@@ -20,20 +20,17 @@ import (
 	"github.com/safedep/vet/v2/internal/gitbase"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/scalibr"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/artifact"
+	"github.com/safedep/vet/v2/report"
 )
 
 // Name is the extractor name.
 const Name = "model/file"
 
-// CodeLFSPointer is the diagnostic code of a Git LFS pointer in place of a
-// model file. vet checks no model bytes for it.
-const CodeLFSPointer = "model_lfs_pointer"
-
 // lfsSkip is the skip of each Git LFS pointer in place of a model file.
 // It names no path, so the engine counts the pointers of a checkout in one
 // diagnostic.
 var lfsSkip = &scalibr.Skipped{
-	Code:    CodeLFSPointer,
+	Code:    report.CodeModelLFSPointer,
 	Message: "vet checked no model bytes for a Git LFS pointer in place of a model file. Run git lfs pull before the scan",
 }
 

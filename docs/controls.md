@@ -348,10 +348,12 @@ reports its short header.
 - A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
   checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
   finding. A pointer with a name from the table is a skipped model. A pointer with a name that only
-  a renamed model can have, such as `cities.dat`, is ordinary data, and gives no warning. One warning with the code `model_lfs_pointer` counts the pointers, because vet checked no
-  model bytes for them. Run `git lfs pull` before the scan to check the models. In pull request
-  mode, a model file that the base commit holds as a Git LFS pointer is unchanged when its SHA-256
-  and its size match the pointer.
+  a renamed model can have, such as `cities.dat`, is ordinary data, and gives no warning. One
+  warning with the code `model_lfs_pointer` counts the pointers, because vet checked no model bytes
+  for them. The warning of the pull request comment names the pointers that the change adds or
+  edits. Run `git lfs pull` before the scan to check the models. In pull request mode, a model file
+  that the base commit holds as a Git LFS pointer is unchanged when its SHA-256 and its size match
+  the pointer.
 - `--exclude` and `scan.exclude` skip model files as they skip other files. vet does not follow a
   symbolic link out of the target.
 - In pull request mode, vet also checks the base version of a model file that the change adds or

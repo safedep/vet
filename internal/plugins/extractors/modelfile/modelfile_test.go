@@ -15,6 +15,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/extractors/scalibr"
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/check/checktest"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/report"
 )
 
 func TestFileRequired(t *testing.T) {
@@ -70,7 +71,7 @@ func TestLFSPointerIsReported(t *testing.T) {
 			require.Len(t, errs, 1)
 			var skip *scalibr.Skipped
 			require.ErrorAs(t, errs[0], &skip)
-			assert.Equal(t, modelfile.CodeLFSPointer, skip.Code)
+			assert.Equal(t, report.CodeModelLFSPointer, skip.Code)
 			assert.NotContains(t, skip.Message, tc.path, "one message for each pointer, so the engine counts them in one diagnostic")
 		})
 	}

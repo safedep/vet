@@ -144,7 +144,14 @@ func TestWarning(t *testing.T) {
 		Level: report.DiagnosticWarning, Code: report.CodeEnrichNotSent, Component: "insights",
 		Message: "vet does not send the names of huggingface packages to SafeDep, so SafeDep Insights did not check them.",
 	}
+	lfs := func(change model.Change) *report.Diagnostic {
+		return &report.Diagnostic{
+			Level: report.DiagnosticWarning, Code: report.CodeModelLFSPointer, Component: "extract", Change: change,
+			Message: "vet checked no model bytes for a Git LFS pointer in place of a model file. Run git lfs pull before the scan",
+		}
+	}
 	const runAgain, fixFiles = "Run the job again before you merge.", "Fix the files before you merge."
+	const fetch = "Run `git lfs pull` in the job before the scan."
 	const notChecked = "SafeDep does not check some packages yet, so vet did not send their names."
 	cases := []struct {
 		name     string
@@ -161,6 +168,9 @@ func TestWarning(t *testing.T) {
 		{name: "a parse error outside pull request mode", diags: []*report.Diagnostic{parse(model.ChangeNone)}, want: []string{fixFiles}},
 		{name: "an enricher failure", diags: []*report.Diagnostic{enricher}, want: []string{runAgain, "`insights`: timeout"}},
 		{name: "both kinds", diags: []*report.Diagnostic{parse(model.ChangeAdded), enricher}, want: []string{runAgain, fixFiles}},
+		{name: "a model pointer that the change adds", diags: []*report.Diagnostic{lfs(model.ChangeAdded)}, want: []string{fetch, "`extract`: vet checked no model bytes for a Git LFS pointer"}},
+		{name: "a model pointer that the change edits", diags: []*report.Diagnostic{lfs(model.ChangeModified)}, want: []string{fetch}},
+		{name: "a model pointer that the change keeps", diags: []*report.Diagnostic{lfs(model.ChangeUnchanged)}, wantNone: true},
 		{name: "a package that vet keeps on the machine", diags: []*report.Diagnostic{kept}, want: []string{notChecked, "`insights`: vet does not send the names of huggingface packages to SafeDep"}},
 	}
 	for _, tc := range cases {

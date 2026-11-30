@@ -520,11 +520,11 @@ const (
 // the report contract. Other components keep their codes next to their
 // code.
 const (
-	CodeExtractFailed      = "extract_failed"
-	CodeUnknownEcosystem   = "unknown_ecosystem"
-	CodeDeltaFailed        = "delta_failed"
-	CodeEnrichUnavailable  = "enrich_unavailable"
-	CodeEnrichFailed       = "enrich_failed"
+	CodeExtractFailed     = "extract_failed"
+	CodeUnknownEcosystem  = "unknown_ecosystem"
+	CodeDeltaFailed       = "delta_failed"
+	CodeEnrichUnavailable = "enrich_unavailable"
+	CodeEnrichFailed      = "enrich_failed"
 	// CodeEnrichNotSent is an enricher that did not check the packages of an
 	// ecosystem, because vet does not send their names to SafeDep.
 	CodeEnrichNotSent      = "enrich_not_sent"
@@ -539,6 +539,9 @@ const (
 	// calls of some source files, or the function reach of some findings.
 	CodeSourceFileMissing = "source_file_missing"
 	CodeReachStopped      = "reach_stopped"
+	// CodeModelLFSPointer is a Git LFS pointer in place of a model file.
+	// vet checked no model bytes for it.
+	CodeModelLFSPointer = "model_lfs_pointer"
 )
 
 // Diagnostic records an error or a limit that did not stop the scan, for
