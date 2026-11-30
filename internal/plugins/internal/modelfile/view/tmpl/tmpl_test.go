@@ -226,6 +226,11 @@ func TestFragmentGuards(t *testing.T) {
 		{"macro call in a condition", "{% set p = 'x' %}{% macro m() %}{% if c %}{{ p }}{% endif %}{% endmacro %}{% if a %}{{ m() }}{% endif %}", []string{"x [a c]"}},
 		{"block set in a condition", "{% set p = 'x' %}{% set b %}{% if c %}{{ p }}{% endif %}{% endset %}{% if a %}{{ b }}{% endif %}", []string{"x [a c]"}},
 		{"unconditional output", "{% set p = 'x' %}{{ p }}", []string{"x []"}},
+		{"macro that calls a macro", "{% macro m() %}x{% endmacro %}{% macro w() %}{% if c %}{{ m() }}{% endif %}{% endmacro %}{% if a %}{{ w() }}{% endif %}", []string{"x [a c]"}},
+		{"variable that a macro of a macro prints", "{% set p = 'x' %}{% macro m() %}{{ p }}{% endmacro %}{% macro w() %}{% if c %}{{ m() }}{% endif %}{% endmacro %}{% if a %}{{ w() }}{% endif %}", []string{"x [a c]"}},
+		{"macro that calls itself", "{% macro m() %}{% if c %}{{ m() }}{% endif %}x{% endmacro %}{% if a %}{{ m() }}{% endif %}", []string{"x [a]"}},
+		{"cycle of macros", "{% macro m() %}{% if c %}{{ n() }}{% endif %}x{% endmacro %}{% macro n() %}{{ m() }}y{% endmacro %}{% if a %}{{ n() }}{% endif %}", []string{"y [a]", "x [a]"}},
+		{"block set that calls a macro", "{% macro m() %}x{% endmacro %}{% set b %}{% if c %}{{ m() }}{% endif %}{% endset %}{% if a %}{{ b }}{% endif %}", []string{"x [a c]"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -261,6 +266,30 @@ func TestFragmentCopiesCount(t *testing.T) {
 		f := tp.Facts()
 		assert.Equal(t, sites <= maxFragments, f.Complete, sites)
 		assert.Len(t, f.Fragments, min(sites, maxFragments))
+	}
+}
+
+// TestMacroChainBound gives a chain of macro calls. A chain that needs
+// more than maxMacroRounds rounds is not complete, and a shorter chain
+// gives the text of its last macro under the guards of each call.
+func TestMacroChainBound(t *testing.T) {
+	for _, depth := range []int{8, maxMacroRounds} {
+		var b strings.Builder
+		for i := range depth {
+			fmt.Fprintf(&b, "{%% macro m%d() %%}{%% if c%d %%}{{ m%d() }}{%% endif %%}{%% endmacro %%}", i, i, i+1)
+		}
+		fmt.Fprintf(&b, "{%% macro m%d() %%}x{%% endmacro %%}{{ m0() }}", depth)
+		tp, err := ParseJinja(b.String())
+		require.NoError(t, err)
+		f := tp.Facts()
+		if depth == maxMacroRounds {
+			assert.False(t, f.Complete)
+			continue
+		}
+		require.True(t, f.Complete)
+		require.Len(t, f.Fragments, 1)
+		assert.Equal(t, "x", f.Fragments[0].Text)
+		assert.Len(t, f.Fragments[0].Guards, depth)
 	}
 }
 

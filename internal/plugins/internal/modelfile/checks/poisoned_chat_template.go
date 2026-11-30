@@ -15,8 +15,9 @@ import (
 const TechniquePoisonedChatTemplate = "poisoned-chat-template"
 
 // errIncomplete is a template that gives more fragments than the view
-// keeps, so the rules read only a part of it.
-var errIncomplete = errors.New("the chat template gives more text fragments than vet reads, so vet checked only a part of it")
+// keeps, or a chain of macro calls longer than the view follows, so the
+// rules read only a part of it.
+var errIncomplete = errors.New("the chat template gives more text fragments or a longer chain of macro calls than vet reads, so vet checked only a part of it")
 
 // templateOf returns the rules input of a chat template part.
 func templateOf(in *check.Input) (*templateRun, error) {
@@ -46,7 +47,7 @@ var poisonedChatTemplate = check.Check{
 		MaxGrade:  check.RunsCode,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
-	Version: 3,
+	Version: 4,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		r, err := templateOf(in)
 		if err != nil {

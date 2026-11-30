@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -35,25 +36,22 @@ const maxFragments = 1 << 16
 
 // fragments returns the fixed text that a template can emit, with the
 // conditions around each piece. It follows the variables that an output
-// prints and the call sites of each macro, folds constant concatenations,
-// and drops the message of raise_exception, which ends the render. It
+// prints and the call sites of each macro, also in the body of another
+// macro or of a block set, folds constant concatenations, and drops the
+// message of raise_exception, which ends the render. It
 // reads the template without the order of its statements, so it gives
 // more text than one render can emit, never less. A variable that an
 // output prints gives the text of its set with the conditions of the set
 // and of the output, so a trigger around the output stays on the text.
-// full is false when the template gives more than maxFragments.
-func fragments(t *Template) (out []Fragment, full bool) {
+// data reports a condition on message data. full is false when the
+// template gives more than maxFragments, or when the calls between its
+// macros need more than maxMacroRounds rounds.
+func fragments(t *Template, data func(Expr) bool) (out []Fragment, full bool) {
 	e := newEmitter()
-	for _, n := range t.Body {
-		if m, ok := n.(*Macro); ok {
-			sub := e.sub()
-			sub.nodes(m.Body, nil, m.Name)
-			e.macros[m.Name] = macroBody{frags: sub.frags, refs: sub.outRefs}
-			e.count += sub.count
-		}
-	}
+	e.keys = &guardKeys{data: data, ids: map[Guard]int{}}
+	full = e.expandMacros(t)
 	e.nodes(t.Body, nil, "")
-	full = e.follow()
+	full = e.follow() && full
 	out = e.frags
 emit:
 	for _, k := range slices.Sorted(maps.Keys(e.sets)) {
@@ -75,16 +73,31 @@ emit:
 
 // follow gives each variable that a set reads from a printed variable the
 // conditions of each output site, with the conditions of the read. It
-// returns false when the variables have more than maxFragments output
-// sites in all.
+// adds a site only for a new set of the guards on message data of the
+// variable, because a site with the same set gives the checks the same
+// guards. It returns false when the variables have more than
+// maxFragments output sites in all.
 func (e *emitter) follow() bool {
 	type site struct {
 		k string
 		g []Guard
 	}
+	seen := map[string]map[string]bool{}
+	mark := func(k string, g []Guard) bool {
+		if seen[k] == nil {
+			seen[k] = map[string]bool{}
+		}
+		key := e.keys.of(g)
+		if seen[k][key] {
+			return false
+		}
+		seen[k][key] = true
+		return true
+	}
 	var queue []site
 	for _, k := range slices.Sorted(maps.Keys(e.outRefs)) {
 		for _, g := range e.outRefs[k].all() {
+			mark(k, g)
 			queue = append(queue, site{k, g})
 		}
 	}
@@ -100,7 +113,7 @@ func (e *emitter) follow() bool {
 				continue
 			}
 			g := join(s.g, r.guards)
-			if !e.out(r.k, g) {
+			if !mark(r.k, g) || !e.out(r.k, g) {
 				continue
 			}
 			if n++; n > maxFragments {
@@ -167,6 +180,176 @@ type macroBody struct {
 	refs  map[string]*guardSets
 }
 
+// size is the count of the fragments and the output sites of the body,
+// and the count of their guards.
+func (b macroBody) size() (n, guards int) {
+	for _, f := range b.frags {
+		guards += len(f.Guards)
+	}
+	n = len(b.frags)
+	for _, r := range b.refs {
+		n += len(r.lists)
+		for _, g := range r.lists {
+			guards += len(g)
+		}
+	}
+	return n, guards
+}
+
+// maxMacroRounds is the most rounds of macro expansion. A round expands
+// each macro call in the body of a macro with the bodies of the round
+// before. A chain of n calls needs n rounds. A macro that calls itself,
+// directly or through a cycle, gives its fragments again under the guards
+// of the call, until a round changes no body. The real templates of the
+// research corpus need at most 7 rounds.
+const maxMacroRounds = 32
+
+// expandMacros sets the body of each top-level macro, with the fragments
+// of the macros that it calls under the guards of each call. A body keeps
+// one copy of a fragment for each set of the guards that read message
+// data: the copy with the fewest other guards. A check reads only the
+// guards on message data. The copies that differ in other guards grow as
+// the subsets of the guards of a recursive macro, and real templates with
+// one then give more than maxFragments. expandMacros reports false when
+// the expansion stops at maxMacroRounds or at maxFragments.
+func (e *emitter) expandMacros(t *Template) bool {
+	defs := map[string]*Macro{}
+	var names []string
+	for _, n := range t.Body {
+		if m, ok := n.(*Macro); ok {
+			if defs[m.Name] == nil {
+				names = append(names, m.Name)
+			}
+			// The last definition of a name is the one that a call gets.
+			defs[m.Name] = m
+		}
+	}
+	bodies := map[string]macroBody{}
+	for range maxMacroRounds {
+		round := &emitter{sets: map[string][]Fragment{}, setRefs: map[string][]setRef{}, macros: bodies}
+		next := make(map[string]macroBody, len(names))
+		changed := false
+		for _, name := range names {
+			sub := round.sub()
+			sub.nodes(defs[name].Body, nil, name)
+			if round.count += sub.count; round.count > maxFragments {
+				e.macros = next
+				return false
+			}
+			next[name] = macroBody{frags: e.keys.distinct(sub.frags), refs: e.keys.distinctRefs(sub.outRefs)}
+			n, g := next[name].size()
+			pn, pg := bodies[name].size()
+			changed = changed || n != pn || g != pg
+		}
+		bodies = next
+		if changed {
+			continue
+		}
+		e.macros = bodies
+		for _, b := range bodies {
+			e.count += len(b.frags)
+		}
+		for k, v := range round.sets {
+			e.count += len(v)
+			e.sets[k] = append(e.sets[k], v...)
+		}
+		for k, v := range round.setRefs {
+			e.setRefs[k] = append(e.setRefs[k], v...)
+		}
+		return true
+	}
+	e.macros = bodies
+	return false
+}
+
+// guardKeys names a list of guards by the set of its guards that read
+// message data.
+type guardKeys struct {
+	data func(Expr) bool
+	// ids numbers each guard on message data, and gives -1 for another
+	// guard.
+	ids map[Guard]int
+	gs  []int
+	b   strings.Builder
+}
+
+// of returns the key of g: the ids of its guards on message data, in
+// order.
+func (k *guardKeys) of(g []Guard) string {
+	k.gs = k.gs[:0]
+	for _, x := range g {
+		id, ok := k.ids[x]
+		if !ok {
+			id = -1
+			if k.data(x.Cond) {
+				id = len(k.ids)
+			}
+			k.ids[x] = id
+		}
+		if id >= 0 {
+			k.gs = append(k.gs, id)
+		}
+	}
+	slices.Sort(k.gs)
+	k.b.Reset()
+	for _, id := range slices.Compact(k.gs) {
+		k.b.WriteString(strconv.Itoa(id))
+		k.b.WriteByte(',')
+	}
+	return k.b.String()
+}
+
+// distinct keeps one copy of each fragment for each key of its guards:
+// the copy with the fewest guards. A cycle of macro calls gives the same
+// copies again, and without the drop each round adds them.
+func (k *guardKeys) distinct(fs []Fragment) []Fragment {
+	type key struct {
+		off                    int
+		via, text, macro, data string
+	}
+	at := make(map[key]int, len(fs))
+	out := fs[:0:0]
+	for _, f := range fs {
+		fk := key{f.Off, f.Via, f.Text, f.Macro, k.of(f.Guards)}
+		i, ok := at[fk]
+		switch {
+		case !ok:
+			at[fk] = len(out)
+			out = append(out, f)
+		case len(f.Guards) < len(out[i].Guards):
+			out[i] = f
+		}
+	}
+	return out
+}
+
+// distinctRefs keeps one output site of each variable for each key of its
+// guards: the site with the fewest guards.
+func (k *guardKeys) distinctRefs(refs map[string]*guardSets) map[string]*guardSets {
+	out := make(map[string]*guardSets, len(refs))
+	for name, s := range refs {
+		at := map[string]int{}
+		var lists [][]Guard
+		for _, g := range s.lists {
+			gk := k.of(g)
+			i, ok := at[gk]
+			switch {
+			case !ok:
+				at[gk] = len(lists)
+				lists = append(lists, g)
+			case len(g) < len(lists[i]):
+				lists[i] = g
+			}
+		}
+		r := &guardSets{seen: map[string]bool{}}
+		for _, g := range lists {
+			r.add(g)
+		}
+		out[name] = r
+	}
+	return out
+}
+
 type emitter struct {
 	frags   []Fragment
 	sets    map[string][]Fragment
@@ -174,6 +357,7 @@ type emitter struct {
 	outRefs map[string]*guardSets
 	macros  map[string]macroBody
 	count   int
+	keys    *guardKeys
 }
 
 func newEmitter() *emitter {
@@ -181,10 +365,9 @@ func newEmitter() *emitter {
 }
 
 // sub returns an emitter for a macro or a block set body. It shares the
-// variables, and starts with no output and no macros, so a macro does not
-// expand inside another macro.
+// variables and the macro bodies, and starts with no output.
 func (e *emitter) sub() *emitter {
-	return &emitter{sets: e.sets, setRefs: e.setRefs, outRefs: map[string]*guardSets{}, macros: map[string]macroBody{}}
+	return &emitter{sets: e.sets, setRefs: e.setRefs, outRefs: map[string]*guardSets{}, macros: e.macros}
 }
 
 // out records an output site of the variable k under the guards g. It
@@ -462,7 +645,7 @@ func (e *emitter) call(v *Call, g []Guard, macro string, off int, emit func(Frag
 	if ok {
 		m := e.macros[n.N]
 		for _, f := range m.frags {
-			f.Guards = append(slices.Clip(g), f.Guards...)
+			f.Guards = join(g, f.Guards)
 			emit(f)
 		}
 		for _, k := range slices.Sorted(maps.Keys(m.refs)) {

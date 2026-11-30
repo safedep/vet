@@ -6,7 +6,8 @@ package tmpl
 type Facts struct {
 	Fragments []Fragment
 	// Complete is false when the template gives more fragments than the
-	// view keeps. A check then reports the template as checked in part.
+	// view keeps, or a chain of macro calls longer than the view follows.
+	// A check then reports the template as checked in part.
 	Complete bool
 	// derived are the variables set from message text.
 	derived map[string]bool
@@ -19,8 +20,8 @@ type Facts struct {
 func (t *Template) Facts() *Facts {
 	t.once.Do(func() {
 		f := &Facts{derived: derived(t), flags: map[string]bool{}}
-		f.Fragments, f.Complete = fragments(t)
 		f.markFlags(t.Body, false)
+		f.Fragments, f.Complete = fragments(t, f.ReadsData)
 		t.facts = f
 	})
 	return t.facts

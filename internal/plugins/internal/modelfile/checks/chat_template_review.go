@@ -25,7 +25,7 @@ var chatTemplateReview = check.Check{
 		MaxGrade:    check.Unknown,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
-	Version: 2,
+	Version: 3,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		r, err := templateOf(in)
 		var se *tmpl.SyntaxError
