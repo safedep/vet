@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/safedep/vet/v2/internal/gitbase"
 	"github.com/safedep/vet/v2/internal/pathglob"
 	"github.com/safedep/vet/v2/internal/plugins/extractors"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/installed"
@@ -303,11 +302,8 @@ func (r *run) extractFile(ctx context.Context, a plugin.Artifact, fsys fs.FS, re
 	}
 	var inBase, same bool
 	if d != nil {
-		if baseHash, ok := d.base.hashes[rel]; ok {
-			inBase = true
-			if same, err = gitbase.SameBlob(fsys, rel, baseHash); err != nil {
-				return err
-			}
+		if inBase, same, err = d.base.headMatches(fsys, rel); err != nil {
+			return err
 		}
 	}
 	for _, e := range errs {

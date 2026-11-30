@@ -39,6 +39,27 @@ type base struct {
 	// locks maps the folder that holds a .github folder to the coverage of
 	// its GitHub Actions lockfile.
 	locks map[string]actionslock.Coverage
+	// lfs holds the object that each base file names when the base holds
+	// a Git LFS pointer for it. A checkout with Git LFS holds the object.
+	lfs map[string]gitbase.LFSPointer
+}
+
+// headMatches reports whether the head file rel has the content of its
+// base file, or is the object that the Git LFS pointer of the base names.
+func (b *base) headMatches(fsys fs.FS, rel string) (inBase, same bool, err error) {
+	hash, inBase := b.hashes[rel]
+	if !inBase {
+		return false, false, nil
+	}
+	if same, err = gitbase.SameBlob(fsys, rel, hash); same || err != nil {
+		return true, same, err
+	}
+	p, ok := b.lfs[rel]
+	if !ok {
+		return true, false, nil
+	}
+	same, err = p.Matches(fsys, rel)
+	return true, same, err
 }
 
 // sameLinks reports whether each base link has the head mode that it had
@@ -114,7 +135,10 @@ func (r *run) loadBase(ctx context.Context, a plugin.Artifact, exs []plugin.Extr
 		}
 	}()
 
-	b := &base{manifests: map[string]*model.Manifest{}, hashes: map[string]plumbing.Hash{}, links: map[string]bool{}, locks: map[string]actionslock.Coverage{}}
+	b := &base{
+		manifests: map[string]*model.Manifest{}, hashes: map[string]plumbing.Hash{}, links: map[string]bool{},
+		locks: map[string]actionslock.Coverage{}, lfs: map[string]gitbase.LFSPointer{},
+	}
 	var files []string
 	lockFailed := false
 	err = tree.Walk(ctx, func(rel string, f *object.File) error {
@@ -144,6 +168,13 @@ func (r *run) loadBase(ctx context.Context, a plugin.Artifact, exs []plugin.Extr
 			return err
 		}
 		b.hashes[rel] = hash
+		p, isLFS, err := gitbase.LFSPointerOf(f)
+		if err != nil {
+			return err
+		}
+		if isLFS {
+			b.lfs[rel] = p
+		}
 		if isLink {
 			b.links[rel] = headLink
 		}
