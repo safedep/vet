@@ -15,10 +15,16 @@ import (
 const maxTarMembers = 1 << 10
 
 // torchTarMembers are the members of the legacy tar format of torch.save
-// that torch.load unpickles. storages and tensors start with a pickle of
-// a count, then hold one pickle and the raw bytes of each storage or
-// tensor.
+// that torch.load unpickles.
 var torchTarMembers = []string{"sys_info", "pickle", "storages", "tensors"}
+
+// torchTarFraming are the members that hold pickle records between raw
+// bytes. The pickle view walks the records by the dialect, because a
+// reader that stops at the first raw bytes misses the records after them.
+var torchTarFraming = map[string]artifact.Dialect{
+	"storages": artifact.DialectTorchStorages,
+	"tensors":  artifact.DialectTorchTensors,
+}
 
 // scanTar finds the pickle streams of a tar, as torch.load reads the
 // legacy tar format. The tar reader seeks over the data of each member, so
@@ -49,7 +55,7 @@ func (a *Archive) scanTar(b *artifact.Blob) error {
 			return budgetErr(err)
 		}
 		if pickleCandidate(h.Name, head, Sniff(head)) || len(head) > 0 && slices.Contains(torchTarMembers, h.Name) {
-			a.Members = append(a.Members, Member{Name: h.Name, Offset: off, Size: h.Size})
+			a.Members = append(a.Members, Member{Name: h.Name, Offset: off, Size: h.Size, Dialect: torchTarFraming[h.Name]})
 		}
 	}
 }

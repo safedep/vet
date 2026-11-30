@@ -13,13 +13,14 @@ import (
 )
 
 // unsafePickleVersion is the version of the grading code of the check, and
-// of the container view that gives the check its pickle streams. It is 5
-// since the container view stops at the decoded bytes of the budget.
+// of the container view that gives the check its pickle streams. It is 6
+// since the pickle view reads each pickle record of the storages and the
+// tensors members of a legacy torch tar.
 // The check version is this version times 1000 plus pickleGlobalsVersion,
 // so a change to the code and a change to the lists each give a new check
 // version, and the two never give the same one while the lists stay under
 // 1000 versions.
-const unsafePickleVersion = 5
+const unsafePickleVersion = 6
 
 var unsafePickle = check.Check{
 	Info: check.Info{
@@ -52,6 +53,9 @@ func runUnsafePickle(in *check.Input) ([]check.Signal, error) {
 	g := &grader{}
 	for _, s := range an.Streams {
 		g.stream(s, "", -1)
+	}
+	if an.Problem != nil {
+		g.errs = append(g.errs, an.Problem)
 	}
 	return g.signals, errors.Join(g.errs...)
 }

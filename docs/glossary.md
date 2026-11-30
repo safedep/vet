@@ -768,7 +768,8 @@ _Avoid_: artifact alone (a source artifact), model (the `model` package of vet)
 **Part**:
 One typed piece of a model artifact: the weights, a chat template, a tokenizer config or a container.
 `artifact.Part` has a kind, the format of its content, the format that its name claims (`Named`), a
-template dialect and an origin. The origin is the path of the file and the place in it (`Element`),
+dialect and an origin. The dialect is the template language of a chat template, or the record framing
+of the storages and tensors members of a legacy torch tar. The origin is the path of the file and the place in it (`Element`),
 such as a GGUF key, a JSON pointer or a zip member. `Part.Ref` names it as `path#element`. The content
 decides the format: one real `.pt` file was ONNX. A part reads its bytes on demand, and each read
 charges the **read budget** (`artifact.Budget`) of the artifact. A read past the budget gives an

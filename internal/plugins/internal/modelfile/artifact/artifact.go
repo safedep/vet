@@ -53,12 +53,21 @@ const (
 	FormatNumpy Format = "npy"
 )
 
-// Dialect is the template language of a chat template.
+// Dialect is the variant of a format that a view needs to read a part:
+// the template language of a chat template, or the record framing of a
+// member of the legacy tar format of torch.save.
 type Dialect string
 
 const (
 	DialectJinja      Dialect = "jinja"
 	DialectGoTemplate Dialect = "go-template"
+	// DialectTorchStorages is the storages member of a legacy torch tar: a
+	// pickle of the count, a pickle and raw bytes for each storage, then a
+	// pickle of the storage views.
+	DialectTorchStorages Dialect = "torch-storages"
+	// DialectTorchTensors is the tensors member of a legacy torch tar: a
+	// pickle of the count, then a pickle and raw bytes for each tensor.
+	DialectTorchTensors Dialect = "torch-tensors"
 )
 
 // Origin is the place of a part in the scanned tree.

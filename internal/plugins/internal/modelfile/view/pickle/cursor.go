@@ -61,6 +61,16 @@ func (c *cursor) byte() (byte, error) {
 	return b, nil
 }
 
+// peek returns the next n bytes, or fewer at the end of the source, and
+// does not move past them.
+func (c *cursor) peek(n int) ([]byte, error) {
+	b, err := c.reader().Peek(n)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return b, nil
+}
+
 // read reads n bytes. The caller checks n against InlineMax first.
 func (c *cursor) read(n int64) ([]byte, error) {
 	if n < 0 || n > c.left() {

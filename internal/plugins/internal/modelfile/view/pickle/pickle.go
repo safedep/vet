@@ -13,14 +13,34 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/internal/modelfile/view"
 )
 
-var v = view.New("pickle", applies, func(b *artifact.Blob) (*Analysis, error) {
-	return Analyze(b, b.Size(), DefaultLimits), nil
-})
+// Each record framing has its own view, because a view parses from the
+// bytes of a part and only the part knows its dialect.
+var (
+	plain    = newView("pickle", "", nil)
+	storages = newView("pickle-torch-storages", artifact.DialectTorchStorages, &storageFraming)
+	tensors  = newView("pickle-torch-tensors", artifact.DialectTorchTensors, &tensorFraming)
+)
 
-func applies(p *artifact.Part) bool { return p.Format == artifact.FormatPickle }
+func newView(name string, d artifact.Dialect, f *framing) *view.View[*Analysis] {
+	applies := func(p *artifact.Part) bool { return p.Format == artifact.FormatPickle && p.Dialect == d }
+	return view.New(name, applies, func(b *artifact.Blob) (*Analysis, error) {
+		if f == nil {
+			return Analyze(b, b.Size(), DefaultLimits), nil
+		}
+		return analyzeFramed(b, b.Size(), DefaultLimits, f), nil
+	})
+}
 
 // Of returns the pickle view of a part.
-func Of(s *view.Session, p *artifact.Part) (*Analysis, error) { return v.Of(s, p) }
+func Of(s *view.Session, p *artifact.Part) (*Analysis, error) {
+	switch p.Dialect {
+	case artifact.DialectTorchStorages:
+		return storages.Of(s, p)
+	case artifact.DialectTorchTensors:
+		return tensors.Of(s, p)
+	}
+	return plain.Of(s, p)
+}
 
 // Ref names a global as find_class gets it, after the fix_imports mapping
 // of protocols 0 to 2. Name can hold dots, because protocol 4 walks the
@@ -107,6 +127,10 @@ type Analysis struct {
 	Legacy         bool
 	TrailingOffset int64
 	TrailingBytes  int64
+	// Problem says why the view stopped before the end of the record
+	// framing of a member of a legacy torch tar. vet did not check the
+	// records after it, so the part is partly checked.
+	Problem error
 }
 
 // Limits bound the work on a hostile stream.

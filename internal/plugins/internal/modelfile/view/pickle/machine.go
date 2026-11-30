@@ -92,9 +92,16 @@ var errStop = errors.New("stop")
 // analyze reads one stream at off. It returns the stream and the value
 // that STOP returns.
 func analyze(e *env, src io.ReaderAt, size, off int64, depth int) (*Stream, value) {
+	return analyzeAt(e, &cursor{src: src, size: size, pos: off}, depth)
+}
+
+// analyzeAt reads one stream at the position of c, and leaves c after
+// STOP. The records of a framed member share one cursor, so the records
+// and the raw bytes in one window cost one read.
+func analyzeAt(e *env, c *cursor, depth int) (*Stream, value) {
 	m := &machine{
-		env: e, src: src, depth: depth, memo: map[uint64]value{}, seen: map[string]int{},
-		c: &cursor{src: src, size: size, pos: off}, s: &Stream{Offset: off},
+		env: e, src: c.src, depth: depth, memo: map[uint64]value{}, seen: map[string]int{},
+		c: c, s: &Stream{Offset: c.pos},
 	}
 	err := m.run()
 	m.s.End, m.s.Protocol = m.c.pos, m.proto

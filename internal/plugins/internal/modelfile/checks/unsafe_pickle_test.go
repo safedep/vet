@@ -165,39 +165,78 @@ func TestUnsafePickleGrades(t *testing.T) {
 }
 
 // TestUnsafePickleOfALegacyTorchTar grades the pickle streams of the tar
-// format of torch.save, which torch.load still reads. A member that is not
-// a pickle stays unread, and its bytes cost no read.
+// format of torch.save, which torch.load still reads. The storages and
+// the tensors members hold pickle records between raw bytes, and vet
+// reads each record. A member whose framing does not parse is partly
+// checked, never clean. A member that is not a pickle stays unread, and
+// its bytes cost no read.
 func TestUnsafePickleOfALegacyTorchTar(t *testing.T) {
 	clean := checktest.Pickle("collections.OrderedDict", "torch._utils._rebuild_tensor_v2", "torch.FloatStorage")
 	weights := bytes.Repeat([]byte{0xa5}, 1<<20)
+	storage := checktest.LegacyStorage("0", "torch.FloatStorage", int64(len(weights)/4), weights)
+	join := func(b ...[]byte) []byte { return bytes.Join(b, nil) }
+	// A tensor with no dimensions has 16 raw bytes after its record.
+	scalar := checktest.LegacyTensor("2", "0", "torch.FloatStorage")
+	scalarRecord, scalarRaw := scalar[:len(scalar)-16], scalar[len(scalar)-16:]
 	cases := []struct {
 		name    string
 		members []checktest.TarMember
 		want    []string
+		partial string
 	}{
 		{"a payload in the pickle member", []checktest.TarMember{
 			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
 			{Name: "pickle", Data: checktest.Pickle("os.system")},
-			{Name: "storages", Data: append(slices.Clone(clean), weights...)},
-			{Name: "tensors", Data: clean},
-		}, []string{"unsafe-pickle runs-code os.system"}},
+			{Name: "storages", Data: join(checktest.LegacyCount(1), storage, checktest.LegacyViews())},
+		}, []string{"unsafe-pickle runs-code os.system"}, ""},
 		{"a payload in the count of the storages", []checktest.TarMember{
 			{Name: "pickle", Data: clean},
 			{Name: "storages", Data: append(checktest.Pickle("subprocess.Popen"), weights...)},
-		}, []string{"unsafe-pickle runs-code subprocess.Popen"}},
-		{"a pickle member that starts with NONE", []checktest.TarMember{
-			{Name: "pickle", Data: []byte(noneFirst)},
-		}, []string{"unsafe-pickle runs-code os.system"}},
+		}, []string{"unsafe-pickle runs-code subprocess.Popen"}, "is not a count"},
+		{"a payload in a record after the raw bytes of a storage", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: join(checktest.LegacyCount(2), storage, checktest.Pickle("os.system"))},
+		}, []string{"unsafe-pickle runs-code os.system"}, "the raw bytes after the pickle record"},
+		{"a payload in the storage views", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: join(checktest.LegacyCount(2), storage, storage, checktest.Pickle("os.system"))},
+		}, []string{"unsafe-pickle runs-code os.system"}, ""},
+		{"a payload in a record after the raw bytes of a tensor", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "tensors", Data: join(checktest.LegacyCount(2), checktest.LegacyTensor("1", "0", "torch.FloatStorage", 2, 3), checktest.Pickle("os.system"), scalarRaw)},
+		}, []string{"unsafe-pickle runs-code os.system"}, ""},
+		{"a storage that claims more bytes than the member holds", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: join(checktest.LegacyCount(1), checktest.LegacyStorage("0", "torch.FloatStorage", 1<<40, weights), checktest.LegacyViews())},
+		}, nil, "past the"},
+		{"a record that is not a pickle", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: join(checktest.LegacyCount(1), weights)},
+		}, nil, "do not start a pickle record"},
+		{"a storage type that torch does not have", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "storages", Data: join(checktest.LegacyCount(1), checktest.LegacyStorage("0", "torch.FloatStorag", 0, nil), checktest.LegacyViews())},
+		}, []string{"unsafe-pickle unknown unknown-globals"}, "no storage type that vet knows"},
+		{"a tensor with a negative ndim", []checktest.TarMember{
+			{Name: "pickle", Data: clean},
+			{Name: "tensors", Data: join(checktest.LegacyCount(1), scalarRecord, []byte{0xff, 0xff, 0xff, 0xff}, scalarRaw[4:])},
+		}, nil, "-1 dimensions"},
 		{"a clean file", []checktest.TarMember{
 			{Name: "sys_info", Data: checktest.Pickle("builtins.dict")},
 			{Name: "pickle", Data: clean},
-			{Name: "storages", Data: append(slices.Clone(clean), weights...)},
-		}, nil},
+			{Name: "storages", Data: join(checktest.LegacyCount(2), storage, storage, checktest.LegacyViews())},
+			{Name: "tensors", Data: join(checktest.LegacyCount(2), checktest.LegacyTensor("1", "0", "torch.FloatStorage", 2, 3), checktest.LegacyTensor("2", "0", "torch.FloatStorage"))},
+		}, nil, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := checktest.Run(unsafePickle, checktest.File("model.pt", checktest.Tar(tc.members...)))
-			assert.False(t, r.Partial, r.Diagnostics)
+			if tc.partial == "" {
+				assert.False(t, r.Partial, r.Diagnostics)
+			} else {
+				assert.True(t, r.Partial)
+				assert.Contains(t, strings.Join(r.Diagnostics, "\n"), tc.partial)
+			}
 			var got []string
 			for _, s := range r.Signals {
 				got = append(got, s.Check+" "+string(s.Grade)+" "+s.At.Key)

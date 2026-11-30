@@ -82,6 +82,9 @@ type Member struct {
 	Offset int64
 	Size   int64
 	Data   []byte
+	// Dialect is the record framing of a member of a legacy torch tar, or
+	// "" for one pickle stream.
+	Dialect artifact.Dialect
 }
 
 // Sniff returns the format that the first bytes of a part or a member
@@ -383,7 +386,7 @@ func (a *Archive) Parts(p *artifact.Part) []*artifact.Part {
 		if p.Origin.Element != "" {
 			name = p.Origin.Element + "/" + name
 		}
-		c := artifact.Class{Kind: artifact.Weights, Format: artifact.FormatPickle}
+		c := artifact.Class{Kind: artifact.Weights, Format: artifact.FormatPickle, Dialect: m.Dialect}
 		if m.Data == nil {
 			out = append(out, p.Range(c, name, m.Offset, m.Size))
 			continue
