@@ -4,7 +4,7 @@
 # command line and maps the report to the outputs.
 #
 # Environment: ACTION_FAIL_ON, ACTION_POLICY, ACTION_COMMENT,
-# ACTION_COMMENT_PROXY, ACTION_SARIF, ACTION_ARGS, ACTION_CACHE_DIR,
+# ACTION_COMMENT_PROXY, ACTION_COMMENT_DIAGNOSTICS, ACTION_SARIF, ACTION_ARGS, ACTION_CACHE_DIR,
 # ACTION_REPORT_ARTIFACT, ACTION_TENANT_ID, ACTION_API_KEY, GH_TOKEN and the
 # variables of GitHub Actions.
 set -euo pipefail
@@ -47,6 +47,10 @@ esac
 case ${ACTION_COMMENT_PROXY:=true} in
   true | false) ;;
   *) fail "The comment-proxy input is not valid: '$ACTION_COMMENT_PROXY'. Use true or false" ;;
+esac
+case ${ACTION_COMMENT_DIAGNOSTICS:=false} in
+  true | false) ;;
+  *) fail "The comment-diagnostics input is not valid: '$ACTION_COMMENT_DIAGNOSTICS'. Use true or false" ;;
 esac
 case ${ACTION_SARIF:=false} in
   true)
@@ -99,6 +103,11 @@ if [ -n "$base" ]; then
     args+=(--report pr-comment)
     export VET_PLUGINS_PR_COMMENT_OPTIONS_CREATE=$create
     export VET_PLUGINS_PR_COMMENT_OPTIONS_PROXY=$ACTION_COMMENT_PROXY
+    # A vet that does not know the option refuses it, so the script sets
+    # it only for the value that is not the default.
+    if [ "$ACTION_COMMENT_DIAGNOSTICS" = true ]; then
+      export VET_PLUGINS_PR_COMMENT_OPTIONS_DIAGNOSTICS=true
+    fi
     # The next step of the action uploads the report as this artifact.
     if [ -n "${ACTION_REPORT_ARTIFACT:-}" ]; then
       export VET_PLUGINS_PR_COMMENT_OPTIONS_ARTIFACT=$ACTION_REPORT_ARTIFACT

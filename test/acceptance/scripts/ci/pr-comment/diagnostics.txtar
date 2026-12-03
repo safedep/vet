@@ -1,0 +1,26 @@
+# By default the pull request comment shows no diagnostics. The terminal
+# view and the report keep them. The diagnostics option of pr-comment shows
+# them in the comment.
+stub fail insights Unavailable
+exec vet scan . --mode plain -o json --report pr-comment=comment.md --no-cache
+stdout '"code":"enrich_unavailable","component":"insights"'
+stderr '\[WARN\] insights: The backend did not answer'
+grep '<!-- vet:pr-comment v1 -->' comment.md
+! grep 'WARNING' comment.md
+! grep 'did not complete' comment.md
+
+env VET_PLUGINS_PR_COMMENT_OPTIONS_DIAGNOSTICS=true
+exec vet scan . --mode plain -o plain --report pr-comment=comment.md --no-cache
+grep '> \[!WARNING\]' comment.md
+grep 'Some checks did not complete, so a finding can be missing' comment.md
+grep '`insights`: The backend did not answer' comment.md
+
+-- package-lock.json --
+{
+  "name": "app",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {"name": "app", "dependencies": {"left-pad": "1.3.0"}},
+    "node_modules/left-pad": {"version": "1.3.0", "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"}
+  }
+}

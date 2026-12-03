@@ -8,11 +8,6 @@
 
 **Next step:** `npm/evil-colors@1.4.1` in `package-lock.json:42`: Remove evil-colors.
 
-> [!WARNING]
-> Some checks did not complete, so a finding can be missing. Run the job again before you merge.
->
-> `insights`: 2 packages have no data
-
 **No gate**: 1 to review. Checked 2 packages.
 
 #### Review

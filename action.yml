@@ -29,6 +29,9 @@ inputs:
   comment-proxy:
     description: Post the comment of a fork pull request to a public repository through the SafeDep comment proxy
     default: "true"
+  comment-diagnostics:
+    description: Show in the comment the diagnostics that can hide a finding, such as a check that did not complete. The job log and the JSON report always have them. The input sets the config key plugins.pr-comment.options.diagnostics
+    default: "false"
   sarif:
     description: Write SARIF and upload it to code scanning. The job needs security-events write.
     default: "false"
@@ -109,6 +112,7 @@ runs:
         ACTION_CONFIG: ${{ inputs.config }}
         ACTION_COMMENT: ${{ inputs.comment }}
         ACTION_COMMENT_PROXY: ${{ inputs.comment-proxy }}
+        ACTION_COMMENT_DIAGNOSTICS: ${{ inputs.comment-diagnostics }}
         ACTION_SARIF: ${{ inputs.sarif }}
         ACTION_ARGS: ${{ inputs.args }}
         ACTION_REPORT_ARTIFACT: ${{ inputs.report-artifact }}

@@ -1,8 +1,10 @@
 # vet scan of a Hugging Face package URL reads one package of the
 # huggingface ecosystem. SafeDep has no data about models yet, so vet sends no
 # model name, and the stub gets no Insights and no Threat Intel request. A warning from each enricher says
-# that it did not check the package, so the report and the pull request
-# comment do not read as clean.
+# that it did not check the package, so the report does not read as clean.
+# The pull request comment shows the warnings when its diagnostics option is
+# on.
+env VET_PLUGINS_PR_COMMENT_OPTIONS_DIAGNOSTICS=true
 execexit 0 vet scan pkg:huggingface/Acme/Private-Model@0123456789ABCDEF0123456789abcdef01234567 --mode plain -o json --report pr-comment=comment.md
 jsonq stdout trailer.summary.packages 1
 jsonq stdout trailer.summary.diagnostics 2

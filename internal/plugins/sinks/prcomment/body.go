@@ -123,6 +123,8 @@ type input struct {
 	// artifact is the name of the workflow artifact with the JSON report,
 	// or "".
 	artifact string
+	// diagnostics shows the diagnostics that can hide a finding.
+	diagnostics bool
 }
 
 // body renders the comment at the first level that fits. When no level
@@ -278,8 +280,11 @@ func (c *input) caution(b *strings.Builder) {
 // warning names the checks that failed open, the packages that vet kept on
 // the machine, the files that vet cannot read and the models that the
 // checkout does not hold, so a missing finding does not look like a clean
-// result.
+// result. It writes nothing when the diagnostics option is off.
 func (c *input) warning(b *strings.Builder) {
+	if !c.diagnostics {
+		return
+	}
 	checks, files, models := gaps(c.view.Diagnostics)
 	kept := notSent(c.view.Diagnostics)
 	var lines []string
@@ -393,7 +398,7 @@ func (c *input) progress(b *strings.Builder) {
 		parts = []string{"no change"}
 	}
 	line := fmt.Sprintf("**Since the last push:** %s", strings.Join(parts, ", "))
-	if checks, files, models := gaps(c.view.Diagnostics); len(checks)+len(files)+len(models) > 0 {
+	if checks, files, models := gaps(c.view.Diagnostics); c.diagnostics && len(checks)+len(files)+len(models) > 0 {
 		line += ". Some checks did not complete, so a finding can show as resolved"
 	}
 	b.WriteString(line + "\n\n")
