@@ -72,6 +72,7 @@ Then, in the settings of the repository:
 | `policy` | `.github/vet/policy.yml` | The policy file. The action skips it when it does not exist |
 | `comment` | `auto` | `auto`, `findings` or `never` |
 | `comment-proxy` | `true` | Post the comment of a fork pull request through the SafeDep comment proxy |
+| `comment-diagnostics` | `false` | Show in the comment the diagnostics that can hide a finding. See [The comment](#the-comment). It sets `plugins.pr-comment.options.diagnostics` |
 | `sarif` | `false` | Write SARIF and upload it to code scanning. The job needs `security-events: write` |
 | `config` | empty | The path of a vet config file in the repository, such as `.github/vet/config.yml` in the default setup. In a pull request, vet reads the file at the base commit |
 | `args` | empty | More arguments for `vet scan`. The action splits them on white space |
@@ -166,8 +167,9 @@ posts it. The comment shows:
 
 - a caution box for an attack, with what to do when a person or a CI run installed the package
 - the next step: the fix of the first blocking cause, with the file, the end of a wait and the command
-- a warning box when a check did not complete, or when vet cannot read a file. The box leaves out a
-  file that the change does not edit
+- with `comment-diagnostics: true`, a warning box when a check did not complete, when vet cannot read
+  a file, when the checkout holds a Git LFS pointer in place of a model, or when vet did not send a
+  package to SafeDep. The box leaves out a file that the change does not edit
 - the blocking causes, with the fix and a link to the docs of the control. A cause is the findings of
   one control, one gate rule, one fix and one file to edit, so a release with 14 platform packages shows once. An attack
   finding is always a cause of its own
@@ -200,6 +202,20 @@ A key with no value is not in the block. Each list holds at most 100 ids. The re
 The comment stays under 12,000 characters, with at most 2,500 outside the collapsed sections. A
 larger result shows fewer cards and more one-line items. A vulnerability card shows its reach when the
 scan computed it. The report file has each finding.
+
+By default the comment shows no diagnostics, so a short outage of a backend does not put a warning
+box on each pull request. The job log and the JSON report always have the diagnostics. To show them
+in the comment, set the input:
+
+```yaml
+      - uses: safedep/vet@<commit SHA> # <release tag>
+        with:
+          comment-diagnostics: true
+```
+
+Outside the action, set the config key `plugins.pr-comment.options.diagnostics` or the variable
+`VET_PLUGINS_PR_COMMENT_OPTIONS_DIAGNOSTICS`. With the option, the "Since the last push" line also
+says that a finding can show as resolved when a check did not complete.
 
 `comment: auto` posts a comment when the change adds or upgrades a package or a workflow, or has a
 finding. A change that only removes a package gets no new comment. `comment: findings` posts only when the change has a finding. `comment: never`

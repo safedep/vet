@@ -540,7 +540,7 @@
   title: "sources: a Hugging Face package URL"
   category: scan
   tier: P1
-  guarantee: "vet scan pkg:huggingface/... reads one package of the huggingface ecosystem, folds the case of the repository id and of a commit hash, and completes with no data from SafeDep, which has no data about models yet. A warning from each enricher says that it did not check the package, and the pull request comment shows each warning."
+  guarantee: "vet scan pkg:huggingface/... reads one package of the huggingface ecosystem, folds the case of the repository id and of a commit hash, and completes with no data from SafeDep, which has no data about models yet. A warning from each enricher says that it did not check the package. The pull request comment shows each warning when its diagnostics option is on."
   labels: [scan, enrichers, identity]
 - id: scan/sources/sbom
   title: "sources: sbom"
@@ -994,6 +994,12 @@
   category: ci
   tier: P1
   guarantee: "Outside a pull request run, --report pr-comment posts nothing and warns. --report pr-comment=FILE writes the comment body. Neither changes the exit code."
+  labels: [pr-comment]
+- id: ci/pr-comment/diagnostics
+  title: "The comment hides the diagnostics by default"
+  category: ci
+  tier: P1
+  guarantee: "By default the pull request comment shows no diagnostics. The terminal view and the report keep them. plugins.pr-comment.options.diagnostics set to true shows them in the comment as a warning box."
   labels: [pr-comment]
 - id: ci/pr-comment/release-group
   title: "A release with platform packages is one blocking item"

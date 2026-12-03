@@ -397,7 +397,7 @@ func needOneOf(t *testing.T, tools ...string) {
 // FAKE_EXIT=3 it prints no report, as vet does on a runtime error.
 const fakeVet = `#!/usr/bin/env bash
 printf '%s\n' "$@" >"$FAKE/args"
-echo "create=${VET_PLUGINS_PR_COMMENT_OPTIONS_CREATE:-} proxy=${VET_PLUGINS_PR_COMMENT_OPTIONS_PROXY:-}" >"$FAKE/env"
+echo "create=${VET_PLUGINS_PR_COMMENT_OPTIONS_CREATE:-} proxy=${VET_PLUGINS_PR_COMMENT_OPTIONS_PROXY:-} diagnostics=${VET_PLUGINS_PR_COMMENT_OPTIONS_DIAGNOSTICS-unset}" >"$FAKE/env"
 echo "${VET_CACHE_DIR:-unset}" >"$FAKE/cache"
 echo "tenant=${SAFEDEP_TENANT_ID-unset} key=${SAFEDEP_API_KEY-unset}" >"$FAKE/cloud"
 for arg in "$@"; do
@@ -463,7 +463,7 @@ func TestScan(t *testing.T) {
 			env:     map[string]string{"FAKE_EXIT": "1"},
 			exit:    1,
 			args:    []string{"--fail-on\nattacks", "--base-ref\nBASE", "--report\npr-comment", "--policy\n.github/vet/policy.yml"},
-			comment: "create=changes proxy=true",
+			comment: "create=changes proxy=true diagnostics=unset",
 			outputs: []string{"gate=fail\n", "findings=2\n", "report="},
 		},
 		{
@@ -487,7 +487,7 @@ func TestScan(t *testing.T) {
 			name:    "a push scans the checkout with no comment",
 			event:   "push",
 			noArgs:  []string{"--base-ref", "pr-comment", "--policy"},
-			comment: "create= proxy=",
+			comment: "create= proxy= diagnostics=unset",
 			output:  "vet applies no policy file, because the checkout has no .github/vet/policy.yml",
 		},
 		{
@@ -502,14 +502,33 @@ func TestScan(t *testing.T) {
 			event:   "pull_request",
 			env:     map[string]string{"ACTION_FAIL_ON": "none", "ACTION_COMMENT": "findings", "ACTION_COMMENT_PROXY": "false"},
 			noArgs:  []string{"--fail-on"},
-			comment: "create=findings proxy=false",
+			comment: "create=findings proxy=false diagnostics=unset",
+		},
+		{
+			name:    "comment-diagnostics true shows the diagnostics in the comment",
+			event:   "pull_request",
+			env:     map[string]string{"ACTION_COMMENT_DIAGNOSTICS": "true"},
+			comment: "create=changes proxy=true diagnostics=true",
+		},
+		{
+			name:    "comment-diagnostics false sets no option, so a vet without the option runs",
+			event:   "pull_request",
+			env:     map[string]string{"ACTION_COMMENT_DIAGNOSTICS": "false"},
+			comment: "create=changes proxy=true diagnostics=unset",
+		},
+		{
+			name:   "a comment-diagnostics input that is not valid fails",
+			event:  "push",
+			env:    map[string]string{"ACTION_COMMENT_DIAGNOSTICS": "yes"},
+			exit:   1,
+			output: "The comment-diagnostics input is not valid: 'yes'",
 		},
 		{
 			name:    "comment never posts no comment",
 			event:   "pull_request",
 			env:     map[string]string{"ACTION_COMMENT": "never"},
 			noArgs:  []string{"pr-comment"},
-			comment: "create= proxy=",
+			comment: "create= proxy= diagnostics=unset",
 		},
 		{
 			name:  "the args input goes to vet as words and the shell never runs it",
