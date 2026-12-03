@@ -275,40 +275,71 @@ func (c *input) caution(b *strings.Builder) {
 	c.alert(b, "CAUTION", lines)
 }
 
-// warning names the checks that failed open and the files that vet cannot
-// read, so a missing finding does not look like a clean result.
+// warning names the checks that failed open, the packages that vet kept on
+// the machine, the files that vet cannot read and the models that the
+// checkout does not hold, so a missing finding does not look like a clean
+// result.
 func (c *input) warning(b *strings.Builder) {
-	checks, files := gaps(c.view.Diagnostics)
+	checks, files, models := gaps(c.view.Diagnostics)
+	kept := notSent(c.view.Diagnostics)
 	var lines []string
 	if len(checks) > 0 {
 		lines = append(lines, "Some checks did not complete, so a finding can be missing. Run the job again before you merge.")
 		lines = append(lines, diagLines(checks)...)
 	}
+	if len(kept) > 0 {
+		lines = append(lines, "SafeDep does not check some packages yet, so vet did not send their names. A finding can be missing.")
+		lines = append(lines, diagLines(kept)...)
+	}
 	if len(files) > 0 {
 		lines = append(lines, "vet cannot read some files, so a finding can be missing. Fix the files before you merge.")
 		lines = append(lines, diagLines(files)...)
+	}
+	if len(models) > 0 {
+		lines = append(lines, "The checkout holds Git LFS pointers in place of some models, so vet checked no model bytes for them and a finding can be missing. Run `git lfs pull` in the job before the scan.")
+		lines = append(lines, diagLines(models)...)
 	}
 	if len(lines) > 0 {
 		c.alert(b, "WARNING", lines)
 	}
 }
 
+// checkGaps are the codes of a check that did not complete.
+var checkGaps = map[string]bool{
+	report.CodeEnrichUnavailable: true, report.CodeEnrichFailed: true,
+	report.CodeControlUnavailable: true, report.CodeControlFailed: true, report.CodeInvalidFinding: true,
+}
+
 // gaps returns the diagnostics that can hide a finding of the change: the
-// checks that did not complete, and the files that vet cannot read. A file
-// that the change keeps as it is has no finding of the change.
-func gaps(diags []*report.Diagnostic) (checks, files []*report.Diagnostic) {
+// checks that did not complete, the files that vet cannot read, and the
+// Git LFS pointers in place of a model. A file that the change keeps as it
+// is has no finding of the change.
+func gaps(diags []*report.Diagnostic) (checks, files, models []*report.Diagnostic) {
 	for _, d := range diags {
-		switch d.Code {
-		case report.CodeEnrichUnavailable, report.CodeEnrichFailed,
-			report.CodeControlUnavailable, report.CodeControlFailed, report.CodeInvalidFinding:
+		switch {
+		case checkGaps[d.Code]:
 			checks = append(checks, d)
-		case report.CodeExtractFailed:
-			if d.Change != model.ChangeUnchanged {
-				files = append(files, d)
-			}
+		case d.Change == model.ChangeUnchanged:
+		case d.Code == report.CodeExtractFailed:
+			files = append(files, d)
+		case d.Code == report.CodeModelLFSPointer:
+			models = append(models, d)
 		}
 	}
-	return checks, files
+	return checks, files, models
+}
+
+// notSent returns the diagnostics of the enrichers that did not check some
+// packages, because vet did not send their names. A run again gives
+// the same result, so they are not gaps.
+func notSent(diags []*report.Diagnostic) []*report.Diagnostic {
+	var out []*report.Diagnostic
+	for _, d := range diags {
+		if d.Code == report.CodeEnrichNotSent {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func diagLines(diags []*report.Diagnostic) []string {
@@ -362,7 +393,7 @@ func (c *input) progress(b *strings.Builder) {
 		parts = []string{"no change"}
 	}
 	line := fmt.Sprintf("**Since the last push:** %s", strings.Join(parts, ", "))
-	if checks, files := gaps(c.view.Diagnostics); len(checks)+len(files) > 0 {
+	if checks, files, models := gaps(c.view.Diagnostics); len(checks)+len(files)+len(models) > 0 {
 		line += ". Some checks did not complete, so a finding can show as resolved"
 	}
 	b.WriteString(line + "\n\n")

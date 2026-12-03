@@ -12,6 +12,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/controls/license"
 	"github.com/safedep/vet/v2/internal/plugins/controls/lockfile"
 	"github.com/safedep/vet/v2/internal/plugins/controls/malware"
+	"github.com/safedep/vet/v2/internal/plugins/controls/model"
 	"github.com/safedep/vet/v2/internal/plugins/controls/reputation"
 	"github.com/safedep/vet/v2/internal/plugins/controls/vuln"
 	"github.com/safedep/vet/v2/internal/plugins/controls/workflow"
@@ -36,6 +37,7 @@ func Builtin() []Spec {
 		{Name: license.Name, Description: "Checks the license of each package against the allow and deny lists.", New: license.New},
 		{Name: lockfile.Name, Description: "Checks lockfile entries: untrusted registries, wrong URLs, changed integrity hashes, and installed packages that the lockfile does not list.", New: lockfile.New},
 		{Name: malware.Name, Description: "Reports a package that SafeDep Threat Intel marks as malicious or suspicious.", New: malware.New},
+		{Name: model.Name, Description: "Checks the model files of the target: code that runs on load, poisoned chat templates, and bytes that a file hides.", New: model.New},
 		{Name: reputation.Name, Description: "Reports typosquats, new and unpopular packages, version anomalies, starjacking, dependency confusion and new AI capabilities.", New: reputation.New},
 		{Name: vuln.Name, Description: "Reports the known vulnerabilities of each package.", New: vuln.New},
 		{Name: workflow.Name, Description: "Checks GitHub Actions workflows: dangerous triggers, template injection, unpinned actions, permissions and secrets.", New: workflow.New},

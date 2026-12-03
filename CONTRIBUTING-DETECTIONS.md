@@ -27,6 +27,50 @@ one release.
    folder in that list. A control becomes an attack control, with `Attack: true`, only in
    a change that shows a clean run.
 
+## Model checks
+
+A model check is one file in `internal/plugins/internal/modelfile/checks` and one entry in the list of
+its family. It gives signals with a grade and a proof, and the `model` control sets the severity.
+Each model control warns. Its technique stays in `check.Info.Technique` until a false-positive run
+makes it an attack control. Test a check with `checktest` table cases, a hit and a near miss for each
+shape.
+
+The pickle lists are in `checks/pickle_globals.go`.
+
+- An entry of `pickleAllowed` is an exact module and name, such as `torch._utils._rebuild_tensor_v2`.
+  vet never matches it by a prefix, because protocol 4 walks a dotted name: the name
+  `_rebuild_tensor_v2.__globals__` must not get the trust of the function.
+- Add a framework module to `pickleFrameworks` only for its classes. vet matches a name of one
+  segment in CapWords there. Never put a function in a framework prefix: a framework has loaders,
+  such as `ultralytics.nn.tasks.attempt_load_weights`. Add a function that rebuilds a value as an
+  exact entry of `pickleAllowed`.
+- Add an entry of the picklescan denylist to `pickleDenied` only when the strong set does not cover
+  it. Name the picklescan commit, and add a row to `deniedCases`.
+- A change to a list fails `TestPickleGlobalsHash`. Raise `pickleGlobalsVersion` and add its row to
+  `pickleGlobalsHashes`.
+- Add the globals of a real model that must stay clean as a near-miss row of
+  `TestUnsafePickleNearMisses`, with `checktest.Pickle`. Commit the globals, never the file.
+
+The template rules are in `checks/template_rules.go`.
+
+- Each shape of the shell, directive and placeholder rules is a named alternative. A new
+  alternative needs a hit and a near miss in `template_alternatives_test.go`.
+- Add a host to `listedHosts` only when real templates of the corpus link to it, such as a model
+  card host.
+- Add a directive phrase only when no benign template of the corpus holds it outside the known
+  sentences.
+- A change to `sentences` or `sentenceHash` changes each known sentence. Raise `sentenceNormalizer`,
+  pin its hash in `TestSentenceHashIsStable`, and write `known_sentences.txt` again with
+  `UPDATE_GOLDEN=1`.
+- A change to a rule needs a new run on the template corpus. Set `VET_MODEL_TEMPLATE_CORPUS` to the
+  folder of `corpus.jsonl` and `holdout.jsonl`, run `TestTemplateCorpus` and
+  `TestLicensedNearMisses` with `-v`, and put the false-positive counts of the tuning and the
+  held-out templates in the commit body. vet does not commit the corpus, because its templates come
+  under many licenses.
+
+A new ggml type goes in `blockSize` in `view/gguf/gguf.go`, with the items and the bytes of one block
+from `ggml.c`. A type that the table does not have stops the read of the file.
+
 ## Rules for fixtures
 
 - Use synthetic fixtures only. Do not copy a live payload. Use a host such as

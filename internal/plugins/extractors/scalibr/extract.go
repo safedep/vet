@@ -21,6 +21,18 @@ import (
 // nothing to the report.
 var ErrNoManifest = errors.New("scalibr: the file needs no manifest")
 
+// Skipped is the error of an extractor for a file that it skips while the
+// report must say so, such as a Git LFS pointer in place of a model. The
+// file gives no manifest. The engine reports each skip as a warning with
+// the code and the message. Keep the path out of the message, so that the
+// engine counts the skips of many files in one diagnostic.
+type Skipped struct {
+	Code    string
+	Message string
+}
+
+func (s *Skipped) Error() string { return s.Message }
+
 // File is one file of a target.
 type File struct {
 	// Root is the target on disk.
@@ -77,6 +89,11 @@ func Extract(ctx context.Context, in Input, exs []filesystem.Extractor) ([]*mode
 	for _, e := range exs {
 		inv, err := extractOne(ctx, e, fsys, f, info)
 		if errors.Is(err, ErrNoManifest) {
+			continue
+		}
+		var skip *Skipped
+		if errors.As(err, &skip) {
+			errs = append(errs, skip)
 			continue
 		}
 		if err != nil {

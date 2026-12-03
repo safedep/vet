@@ -24,6 +24,10 @@ const (
 	// whole, such as a build config or a font file. It holds no package.
 	// vet adds it only for a file that shows a sign of hidden code.
 	ManifestKindFile ManifestKind = "file"
+	// ManifestKindModel is one model file of the target, such as a GGUF
+	// file or a pickle. It holds no package. The model control reads the
+	// file.
+	ManifestKindModel ManifestKind = "model"
 	// ManifestKindInstalled is the metadata of a package on disk, such as
 	// node_modules/left-pad/package.json, or a binary that records its
 	// modules.

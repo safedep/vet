@@ -88,8 +88,9 @@ command for the newest build, the release binaries and the build attestations.
 | The tools on this machine | `vet endpoint audit` |
 
 vet reads the lockfiles and manifests of npm, PyPI, Go, Maven, Gradle, Cargo, RubyGems, NuGet,
-Packagist, Pub and more. It also reads the GitHub Actions workflows and the AI agent configs of the
-target. It does not install or run any of them. Controls turn this data into findings. See
+Packagist, Pub and more. It also reads the GitHub Actions workflows, the AI agent configs and the
+model files (GGUF, safetensors, pickle and chat templates) of the target. It does not install or run
+any of them. Controls turn this data into findings. See
 [controls.md](docs/controls.md).
 
 ## Policy
@@ -158,7 +159,8 @@ After its expiry date, the suppression no longer hides the finding. Read
 ## Privacy
 
 vet sends the identity of each package (its ecosystem, name and version) to SafeDep to get the data
-about it. vet sends no source code and no file content.
+about it. vet sends no source code and no file content. SafeDep has no data about Hugging Face models yet, so
+vet does not send the name of a model today. A later version can send it when SafeDep checks models.
 
 With credentials, `vet endpoint audit` also sends the inventory of the machine to SafeDep Cloud: the
 AI tools, MCP servers, skills and extensions, their config paths, and the user name of each home

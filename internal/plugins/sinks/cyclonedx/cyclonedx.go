@@ -215,7 +215,7 @@ func family(product string) string {
 // groupAndName splits the raw name into the CycloneDX group and name: the
 // npm scope, the Maven group, the publisher of an editor extension, or the
 // path before the last slash of a Go module, a Composer vendor, a GitHub
-// action or a Terraform provider.
+// action, a Terraform provider or a Hugging Face model.
 func groupAndName(id model.PackageVersion) (string, string) {
 	name := id.RawName()
 	switch id.Ecosystem() {
@@ -231,7 +231,8 @@ func groupAndName(id model.PackageVersion) (string, string) {
 		if publisher, rest, ok := strings.Cut(name, "."); ok {
 			return publisher, rest
 		}
-	case model.EcosystemGo, model.EcosystemPackagist, model.EcosystemGitHubActions, model.EcosystemTerraformProvider:
+	case model.EcosystemGo, model.EcosystemPackagist, model.EcosystemGitHubActions, model.EcosystemTerraformProvider,
+		model.EcosystemHuggingFace:
 		if i := strings.LastIndex(name, "/"); i >= 0 {
 			return name[:i], name[i+1:]
 		}

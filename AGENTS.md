@@ -45,6 +45,7 @@ helper or a list. Each row is the one place for its concern.
 | Control plugins, report formats | `internal/plugins/controls`, `internal/plugins/sinks` |
 | Attack techniques, their MITRE ATT&CK ids and corpus groups | `internal/technique`. An attack control names its technique in `plugin.ControlInfo.Technique`. |
 | Enrichers and their cache settings | `internal/plugins/enrichers` |
+| The ecosystems whose package names vet sends to SafeDep, and the wire form of a package for a SafeDep API | `internal/plugins/internal/egress`. `egress.Wire` is the only builder of the wire form outside `model` (`TestWireFormGoesThroughEgress`). |
 | The JSON Schema of plugin options | `internal/plugins/internal/optschema` |
 | Config: struct, defaults, layers, validation, lockdown | `internal/config` |
 | Global flags, exit codes, usage errors | `internal/app` |
@@ -58,6 +59,7 @@ helper or a list. Each row is the one place for its concern.
 | Package identity: compare, key, order, PURL and the wire form of a package version | `model.PackageVersion`. It wraps the `dry/api/pb` rules. |
 | SPDX license expressions: parse, compare, allow and deny, the OSI and FSF sets | `internal/spdxlicense`, which wraps `dry/policy/spdxlicense`. Do not import the dry package from another package. |
 | Source code: parse, walk, and what a JavaScript name or call stands for | `safedep/code` (`parser.ParseBytes`, `pkg/ts`, `lang/ecmascript`), only from `internal/plugins/enrichers/codeusage` and `internal/plugins/internal/hiddencode`. Do not import a tree-sitter grammar. |
+| Model files: parts, the read budget, the split step, model views, model checks and their signals | `internal/plugins/internal/modelfile/...`. A view is one sub-package of `view`. A check is one file in `checks` and one entry in the list of its family. The `model` control in `internal/plugins/controls/model` maps the signals to findings. The `model/file` extractor in `internal/plugins/extractors/modelfile` gives a `model` manifest for each model file. |
 | Report types and the JSON Schema of the report | `report` |
 | Golden file comparison in tests | `internal/golden` |
 | Sample report for sink and view tests | `plugin/plugintest` |
@@ -71,17 +73,24 @@ If the duplicate can come back, add a test in `internal/archtest` that fails on 
 the wrong package. Move the code. Do not change the rule to make the test pass.
 
 - Only `internal/tui` imports `dry/tui`. `internal/tui` imports no other vet package.
-- Only the enrichers and the cloud plugins import the SafeDep API contract.
+- Only the enrichers and the cloud plugins import the SafeDep API contract. `model` and `egress` import
+  only its package messages.
 - Only the `codeusage` enricher and the hidden-code check import `safedep/code` and `go-tree-sitter`.
   No package imports a tree-sitter grammar. `safedep/code` gives the grammar and parses with limits.
 - Only `model` imports the identity rules of `dry/api/pb`. Compare package versions with `Equal`,
   `Key` or `Compare`, never with the name and version strings or the PURL. The PURL is for display
   and for the wire.
-- Only the API clients call `RawProto`. A remote API gets the raw name and version and applies its
-  own rules.
+- Only `egress.Wire` calls `RawProto` or builds a package message. A remote API gets the raw name
+  and version and applies its own rules.
 - Only `plugin`, the extractors and the sources import Scalibr.
 - The public packages `model`, `finding`, `report` and `plugin` import nothing from `internal`.
 - Only `internal/plugins/builtin` and `internal/runner` import both the controls and the sinks.
+- A model view, splitter or check (`internal/plugins/internal/modelfile/...`) imports no `net`, no
+  `os/exec`, no control, no enricher, no `finding` and no `plugin`. Only the `artifact` package opens a
+  file. No package imports `text/template` or `html/template`: parse a template with
+  `text/template/parse`. The model control imports no view and no splitter. The SDK is in layers:
+  `artifact`, the views, `split` and `check`, `checks`, then `scan` (`TestModelfileLayers`). A
+  control imports no `net/http` and no `grpc`.
 - Read [docs/DEVGUIDE.md](docs/DEVGUIDE.md) before you add, rename or remove a command or a flag.
   Obey each rule that it marks **(lint)**. Use the skill `.claude/skills/vet-commands/SKILL.md`.
 - A new user-facing guarantee gets an acceptance script and its row in `test/acceptance/catalog.yaml`.

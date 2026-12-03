@@ -193,6 +193,37 @@ func TestEachTypeHasAKind(t *testing.T) {
 	}
 }
 
+// TestExtensionPackageOnTheWire checks that the event of an extension holds
+// its package version only when vet sends the names of its ecosystem.
+func TestExtensionPackageOnTheWire(t *testing.T) {
+	cases := []struct {
+		name      string
+		ecosystem model.Ecosystem
+		pkg       string
+		wantName  string
+	}{
+		{name: "vscode", ecosystem: model.EcosystemVSCode, pkg: "ms-python.python", wantName: "ms-python.python"},
+		{name: "huggingface", ecosystem: model.EcosystemHuggingFace, pkg: "acme/private-model"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &fakeClient{}
+			a := inventory.Audit{ScanID: "s", Items: []report.InventoryItem{{
+				Type: report.InventoryTypeIDEExtension, Name: "x", Version: "0123456", Scope: "system", Identity: "i",
+				Extension: &report.InventoryExtension{IDE: "VS Code", Ecosystem: tc.ecosystem, Package: tc.pkg},
+			}}}
+			require.NoError(t, inventory.New(c).Sync(context.Background(), a))
+			require.Len(t, c.emitted, 2, "an item event and the summary")
+			pv := c.emitted[0].GetVetEvent().GetItemObserved().GetIdeExtension().GetPackageVersion()
+			if tc.wantName == "" {
+				assert.Nil(t, pv, "vet keeps the package name on the machine")
+				return
+			}
+			assert.Equal(t, tc.wantName, pv.GetPackage().GetName())
+		})
+	}
+}
+
 func TestDecode(t *testing.T) {
 	o, err := inventory.Decode(plugin.MapConfig(map[string]any{"endpoint_id": "ci-runner-1"}))
 	require.NoError(t, err)

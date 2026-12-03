@@ -1,12 +1,15 @@
 package gitbase
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -80,6 +83,19 @@ func TestSameBlobIgnoresCRLF(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
+	}
+}
+
+// TestSameBlobAcrossReads hashes a file larger than one read of io.Copy,
+// with a CRLF pair across the end of a read.
+func TestSameBlobAcrossReads(t *testing.T) {
+	lf := []byte(strings.Repeat("a", 32<<10-1) + "\n" + strings.Repeat("b\n", 40<<10))
+	crlf := bytes.ReplaceAll(lf, []byte("\n"), []byte("\r\n"))
+	base := plumbing.ComputeHash(plumbing.BlobObject, lf)
+	for name, data := range map[string][]byte{"lf": lf, "crlf": crlf, "changed": append(slices.Clone(crlf), 'x')} {
+		got, err := SameBlob(fstest.MapFS{"m.bin": {Data: data}}, "m.bin", base)
+		require.NoError(t, err)
+		assert.Equal(t, name != "changed", got, name)
 	}
 }
 

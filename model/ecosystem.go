@@ -27,6 +27,7 @@ const (
 	EcosystemTerraformProvider Ecosystem = "terraform-provider"
 	EcosystemVSCode            Ecosystem = "vscode"
 	EcosystemOpenVSX           Ecosystem = "openvsx"
+	EcosystemHuggingFace       Ecosystem = "huggingface"
 )
 
 // ecosystems maps each ecosystem that vet reads to its SafeDep API value.
@@ -45,6 +46,7 @@ var ecosystems = map[Ecosystem]packagev1.Ecosystem{
 	EcosystemTerraformProvider: packagev1.Ecosystem_ECOSYSTEM_TERRAFORM_PROVIDER,
 	EcosystemVSCode:            packagev1.Ecosystem_ECOSYSTEM_VSCODE,
 	EcosystemOpenVSX:           packagev1.Ecosystem_ECOSYSTEM_OPENVSX,
+	EcosystemHuggingFace:       packagev1.Ecosystem_ECOSYSTEM_HUGGINGFACE,
 }
 
 // Ecosystems returns every ecosystem that vet reads, sorted.

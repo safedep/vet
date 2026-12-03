@@ -15,8 +15,11 @@ do not belong here.
 **Ecosystem**:
 The namespace that a package name and version belong to, as a person writes it in a flag, a config
 key, a policy or a report: `npm`, `pypi`, `maven`, `go`, `cargo`, `rubygems`, `nuget`, `packagist`,
-`pub`, `github-actions`, `terraform-provider`, `vscode`, `openvsx`. `model.Ecosystem` holds it.
+`pub`, `github-actions`, `terraform-provider`, `vscode`, `openvsx`, `huggingface`. `model.Ecosystem`
+holds it.
 `dry/api/pb` owns the names, and each name maps to one `packagev1.Ecosystem`.
+`internal/plugins/internal/egress` decides the ecosystems whose package names vet sends to SafeDep.
+`egress.Wire` builds the wire form of a package only for those ecosystems. vet sends no `huggingface` name today, because SafeDep has no data about models yet.
 _Avoid_: package manager, registry, PURL type (a PURL type such as `pip` or `golang` is an input alias)
 
 **Package version**:
@@ -73,11 +76,14 @@ _Avoid_: lockfile (when you mean any manifest), dependency file
 
 **Manifest kind**:
 What a manifest is: `lockfile`, `manifest`, `workflow`, `sbom`, `image`, `purl`, `endpoint`,
-`agent-config`, `file`, `installed`. `model.ManifestKind`. The value `manifest` means a file of declared
+`agent-config`, `file`, `model`, `installed`. `model.ManifestKind`. The value `manifest` means a file of declared
 dependencies with no lockfile, such as `package.json` in manifest mode. A `workflow`, `agent-config` or
 `file` manifest can hold no package, because its controls read the file. A `file` manifest exists only
 for a file with a sign of hidden code: the extractor gives `scalibr.ErrNoManifest` for a clean file, so
-a clean file adds nothing to the report. An `installed` manifest is the
+a clean file adds nothing to the report. A `model` manifest is one model file of the target, such as
+a GGUF file or a pickle, and holds no package. The `model/file` extractor gives it, and the `model`
+control reads the file. A `file` manifest does not fit, because it means a file with a sign of hidden
+code. An `installed` manifest is the
 metadata of a package on disk, such as `node_modules/left-pad/package.json`, or a Go binary.
 
 **Package selection**:
@@ -356,8 +362,9 @@ Package docs cite it as "control catalog, phase N".
 
 **Family**:
 The group of a control id for the report summary: `malware`, `vulnerability`, `cooldown`,
-`workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `license`, `hygiene`, `reputation`,
-`policy`. The `policy` family holds the findings of package rules.
+`workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `model`, `license`, `hygiene`,
+`reputation`, `policy`. The `policy` family holds the findings of package rules. The `model` family
+holds the attacks in a model file. A CVE of a model loader stays in the `vulnerability` family.
 `finding.Family`. A family is not a control name. The `hygiene` control emits the `license` family,
 for example.
 _Avoid_: category, type
@@ -740,6 +747,105 @@ A folder that `vet endpoint audit --projects` walks for the repositories of a ma
 the agent and editor configs, build configs, assets and scripts of each one, and follows a linked
 config folder. `agentfiles.ConfigDirs` names the config folders.
 
+## Model files
+
+**Model file**:
+A file of the target that a model loader or runtime reads: weights in the GGUF, safetensors, torch,
+pickle, joblib or NumPy format, a chat template or a tokenizer config. The `model/file` extractor in
+`internal/plugins/extractors/modelfile` gives a `model` manifest for each one, by its name or, for a
+renamed GGUF file or pickle, by its first bytes. The extractor is a `scalibr.Sniffer`, so pull request
+mode reads these first bytes before it copies or hashes a file. It skips a **Git LFS pointer**, the
+text file that Git LFS commits in place of a large file, when the name of the pointer claims a model
+format. vet checks no model bytes for it. The skip is a `scalibr.Skipped`, and the engine counts the
+pointers in one `model_lfs_pointer` warning.
+_Avoid_: model (the `model` package of vet), weights (one kind of part)
+
+**Model artifact**:
+One model that the model checks read, as the parts of its files. `artifact.Artifact` in
+`internal/plugins/internal/modelfile/artifact`. A local model artifact is one model file of the
+target. A file that vet cannot read lists in `Artifact.Unread`, and the scan of the artifact is then
+partly checked, never clean.
+_Avoid_: artifact alone (a source artifact), model (the `model` package of vet)
+
+**Part**:
+One typed piece of a model artifact: the weights, a chat template, a tokenizer config or a container.
+`artifact.Part` has a kind, the format of its content, the format that its name claims (`Named`), a
+dialect and an origin. The dialect is the template language of a chat template, or the record framing
+of the storages and tensors members of a legacy torch tar. The origin is the path of the file and the place in it (`Element`),
+such as a GGUF key, a JSON pointer or a zip member. `Part.Ref` names it as `path#element`. The content
+decides the format: one real `.pt` file was ONNX. A part reads its bytes on demand, and each read
+charges the **read budget** (`artifact.Budget`) of the artifact. A read past the budget gives an
+`artifact.BudgetError`. The budget also caps the bytes that the views decode and hold for the
+artifact, such as the inflated members of a zip, at `artifact.MaxDecoded`.
+
+**Split**:
+The step that gives the parts that a part holds, such as the chat template in the GGUF metadata or the
+pickle members of a torch zip. `split.Splitter` and `split.Expand`. A child part is a byte range of
+its parent when it can be. Its offset (`artifact.Origin.Offset`) counts from the start of the root file,
+at any depth, so a finding names the byte that a reader of the file finds.
+
+**Model view**:
+A parsed form of a part, such as the GGUF header or the pickle call stream. `view.View` in
+`internal/plugins/internal/modelfile/view`, with one sub-package for each view. A `view.Session`
+builds each view of a part once and shares it with the split step and every model check. A view
+parses bytes and never runs them.
+_Avoid_: view alone (the stderr view of `internal/view`)
+
+**Model control**:
+The control plugin `model` in `internal/plugins/controls/model`. It runs the model checks on the file of
+a `model` manifest and gives one control id for each model check, and `model-partly-checked` for a
+file that vet checked only in part. It maps the grade of a signal to the severity and the proof to the
+confidence. The finding has a file subject. The part and the key of the signal go in the discriminator
+and in the evidence, so each part of a file gets its own finding id. It shows the visible text in
+ASCII with URLs defanged, as `hxxps[:]//x[.]example`. In pull request mode it reports only the signals
+that the base version of the file did not have, or had at a lower severity. Each model control warns until a false-positive run
+makes it an attack control.
+
+**Model check**:
+A function that reads the views of the parts of a model artifact and returns signals. `check.Check`
+in `internal/plugins/internal/modelfile/check`. Each model check feeds one control id of the `model`
+control. A model check sets no severity, no attack flag and no gate. `checks.All` lists them.
+`scan.Run` in `internal/plugins/internal/modelfile/scan` splits the parts of an artifact and runs the
+checks on them.
+_Avoid_: check alone (a doctor check), rule, detector
+
+**Model signal**:
+One piece of evidence of a model check: the origin of the part (`artifact.Origin`, named as
+`path#element` by `Signal.Ref`), the place (`check.At`: offset, line and key), a title,
+the visible text, a grade and a proof. `check.Signal`. The **grade** (`check.Grade`) says what the
+signal shows: `runs-code`, `evasive` or `unknown`. The **proof** (`check.Proof`) says how the check
+knows it: `structural`, `heuristic` or `metadata`. The `model` control maps the check and the grade to
+a severity, and the proof to a confidence. [controls.md](controls.md#model-files) holds the table.
+_Avoid_: signal alone (a hidden-code signal), verdict
+
+**Chat template**:
+The template that the runtime of a model renders on each prompt. The user does not see the result.
+`tmpl.Template` in `internal/plugins/internal/modelfile/view/tmpl` is one AST for the Jinja and the Go
+template dialects. A **template fragment** (`tmpl.Fragment`) is fixed text that can reach the prompt,
+with the conditions around it. vet parses a template and never renders it.
+_Avoid_: prompt template, prompt format
+
+**Format error**:
+A part whose bytes break the rules of its format, or hold a field over a reference limit of vet
+(`Limit`). `view.FormatError`. The `malformed-model-file` check reports it. A budget error is not a
+format error: it leaves the file partly checked.
+
+**Pickle globals**:
+The lists that grade the globals of a pickle stream, in
+`internal/plugins/internal/modelfile/checks/pickle_globals.go`: the exact allowlist, the framework
+class prefixes, the strong set that runs code, the denylist of picklescan, and the globals that the
+check grades by each call. `pickleGlobalsVersion` changes with each list, and the `unsafe-pickle`
+check folds it into its version, and `pickleGlobalsHashes` pins each version to a hash of the lists.
+The allowlist matches only an exact module and name, never a prefix. Only the framework classes match
+by a module prefix (`pickleFrameworks`), and only for a name of one segment in CapWords, such as
+`torch.nn.modules.linear.Linear`. A function of a framework module does not match.
+_Avoid_: safe list, denylist alone
+
+**Zip differential**:
+A place where two zip readers see different files: the central directory and a local header give a
+different name, method or flag, a CRC does not match, two members have one name, or bytes come
+before the archive. `container.Anomaly`. The `evasive-model-archive` check reports each one.
+
 ## Tests
 
 **Golden file**:
@@ -775,17 +881,20 @@ Some words name more than one thing in the code. Qualify them.
 
 | Word | Meanings | Write |
 | --- | --- | --- |
+| artifact | the input that a source yields (`plugin.Artifact`); a model and its parts (`artifact.Artifact`) | artifact; model artifact |
 | base | the base ref of pull request mode; the older scan of `vet report diff` | base ref; base scan |
 | cache | the enrichment cache; the base extraction cache; the `cache` config section | enrichment cache; base cache |
 | cause | a finding group, as the pull request comment counts it; the reach cause of a vulnerability finding | cause in the comment and its docs; finding group in code; reach cause |
-| check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check | doctor check; Scorecard check. Never for a control |
+| check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check; a model check (`check.Check`) | doctor check; Scorecard check; model check. Never for a control |
 | cooldown | the dependency cooldown of the `dependency-cooldown` control; the release cooldown of the action | dependency cooldown; release cooldown |
 | endpoint | the machine; a SafeDep service URL | endpoint; service URL |
 | key | package key; finding key; target key | the full term |
-| kind | scan, artifact, manifest, record, subject, inventory, capability and plugin kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
+| kind | scan, artifact, manifest, record, subject, inventory, capability, plugin and part kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
 | mode | scan mode (`full`, `delta`); messaging mode (`--mode`) | scan mode or pull request mode; messaging mode |
 | report | the report stream; `plugin.Report`; a report format; the `cloud` report sink | the full term |
 | root | the roots of a dependency graph; `Artifact.Root`; an application root | graph root; target root; application root |
 | rule | a policy rule; a workflow control rule; the identity rule of an ecosystem | policy rule; identity rule |
+| signal | a sign of hidden code (`hiddencode.Signal`); the evidence of a model check (`check.Signal`) | hidden-code signal; model signal |
 | source | a source plugin; a policy source; an evidence source | the full term |
 | store | `state.Store`; the `policy.Store` interface | state store |
+| view | the stderr view of a scan (`internal/view`); a parsed form of a part of a model (`view.View`) | stderr view; model view |

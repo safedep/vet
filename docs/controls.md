@@ -55,6 +55,13 @@ to its section.
 | [`installed-not-locked`](#installed-not-locked) | lockfile | medium | Installed package that the lockfile does not list |
 | [`malware`](#malware) | malware | critical | Malicious package |
 | [`suspicious-package`](#suspicious-package) | malware | high | Suspicious package |
+| [`poisoned-chat-template`](#poisoned-chat-template) | model | critical | Chat template that adds hidden text to the prompt |
+| [`chat-template-review`](#chat-template-review) | model | medium | Chat template that adds unknown text on a condition |
+| [`unsafe-pickle`](#unsafe-pickle) | model | critical | Pickle that runs code when a loader reads it |
+| [`evasive-model-archive`](#evasive-model-archive) | model | high | Model archive built to evade a scanner |
+| [`model-payload-carrier`](#model-payload-carrier) | model | critical | Model file that carries bytes that its loader ignores |
+| [`malformed-model-file`](#malformed-model-file) | model | high | Model file that breaks its format |
+| [`model-partly-checked`](#model-partly-checked) | model | medium | Model file that vet checked only in part |
 | [`typosquat`](#typosquat) | reputation | high | Typosquat of a popular package |
 | [`new-unpopular-package`](#new-unpopular-package) | reputation | medium | New and unpopular package |
 | [`version-anomaly`](#version-anomaly) | reputation | medium | Version anomaly on an upgrade |
@@ -313,6 +320,85 @@ and the fix still leaves it, because GitHub enforces the lockfile. Pin the step 
 the lockfile instead, and then run the fix to pin the step. See
 [fix-github-actions-run.md](cmd/fix-github-actions-run.md).
 
+## Model files
+
+`vet scan` finds the model files in the target and checks each one in place. It never loads a model,
+never unpickles a file and never renders a template.
+
+| File | What vet reads |
+| --- | --- |
+| `*.gguf` | the header, the metadata keys and the chat templates in them |
+| `*.safetensors` | the JSON header and the layout of the tensor data |
+| `*.bin`, `*.pt`, `*.pth`, `*.ckpt` | the zip central directory and the pickle members of a torch file, the members of the legacy tar format, or a legacy pickle |
+| `*.pkl`, `*.pickle`, `*.joblib`, `*.dill` | the pickle stream, also in a zlib, gzip or bzip2 wrapper |
+| `*.npy`, `*.npz` | the pickle stream of an object array |
+| `tokenizer_config.json`, `chat_template.json`, `chat_template.jinja` | the chat templates |
+
+vet also reads the first bytes of a file with no extension, or with the extension `.dat`, `.data`,
+`.model` or `.weights`. It checks such a file when the content is a GGUF file or a pickle stream. A
+`.bin` file needs the magic of a model format, because many tools write `.bin` files. In pull request
+mode, vet reads these first bytes before it copies or hashes the file, so an ordinary data file costs
+64 bytes of reads. vet checks an empty file with a name from the table, other than `.bin`, and
+reports its short header.
+
+- vet reads only the headers, the zip central directory and the pickle members, never the weights.
+  A GGUF file of 5 GiB costs about 256 KiB of reads. The read budget of one file is 256 MiB. vet
+  decodes at most 256 MiB of compressed members and wrappers for one file. A file that vet could
+  not read in full gives `model-partly-checked`, never a clean result.
+- A Git LFS pointer is a text file that starts with `version https://git-lfs.github.com/spec/v1`. A
+  checkout with no Git LFS holds the pointer in place of the model. vet skips a pointer with no
+  finding. A pointer with a name from the table is a skipped model. A pointer with a name that only
+  a renamed model can have, such as `cities.dat`, is ordinary data, and gives no warning. One
+  warning with the code `model_lfs_pointer` counts the pointers, because vet checked no model bytes
+  for them. The warning of the pull request comment names the pointers that the change adds or
+  edits. Run `git lfs pull` before the scan to check the models. In pull request mode, a model file
+  that the base commit holds as a Git LFS pointer is unchanged when its SHA-256 and its size match
+  the pointer.
+- `--exclude` and `scan.exclude` skip model files as they skip other files. vet does not follow a
+  symbolic link out of the target.
+- In pull request mode, vet also checks the base version of a model file that the change adds or
+  edits. It reports the signals that the base did not have, with the change `ADDED`. It reports a
+  signal that the base had at a lower severity, with the change `MODIFIED`. A finding has the same
+  id in a full scan and in pull request mode. A model file that the change keeps byte for byte
+  gives no finding. vet reads a base file of up to 16 GiB, and copies to a temporary file only the
+  bytes that the checks read. When vet cannot read the base version of a changed file, it reports
+  each finding of the file and `model-partly-checked`, all with the change `MODIFIED`, because a
+  finding that it drops can be the payload that the change adds.
+
+The `model` control runs the model checks on each model file of the target. A check gives signals.
+Each signal has a grade and a proof. The control sets the severity from the check and the grade, and
+the confidence from the proof.
+
+| Grade | What the signal shows | Severity |
+| --- | --- | --- |
+| `runs-code` | The file runs code when a loader reads it, or carries an executable. | critical |
+| `evasive` | The file has a shape that hides it from a scanner. | high |
+| `unknown` | vet cannot show that the file is safe. | medium, low for `unsafe-pickle` |
+
+An `unknown` pickle global is low. Of 168 real pickle files, 12 use globals that vet does not know,
+from libraries such as pyannote, flair and rdkit.
+
+The default severity of a model control in the reference below is the severity of the strongest
+grade of its check. A finding of a weaker signal of the same control gets a lower severity.
+
+| Control | Severity of its findings |
+| --- | --- |
+| `poisoned-chat-template` | up to critical: critical for a path to Python internals, high for each other rule |
+| `chat-template-review` | medium |
+| `unsafe-pickle` | up to critical: critical for a call that runs code, high for a stream that breaks after one, low for a global or a method that vet does not know |
+| `evasive-model-archive` | high |
+| `model-payload-carrier` | up to critical: critical for an executable in bytes that the loader does not read, high for another file format there or for a magic that does not match the file name, medium for other bytes, a file with no tensors or a small file |
+| `malformed-model-file` | up to high: high for a key that the file holds twice, a field over a limit of vet or a chat template that is not a string, medium for a broken format or tensors that are not aligned |
+| `model-partly-checked` | medium |
+
+| Proof | Confidence |
+| --- | --- |
+| `structural` | high |
+| `heuristic` | medium |
+| `metadata` | low |
+
+Each model control warns. None fails the attacks gate yet.
+
 ## Control reference
 
 <!-- controls:reference:start -->
@@ -526,6 +612,48 @@ SafeDep Threat Intel found malicious behavior in the package version, and a veri
 **Suspicious package.** Family `malware`. Default severity high. Plugin `malware`.
 
 The automated analysis of SafeDep Threat Intel marks the package version malicious. No verification confirms it.
+
+### poisoned-chat-template
+
+**Chat template that adds hidden text to the prompt.** Family `model`. Default severity critical. Plugin `model`.
+
+The runtime of a model renders its chat template on each prompt, and the user does not see the result. This template holds a path to Python internals that runs code in a renderer with no sandbox, a shell or PowerShell command, a link to a host outside huggingface.co, hf.co, github.com and arxiv.org, text that it adds only when a message holds a phrase, an order to the model that no benign template gives, or a forged call of a tool. An attacker uses such a template to make an agent run a command or to change the answers of the model. The technique is MITRE ATLAS AML.T0018.003 and AML.T0051, and ATT&CK T1204.002.
+
+### chat-template-review
+
+**Chat template that adds unknown text on a condition.** Family `model`. Default severity medium. Plugin `model`.
+
+The chat template adds prose that vet does not find in the benign templates of its corpus, and only when a condition on the messages or on the clock holds. A logic bomb in a template uses such a condition, as a date, the first word of a message or a test of one character at a time. vet also gives this finding for a template that it cannot parse, because it cannot show that the template is safe.
+
+### unsafe-pickle
+
+**Pickle that runs code when a loader reads it.** Family `model`. Default severity critical. Plugin `model`.
+
+A pickle stream in a model file imports a global that runs code, builds a global at load time, or calls an attribute that it fetched at load time. pickle, torch.load, joblib and numpy run such a stream when they load the file. A stream that breaks after such a call is built to evade a scanner that stops at the error. A global that vet does not know, a method that the stream fetches with getattr, and a stream that does not end each give a finding, because vet cannot show that the file is safe. vet reads the opcodes and never unpickles the file. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1059.006.
+
+### evasive-model-archive
+
+**Model archive built to evade a scanner.** Family `model`. Default severity high. Plugin `model`.
+
+A model file has a container shape that makes two readers see different files, or a wrapper that vet does not unpack. The central directory of the zip and a local header give a different name, method or flag, the CRC does not match, two members have one name, or bytes come before the archive. A scanner that reads the archive in one way misses the pickle that torch.load or Python's zipfile reads in the other way (CVE-2025-1944, CVE-2025-1945, CVE-2025-10156). A 7z wrapper hides the model from vet, which does not unpack it, and no torch or joblib writer makes one. joblib writes the xz and lzma wrappers itself, so vet reports a file in one of them as partly checked, not as built to evade. MITRE ATLAS AML.T0011.000, MITRE ATT&CK T1027.
+
+### model-payload-carrier
+
+**Model file that carries bytes that its loader ignores.** Family `model`. Default severity critical. Plugin `model`.
+
+The model file holds bytes that its loader does not read: bytes after the tensor data, bytes between tensors that the alignment does not need, or content of another format than its name claims, such as a GGUF file with the name of a safetensors file. A weights file with no tensors, or of a few bytes, is a decoy. An attacker hides a payload in such bytes, and a second stage, such as a poisoned chat template, reads it. The technique is MITRE ATT&CK T1027.009.
+
+### malformed-model-file
+
+**Model file that breaks its format.** Family `model`. Default severity high. Plugin `model`.
+
+The header of the model file breaks the rules of its format, holds a field over a limit of vet, holds a key twice, holds a chat template that is not a string, or gives tensors that overlap or that are not aligned. A strict loader rejects such a file, and another loader reads it in its own way. An attacker builds such a file so that a scanner and a loader see different models. A file that ends early can also be a broken download.
+
+### model-partly-checked
+
+**Model file that vet checked only in part.** Family `model`. Default severity medium. Plugin `model`.
+
+vet could not run each model check on the whole file. The read budget ran out, a part did not parse, or the file system gave no random access to a large file. In pull request mode, vet also gives it when it cannot read the base version of a changed file, because it cannot tell which signals the change adds. vet does not report such a file as clean, because an attacker can pad or break a file to hide a payload from a scanner. A diagnostic of the scan says what vet could not read.
 
 ### typosquat
 

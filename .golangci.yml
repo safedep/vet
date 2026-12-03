@@ -24,9 +24,10 @@ linters:
             - "!**/internal/plugins/cloud/**"
             - "!**/test/acceptance/stub/**"
             - "!**/model/**"
+            - "!**/internal/plugins/internal/egress/**"
           deny:
             - pkg: buf.build/gen/go/safedep/api
-              desc: only internal/plugins/enrichers and internal/plugins/cloud import the SafeDep API (decisions D2). model imports the package messages only, for the ecosystem enum and the wire form.
+              desc: only internal/plugins/enrichers and internal/plugins/cloud import the SafeDep API (decisions D2). model and egress import the package messages only, for the ecosystem enum and the wire form. internal/archtest holds them to that package.
         # model.PackageVersion holds each package identity rule. Ask model for a name, a key or an order.
         dry-identity:
           files:

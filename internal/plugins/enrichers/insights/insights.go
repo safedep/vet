@@ -17,6 +17,8 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/internal/client"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
 // Name is the registered name of the enricher.
@@ -32,8 +34,11 @@ const Version = "3"
 // the whole TTL.
 func Keep(e model.Enrichment) bool { return e.Insight != nil && e.Insight.PublishedAt != nil }
 
+var _ plugin.Diagnoser = (*Enricher)(nil)
+
 // Enricher sets model.Package.Insight.
 type Enricher struct {
+	notSent client.NotSent
 	client  insightsv2grpc.InsightServiceClient
 	workers int
 }
@@ -46,7 +51,7 @@ func New(c insightsv2grpc.InsightServiceClient, workers int) *Enricher {
 
 // Enrich asks Insights v2 for each package of the batch.
 func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
-	return client.Each(ctx, e.workers, pkgs, func(ctx context.Context, p *model.Package) error {
+	return client.Each(ctx, e.workers, pkgs, &e.notSent, func(ctx context.Context, p *model.Package) error {
 		pv, err := client.PackageVersion(p.ID)
 		if err != nil {
 			return err
@@ -58,6 +63,11 @@ func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
 		p.Insight = toInsight(res.GetInsight())
 		return nil
 	})
+}
+
+// Diagnostics says which ecosystems the enricher kept on the machine.
+func (e *Enricher) Diagnostics() []report.Diagnostic {
+	return e.notSent.Diagnostics("SafeDep Insights")
 }
 
 func toInsight(in *packagev1.PackageVersionInsight) *model.Insight {

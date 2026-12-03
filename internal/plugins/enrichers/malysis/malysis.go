@@ -13,6 +13,8 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/internal/client"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
 // Name is the registered name of the enricher.
@@ -29,8 +31,11 @@ const MaxTTL = 6 * time.Hour
 // ReportURL is the public page of an analysis.
 const ReportURL = "https://app.safedep.io/community/malysis/"
 
+var _ plugin.Diagnoser = (*Enricher)(nil)
+
 // Enricher sets model.Package.Malware.
 type Enricher struct {
+	notSent client.NotSent
 	client  malysisv1grpc.MalwareAnalysisServiceClient
 	workers int
 }
@@ -44,7 +49,7 @@ func New(c malysisv1grpc.MalwareAnalysisServiceClient, workers int) *Enricher {
 // Enrich asks Malysis for the analysis of each package of the batch. A
 // package with no completed analysis gets no verdict.
 func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
-	return client.Each(ctx, e.workers, pkgs, func(ctx context.Context, p *model.Package) error {
+	return client.Each(ctx, e.workers, pkgs, &e.notSent, func(ctx context.Context, p *model.Package) error {
 		pv, err := client.PackageVersion(p.ID)
 		if err != nil {
 			return err
@@ -58,6 +63,11 @@ func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
 		p.Malware = toAnalysis(res)
 		return nil
 	})
+}
+
+// Diagnostics says which ecosystems the enricher kept on the machine.
+func (e *Enricher) Diagnostics() []report.Diagnostic {
+	return e.notSent.Diagnostics("SafeDep Threat Intel")
 }
 
 func toAnalysis(res *malysisv1.QueryPackageAnalysisResponse) *model.MalwareAnalysis {

@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -13,26 +15,63 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/safedep/vet/v2/internal/plugins/internal/egress"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
 // ErrNoEcosystem means that the SafeDep services do not take the ecosystem.
 var ErrNoEcosystem = errors.New("the SafeDep API has no ecosystem for the package")
+
+// NotSent records the ecosystems whose packages an enricher kept on the
+// machine, so the report says that the enricher did not check them. A scan
+// with no diagnostic would look clean.
+type NotSent struct {
+	mu         sync.Mutex
+	ecosystems map[model.Ecosystem]bool
+}
+
+func (n *NotSent) add(e model.Ecosystem) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ecosystems == nil {
+		n.ecosystems = map[model.Ecosystem]bool{}
+	}
+	n.ecosystems[e] = true
+}
+
+// Diagnostics returns one warning for each ecosystem that the enricher kept.
+// service is the name of the data source for a person.
+func (n *NotSent) Diagnostics(service string) []report.Diagnostic {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	var out []report.Diagnostic
+	for _, e := range slices.Sorted(maps.Keys(n.ecosystems)) {
+		out = append(out, report.Diagnostic{
+			Level: report.DiagnosticWarning, Code: report.CodeEnrichNotSent,
+			Message: fmt.Sprintf("vet does not send the names of %s packages to SafeDep, so %s did not check them.", e, service),
+		})
+	}
+	return out
+}
 
 // gap G2: the SafeDep API has ECOSYSTEM_PUB, but the services validate the
 // ecosystem against an older SDK and reject it. Pub packages get no
 // enrichment until the services run on the new SDK.
 var notServed = map[model.Ecosystem]bool{model.EcosystemPub: true}
 
-// PackageVersion returns the wire form of a package: the raw name and
-// version, as the manifest writes them. The service folds them under its own
-// rule.
+// PackageVersion returns the wire form of a package from egress.Wire, or an
+// error for a package that the services do not serve.
 func PackageVersion(id model.PackageVersion) (*packagev1.PackageVersion, error) {
+	pv, err := egress.Wire(id)
+	if err != nil {
+		return nil, err
+	}
 	if notServed[id.Ecosystem()] {
 		return nil, fmt.Errorf("%w: %s", ErrNoEcosystem, id.Ecosystem())
 	}
-	return id.RawProto(), nil
+	return pv, nil
 }
 
 // Unavailable reports a gRPC error of a backend that does not answer.
@@ -84,10 +123,12 @@ func codeText(c codes.Code) string {
 }
 
 // Each calls fn for each package with at most workers calls at once. A
-// NotFound answer and a package with no API ecosystem are no data. When the
+// NotFound answer, a package with no API ecosystem and a package that vet
+// does not send are no data. notSent records the ecosystems of the packages
+// that vet does not send. When the
 // backend does not answer, Each returns an error that wraps
 // plugin.ErrUnavailable. It returns the first other error.
-func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(context.Context, *model.Package) error) error {
+func Each(ctx context.Context, workers int, pkgs []*model.Package, notSent *NotSent, fn func(context.Context, *model.Package) error) error {
 	if workers <= 0 {
 		workers = 8
 	}
@@ -107,6 +148,10 @@ func Each(ctx context.Context, workers int, pkgs []*model.Package, fn func(conte
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			err := fn(ctx, p)
+			if errors.Is(err, egress.ErrNotSent) {
+				notSent.add(p.ID.Ecosystem())
+				return
+			}
 			if err == nil || status.Code(err) == codes.NotFound || errors.Is(err, ErrNoEcosystem) {
 				return
 			}

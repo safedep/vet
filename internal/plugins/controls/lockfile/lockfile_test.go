@@ -164,7 +164,7 @@ func evaluate(t *testing.T, options plugin.MapConfig, extractor, content, packag
 
 func TestEvaluate(t *testing.T) {
 	cases := []struct {
-		name      string
+		name        string
 		options     plugin.MapConfig
 		extractor   string
 		content     string

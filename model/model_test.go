@@ -35,6 +35,7 @@ func TestParsePURL(t *testing.T) {
 		{"github action subpath", "pkg:githubactions/github/codeql-action@v3#init", EcosystemGitHubActions, "github/codeql-action", "v3", "github/codeql-action"},
 		{"terraform provider", "pkg:terraform/registry.terraform.io/hashicorp/aws@5.31.0", EcosystemTerraformProvider, "registry.terraform.io/hashicorp/aws", "5.31.0", "registry.terraform.io/hashicorp/aws"},
 		{"pub", "pkg:pub/http@1.2.0", EcosystemPub, "http", "1.2.0", "http"},
+		{"huggingface folds the repository id", "pkg:huggingface/Org/Name@0123456789ABCDEF0123456789abcdef01234567", EcosystemHuggingFace, "Org/Name", "0123456789ABCDEF0123456789abcdef01234567", "org/name"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,6 +92,7 @@ func TestPURLRoundTrip(t *testing.T) {
 		mustPV(t, EcosystemGitHubActions, "actions/checkout", "v4"),
 		mustPV(t, EcosystemTerraformProvider, "registry.terraform.io/hashicorp/aws", "5.31.0"),
 		mustPV(t, EcosystemVSCode, "ms-python.python", "2024.1.0"),
+		mustPV(t, EcosystemHuggingFace, "Org/Name", "0123456789ABCDEF0123456789abcdef01234567"),
 	}
 	for _, id := range ids {
 		t.Run(id.String(), func(t *testing.T) {
@@ -118,6 +120,13 @@ func TestPURLFollowsPurlSpec(t *testing.T) {
 		{"npm is unchanged", mustPV(t, EcosystemNpm, "@babel/core", "7.24.0"), "pkg:npm/%40babel/core@7.24.0", "pkg:npm/%40babel/core@7.24.0"},
 		{"nuget keeps the case of the id", mustPV(t, EcosystemNuGet, "Newtonsoft.Json", "13.0.3"), "pkg:nuget/Newtonsoft.Json@13.0.3", "pkg:nuget/newtonsoft.json@13.0.3"},
 		{"maven is unchanged", mustPV(t, EcosystemMaven, "com.google:guava", "33.0"), "pkg:maven/com.google/guava@33.0", "pkg:maven/com.google/guava@33.0"},
+		{
+			"huggingface keeps the case of the repository id and lowers a commit hash",
+			mustPV(t, EcosystemHuggingFace, "Org/Name", "0123456789ABCDEF0123456789abcdef01234567"),
+			"pkg:huggingface/Org/Name@0123456789abcdef0123456789abcdef01234567",
+			"pkg:huggingface/org/name@0123456789abcdef0123456789abcdef01234567",
+		},
+		{"huggingface keeps a branch", mustPV(t, EcosystemHuggingFace, "gpt2", "Main"), "pkg:huggingface/gpt2@Main", "pkg:huggingface/gpt2@Main"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,7 +149,7 @@ func TestPURLSpecNameCoversEachNameFold(t *testing.T) {
 				return
 			}
 			_, fold := purlSpecName[ecosystems[eco]]
-			assert.True(t, fold || purlURNName[ecosystems[eco]], "the PURL of %s has no purl-spec name rule", eco)
+			assert.True(t, fold || purlURNName[ecosystems[eco]] || purlSpecRepositoryID[ecosystems[eco]], "the PURL of %s has no purl-spec name rule", eco)
 		})
 	}
 }
@@ -429,6 +438,7 @@ var identityRuleVersions = map[Ecosystem]int{
 	EcosystemCargo:             1,
 	EcosystemGitHubActions:     1,
 	EcosystemGo:                0,
+	EcosystemHuggingFace:       1,
 	EcosystemMaven:             0,
 	EcosystemNpm:               0,
 	EcosystemNuGet:             1,

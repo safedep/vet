@@ -29,6 +29,9 @@ vet extracts the packages and the GitHub Actions workflows, checks the packages 
 Insights and SafeDep Threat Intel, and runs the controls: malware, known vulnerabilities, the dependency
 cooldown, lockfile poisoning, dangerous workflow triggers, template injection and unpinned actions.
 vet works with no credentials. `vet auth login` uses the API of your tenant.
+SafeDep Insights and SafeDep Threat Intel have no data about Hugging Face models (`pkg:huggingface/...`)
+yet. vet does not send the name of a model to them today, and each of the two enrichers records an
+`enrich_not_sent` warning. A later version of vet can send the name when SafeDep checks models.
 
 A plain scan reports and exits 0. `--fail-on` and `--policy` set a gate. The gate fails, and vet
 exits 1, when an unsuppressed finding is at the severity or above, or matches a fail rule of the
@@ -160,6 +163,8 @@ image or a PURL has no source code, so the scan computes no reach and its header
 A backend that does not answer does not fail the scan. The controls that need its data do not run,
 and the report has a diagnostic. `--strict` turns a diagnostic into exit code 3. That includes the
 warnings of the code analysis, as a stale symbol bundle or a dependency with no code on the disk.
+It also includes the `enrich_not_sent` warnings, so `--strict` fails each scan that holds a Hugging
+Face model. SafeDep did not check the model, and `--strict` fails on each gap in the checks.
 
 vet saves each scan in the state directory. `vet report show` renders it again with no new scan. A
 scan that a signal stops saves its progress, and the next `vet scan` of the target continues it. A

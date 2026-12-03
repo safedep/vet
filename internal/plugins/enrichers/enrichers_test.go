@@ -2,6 +2,7 @@ package enrichers
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/plugin/plugintest"
+	"github.com/safedep/vet/v2/report"
 	"github.com/safedep/vet/v2/test/acceptance/stub"
 )
 
@@ -133,12 +135,51 @@ func TestFailOpen(t *testing.T) {
 	assert.NotErrorIs(t, err, plugin.ErrUnavailable, "a denied call is an error, not an outage")
 }
 
-func TestPubHasNoEnrichment(t *testing.T) {
-	s := startStub(t)
-	p := &model.Package{ID: model.MustPackageVersion(model.EcosystemPub, "http", "1.0.0")}
-	require.NoError(t, build(t, s)[insights.Name].Enrich(context.Background(), []*model.Package{p}))
-	assert.Nil(t, p.Insight)
-	assert.Zero(t, s.Calls(stub.Insights))
+// TestPackagesThatStayOnTheMachine checks that the SafeDep enrichers send no
+// request for a package that SafeDep does not serve (gap G2) or that vet
+// keeps on the machine (FOU-690). Only a kept package gets a diagnostic.
+func TestPackagesThatStayOnTheMachine(t *testing.T) {
+	cases := []struct {
+		name string
+		id   model.PackageVersion
+		diag string
+	}{
+		{name: "pub", id: model.MustPackageVersion(model.EcosystemPub, "http", "1.0.0")},
+		{
+			name: "huggingface",
+			id:   model.MustPackageVersion(model.EcosystemHuggingFace, "acme/private-model", "0123456789abcdef0123456789abcdef01234567"),
+			diag: "vet does not send the names of huggingface packages to SafeDep, so %s did not check them.",
+		},
+	}
+	services := []struct {
+		enricher, service string
+		stub              string
+	}{
+		{insights.Name, "SafeDep Insights", stub.Insights},
+		{malysis.Name, "SafeDep Threat Intel", stub.Malysis},
+	}
+	for _, tc := range cases {
+		for _, sv := range services {
+			t.Run(tc.name+"/"+sv.enricher, func(t *testing.T) {
+				s := startStub(t)
+				en := build(t, s)[sv.enricher]
+				p := &model.Package{ID: tc.id}
+				require.NoError(t, en.Enrich(context.Background(), []*model.Package{p}))
+				assert.True(t, p.Empty(), "the enricher sets no data")
+				assert.Zero(t, s.Calls(sv.stub), "the enricher sends no request")
+				var msgs []string
+				for _, d := range en.(plugin.Diagnoser).Diagnostics() {
+					assert.Equal(t, report.CodeEnrichNotSent, d.Code)
+					msgs = append(msgs, d.Message)
+				}
+				if tc.diag == "" {
+					assert.Empty(t, msgs)
+					return
+				}
+				assert.Equal(t, []string{fmt.Sprintf(tc.diag, sv.service)}, msgs)
+			})
+		}
+	}
 }
 
 func TestProbe(t *testing.T) {

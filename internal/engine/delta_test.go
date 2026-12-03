@@ -3,12 +3,15 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -20,6 +23,7 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/app"
+	"github.com/safedep/vet/v2/internal/gitbase/gitbasetest"
 	"github.com/safedep/vet/v2/internal/github/actionslock/actionslocktest"
 	"github.com/safedep/vet/v2/internal/state"
 	"github.com/safedep/vet/v2/model"
@@ -829,4 +833,63 @@ func TestScanReportsTheDiagnosticsOfAControl(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"noted: a note of the control"}, got)
+}
+
+// TestPullRequestModeComparesAGitLFSObjectWithItsPointer commits a Git LFS
+// pointer at the base. A checkout with Git LFS holds the object that the
+// pointer names, so the model file is unchanged.
+func TestPullRequestModeComparesAGitLFSObjectWithItsPointer(t *testing.T) {
+	object := "\x80\x02cos\nsystem\nX\x02\x00\x00\x00id\x85R."
+	sum := sha256.Sum256([]byte(object))
+	pointer := fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n", sum, len(object))
+	cases := []struct {
+		name, head string
+		want       model.Change
+	}{
+		{"the object of the pointer", object, model.ChangeUnchanged},
+		{"other bytes of the same size", strings.Replace(object, "id", "sh", 1), model.ChangeModified},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := gitbasetest.Repo(t, map[string]string{"model.pkl": pointer, "README.md": "a\n"})
+			write(t, dir, "model.pkl", tc.head)
+			write(t, dir, "README.md", "b\n")
+			f := newFixture(t)
+			o := f.options(t, dir, &fakeEnricher{})
+			o.BaseRef = "HEAD"
+			res := runScan(t, o)
+			changes := map[string]model.Change{}
+			for m, err := range res.Scan.Manifests(context.Background()) {
+				require.NoError(t, err)
+				changes[m.Path] = m.Change
+			}
+			assert.Equal(t, tc.want, changes["model.pkl"])
+		})
+	}
+}
+
+// TestPullRequestModeSniffsAFileBeforeItCopiesTheBase scans a change with
+// an ordinary data file and a renamed model, both with a name that a
+// renamed model can have. vet copies and hashes only the model.
+func TestPullRequestModeSniffsAFileBeforeItCopiesTheBase(t *testing.T) {
+	dir := gitbasetest.Repo(t, map[string]string{
+		"calibration.dat": strings.Repeat("0.12,0.98,0.33\n", 1000),
+		"weights.dat":     "\x80\x02cos\nsystem\nX\x02\x00\x00\x00id\x85R.",
+		"README.md":       "a\n",
+	})
+	write(t, dir, "README.md", "b\n")
+	f := newFixture(t)
+	o := f.options(t, dir, &fakeEnricher{})
+	o.BaseRef = "HEAD"
+	runScan(t, o)
+
+	files, err := filepath.Glob(filepath.Join(f.store.StateDir(), baseDir, "*.json"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	data, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	var kept baseFile
+	require.NoError(t, json.Unmarshal(data, &kept))
+	assert.Contains(t, kept.Hashes, "weights.dat")
+	assert.NotContains(t, kept.Hashes, "calibration.dat")
 }

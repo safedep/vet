@@ -3,12 +3,17 @@ package archtest
 import (
 	"bufio"
 	"bytes"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,9 +49,17 @@ var apiAllowed = []string{
 	module + "/test/acceptance/stub",
 }
 
-// packageMessages is the one SafeDep API package that model imports, for
-// the ecosystem enum and the wire form of a package version.
+// packageMessages is the one SafeDep API package that model and egress
+// import: model for the ecosystem enum and the wire form of a package
+// version, and egress to return that wire form from egress.Wire.
 const packageMessages = safedepAPI + "/protocolbuffers/go/safedep/messages/package/v1"
+
+// wireGates are the packages outside apiAllowed that import packageMessages
+// and no other package of the API.
+var wireGates = []string{
+	module + "/model",
+	module + "/internal/plugins/internal/egress",
+}
 
 // dryIdentity is the dry package that owns the identity rules. Only model
 // imports it, so the rules stay behind model.PackageVersion.
@@ -188,7 +201,7 @@ func TestOnlyEnrichersAndCloudImportTheAPI(t *testing.T) {
 			continue
 		}
 		for _, imp := range p.imports {
-			if under(p.path, module+"/model") && imp == packageMessages {
+			if underAny(p.path, wireGates) && imp == packageMessages {
 				continue
 			}
 			assert.False(t, under(imp, safedepAPI), "package %s imports %s", p.path, imp)
@@ -226,14 +239,91 @@ func TestNoPackageImportsSemverOrder(t *testing.T) {
 	}
 }
 
-// TestOnlyAPIClientsSendTheWireForm keeps the raw form of a package version
-// on the way to a SafeDep service. Every other package compares the
-// canonical form.
-func TestOnlyAPIClientsSendTheWireForm(t *testing.T) {
-	allowed := append([]string{module + "/model"}, apiAllowed...)
-	for path, src := range sourcesOutside(t, allowed) {
-		assert.NotContains(t, src, ".RawProto()", "%s sends the wire form of a package", path)
+// wireHelper is the one file outside model that builds the wire form of a
+// package for a SafeDep API. egress.Wire asks the decision table of egress
+// first, so a package name of an ecosystem that vet keeps on the machine
+// never reaches a request.
+const wireHelper = "internal/plugins/internal/egress/egress.go"
+
+// wireTypes are the types of the package messages that hold a package name.
+var wireTypes = map[string]bool{
+	"PackageVersion": true, "PackageVersion_builder": true,
+	"Package": true, "Package_builder": true,
+}
+
+// TestWireFormGoesThroughEgress fails on code outside model and egress.Wire
+// that builds the wire form of a package: a use of RawProto, as a call or as
+// a method value, or a value of a package message that holds a name. A
+// sender that builds the wire form another way could skip egress. The test
+// reads the Go syntax, not the types, so a value that new(T) makes and that
+// setters fill does not show here.
+func TestWireFormGoesThroughEgress(t *testing.T) {
+	root := repoRoot(t)
+	_, err := os.Stat(filepath.Join(root, wireHelper))
+	require.NoError(t, err, "the wire helper moved: update wireHelper")
+	for path, src := range sourcesOutside(t, []string{module + "/model"}) {
+		rel, err := filepath.Rel(root, path)
+		require.NoError(t, err)
+		rel = filepath.ToSlash(rel)
+		if rel == wireHelper {
+			continue
+		}
+		for _, v := range wireViolations(t, path, src) {
+			assert.Fail(t, "only egress.Wire builds the wire form of a package", "%s:%s. Call egress.Wire.", rel, v)
+		}
 	}
+}
+
+// wireViolations returns each place in a Go file that builds the wire form
+// of a package, as "line: what".
+func wireViolations(t *testing.T, path, src string) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+	require.NoError(t, err)
+	var messages []string
+	for _, imp := range file.Imports {
+		if p, err := strconv.Unquote(imp.Path.Value); err != nil || p != packageMessages {
+			continue
+		}
+		name := "packagev1"
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		messages = append(messages, name)
+	}
+	isWireType := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.SelectorExpr:
+			id, ok := x.X.(*ast.Ident)
+			return ok && slices.Contains(messages, id.Name) && wireTypes[x.Sel.Name]
+		case *ast.Ident:
+			return slices.Contains(messages, ".") && wireTypes[x.Name]
+		}
+		return false
+	}
+	var out []string
+	at := func(n ast.Node, what string) {
+		out = append(out, fmt.Sprintf("%d: %s", fset.Position(n.Pos()).Line, what))
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if x.Sel.Name == "RawProto" {
+				at(x, "uses RawProto")
+			}
+		case *ast.CompositeLit:
+			if x.Type != nil && isWireType(x.Type) {
+				at(x, "builds a package message")
+			}
+		case *ast.CallExpr:
+			if fn, ok := x.Fun.(*ast.Ident); ok && fn.Name == "new" && len(x.Args) == 1 && isWireType(x.Args[0]) {
+				at(x, "makes a package message")
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // purlIdentity matches a PURL that the code compares or uses as a map key.

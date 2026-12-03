@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/safedep/vet/v2/internal/gitbase"
 	"github.com/safedep/vet/v2/internal/pathglob"
 	"github.com/safedep/vet/v2/internal/plugins/extractors"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/installed"
@@ -297,17 +297,17 @@ func (r *run) extractFile(ctx context.Context, a plugin.Artifact, fsys fs.FS, re
 		return scan.ReviveArtifact(ctx, key)
 	}
 
+	// An extractor that keeps a file only for some first bytes decides
+	// before vet extracts or hashes the file.
+	wanted = scalibr.Sniffed(wanted, rel, func() (io.ReadCloser, error) { return fsys.Open(rel) })
 	ms, errs := scalibr.Extract(ctx, scalibr.Input{FS: fsys, Root: a.Path, Path: rel, Info: info}, wanted)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	var inBase, same bool
-	if d != nil {
-		if baseHash, ok := d.base.hashes[rel]; ok {
-			inBase = true
-			if same, err = gitbase.SameBlob(fsys, rel, baseHash); err != nil {
-				return err
-			}
+	if d != nil && len(wanted) > 0 {
+		if inBase, same, err = d.base.headMatches(fsys, rel); err != nil {
+			return err
 		}
 	}
 	for _, e := range errs {
@@ -396,6 +396,11 @@ func fileChange(delta, inBase, same bool) model.Change {
 }
 
 func (r *run) extractError(err error, change model.Change) {
+	var skip *scalibr.Skipped
+	if errors.As(err, &skip) {
+		r.diags.put(&report.Diagnostic{Level: report.DiagnosticWarning, Code: skip.Code, Component: "extract", Message: skip.Message, Change: change})
+		return
+	}
 	// gap G3: the OS packages of an image (deb, apk, rpm) and ecosystems
 	// such as Conan or Hex have no vet ecosystem and no Insights v2 data.
 	// The scan skips them with one diagnostic for each ecosystem.

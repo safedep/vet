@@ -286,13 +286,84 @@ func WriteBlob(f *object.File, dst string) error {
 // Resolve does not follow keeps a hash that no content matches, so it
 // counts as changed.
 func SameBlob(fsys fs.FS, rel string, base plumbing.Hash) (bool, error) {
-	data, err := fs.ReadFile(fsys, rel)
+	var crlf crlfCounter
+	sum, err := hashBlob(fsys, rel, 0, func(w io.Writer) io.Writer { return io.MultiWriter(w, &crlf) })
+	if err != nil || sum == base || crlf.n == 0 {
+		return sum == base, err
+	}
+	sum, err = hashBlob(fsys, rel, crlf.n, func(w io.Writer) io.Writer { return &lfWriter{w: w} })
+	return sum == base, err
+}
+
+// hashBlob returns the git blob hash of a file. It reads the file as a
+// stream, so a model file of some GiB does not go into memory. less is
+// the count of bytes that wrap drops from the file.
+func hashBlob(fsys fs.FS, rel string, less int64, wrap func(io.Writer) io.Writer) (plumbing.Hash, error) {
+	f, err := fsys.Open(rel)
 	if err != nil {
-		return false, err
+		return plumbing.ZeroHash, err
 	}
-	if plumbing.ComputeHash(plumbing.BlobObject, data) == base {
-		return true, nil
+	info, err := f.Stat()
+	if err != nil {
+		return plumbing.ZeroHash, errors.Join(err, f.Close())
 	}
-	lf := bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
-	return len(lf) != len(data) && plumbing.ComputeHash(plumbing.BlobObject, lf) == base, nil
+	h := plumbing.NewHasher(plumbing.BlobObject, info.Size()-less)
+	w := wrap(h)
+	_, err = io.Copy(w, f)
+	if lf, ok := w.(*lfWriter); ok && err == nil {
+		err = lf.flush()
+	}
+	return h.Sum(), errors.Join(err, f.Close())
+}
+
+// crlfCounter counts the CRLF pairs of a stream, also across two writes.
+type crlfCounter struct {
+	n  int64
+	cr bool
+}
+
+func (c *crlfCounter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if c.cr && p[0] == '\n' {
+		c.n++
+	}
+	c.n += int64(bytes.Count(p, []byte("\r\n")))
+	c.cr = p[len(p)-1] == '\r'
+	return len(p), nil
+}
+
+// lfWriter writes a stream with each CRLF pair as LF. It keeps a CR at the
+// end of a write until the next write shows the byte after it.
+type lfWriter struct {
+	w  io.Writer
+	cr bool
+}
+
+func (l *lfWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	if n == 0 {
+		return 0, nil
+	}
+	if l.cr && p[0] != '\n' {
+		if _, err := l.w.Write([]byte{'\r'}); err != nil {
+			return 0, err
+		}
+	}
+	l.cr = p[n-1] == '\r'
+	if l.cr {
+		p = p[:n-1]
+	}
+	_, err := l.w.Write(bytes.ReplaceAll(p, []byte("\r\n"), []byte("\n")))
+	return n, err
+}
+
+func (l *lfWriter) flush() error {
+	if !l.cr {
+		return nil
+	}
+	l.cr = false
+	_, err := l.w.Write([]byte{'\r'})
+	return err
 }
