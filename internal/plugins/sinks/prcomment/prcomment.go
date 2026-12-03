@@ -55,13 +55,20 @@ type Options struct {
 	// report of the run. The comment prints the command that downloads it.
 	// The GitHub Action sets it when it uploads the report.
 	Artifact string `json:"artifact" jsonschema:"pattern=^[A-Za-z0-9._-]*$"`
+	// Diagnostics shows the diagnostics that can hide a finding in the
+	// comment: a check that did not complete, a file that vet cannot read,
+	// a model that the checkout does not hold and a package that vet did
+	// not send to SafeDep. The default is false. The terminal view and the
+	// report keep the diagnostics.
+	Diagnostics bool `json:"diagnostics"`
 }
 
 // Sink writes and publishes the pull request comment.
 type Sink struct {
-	create   string
-	key      string
-	artifact string
+	create      string
+	key         string
+	artifact    string
+	diagnostics bool
 	getenv   func(string) string
 	// commenter returns the adapter of the platform of a run.
 	commenter func(ctx context.Context, c ci.Context) (ci.Commenter, error)
@@ -95,7 +102,10 @@ func New(cfg plugin.Config) (plugin.Sink, error) {
 	if !validArtifact.MatchString(o.Artifact) {
 		return nil, fmt.Errorf("pr-comment: artifact must hold only A-Z, a-z, 0-9, ., _ and -, got %q", o.Artifact)
 	}
-	s := &Sink{create: o.Create, key: o.Key, artifact: o.Artifact, getenv: os.Getenv, commenter: platformCommenter, annotations: os.Stderr}
+	s := &Sink{
+		create: o.Create, key: o.Key, artifact: o.Artifact, diagnostics: o.Diagnostics,
+		getenv: os.Getenv, commenter: platformCommenter, annotations: os.Stderr,
+	}
 	if o.Proxy == nil || *o.Proxy {
 		// The proxy finds the comment to edit by the tag in its body, so
 		// the marker is the tag.
@@ -297,7 +307,7 @@ func (s *Sink) input(ctx context.Context, r plugin.Report) (*input, error) {
 	}
 	return &input{
 		header: r.Header(), trailer: r.Trailer(), view: view,
-		dialect: githubDialect, marker: markerOf(s.key), artifact: s.artifact,
+		dialect: githubDialect, marker: markerOf(s.key), artifact: s.artifact, diagnostics: s.diagnostics,
 	}, nil
 }
 

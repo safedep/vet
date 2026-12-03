@@ -57,7 +57,12 @@ func pullRequest(gate report.GateOutcome) *plugintest.MemState {
 
 func newInput(t *testing.T, r plugin.Report) *input {
 	t.Helper()
-	sink, err := New(plugin.MapConfig(nil))
+	return newInputWith(t, r, nil)
+}
+
+func newInputWith(t *testing.T, r plugin.Report, cfg plugin.MapConfig) *input {
+	t.Helper()
+	sink, err := New(cfg)
 	require.NoError(t, err)
 	c, err := sink.(*Sink).input(context.Background(), r)
 	require.NoError(t, err)
@@ -78,6 +83,9 @@ func TestBodyGolden(t *testing.T) {
 			return c
 		},
 		"observe": func(t *testing.T) *input { return newInput(t, pullRequest(report.GateNone)) },
+		"diagnostics": func(t *testing.T) *input {
+			return newInputWith(t, pullRequest(report.GateFail), plugin.MapConfig{"diagnostics": true})
+		},
 		"clean-receipt": func(t *testing.T) *input {
 			s := pullRequest(report.GatePass)
 			s.FindingList, s.DiagnosticList = nil, nil
@@ -178,7 +186,7 @@ func TestWarning(t *testing.T) {
 			s := pullRequest(report.GatePass)
 			s.DiagnosticList = tc.diags
 			var b strings.Builder
-			newInput(t, s).warning(&b)
+			newInputWith(t, s, plugin.MapConfig{"diagnostics": true}).warning(&b)
 			if tc.wantNone {
 				assert.Empty(t, b.String())
 				return
@@ -190,6 +198,41 @@ func TestWarning(t *testing.T) {
 			if !slices.Contains(tc.want, runAgain) {
 				assert.NotContains(t, b.String(), runAgain)
 			}
+		})
+	}
+}
+
+// The comment shows the diagnostics only when the diagnostics option is on.
+// The terminal view and the report keep them.
+func TestDiagnosticsOption(t *testing.T) {
+	const box, resolved = "[!WARNING]", "so a finding can show as resolved"
+	cases := []struct {
+		name string
+		cfg  plugin.MapConfig
+		want bool
+	}{
+		{name: "the default hides the diagnostics"},
+		{name: "false hides the diagnostics", cfg: plugin.MapConfig{"diagnostics": false}},
+		{name: "true shows the diagnostics", cfg: plugin.MapConfig{"diagnostics": true}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := pullRequest(report.GatePass)
+			fixed := s.FindingList[0].ID
+			s.FindingList = s.FindingList[1:]
+			c := newInputWith(t, s, tc.cfg)
+			c.old = &state{Version: stateVersion, Findings: []string{fixed, s.FindingList[0].ID}}
+			body := c.body()
+			require.Contains(t, body, "**Since the last push:** 1 resolved")
+			if tc.want {
+				assert.Contains(t, body, box)
+				assert.Contains(t, body, "Some checks did not complete")
+				assert.Contains(t, body, resolved)
+				return
+			}
+			assert.NotContains(t, body, box)
+			assert.NotContains(t, body, "did not complete")
+			assert.NotContains(t, body, resolved)
 		})
 	}
 }

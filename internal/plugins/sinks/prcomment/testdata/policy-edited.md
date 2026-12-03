@@ -8,11 +8,6 @@
 
 **Next step:** `npm/evil-colors@1.4.1` in [`package-lock.json:42`](https://github.com/acme/app/blob/2222222222222222222222222222222222222222/package-lock.json#L42): Remove evil-colors. Run `npm uninstall evil-colors`.
 
-> [!WARNING]
-> Some checks did not complete, so a finding can be missing. Run the job again before you merge.
->
-> `insights`: 2 packages have no data
-
 > [!NOTE]
 > This change edits the policy. The gate uses `origin/main:.github/vet/policy.yml`.
 
