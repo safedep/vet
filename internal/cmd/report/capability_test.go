@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/tui/output"
 	"github.com/safedep/vet/v2/internal/tui/printer"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
@@ -106,21 +107,42 @@ func TestStatusTagKeepsOnlyThatStatus(t *testing.T) {
 
 func TestHintLineWithNoProfile(t *testing.T) {
 	var out bytes.Buffer
-	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps(), nil))
+	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps(), nil, nil))
 	assert.Contains(t, out.String(), "Set plugins.crypto.options.profile to judge these uses")
 }
 
 func TestNoHintLineForJSON(t *testing.T) {
 	for _, f := range []printer.Format{printer.JSON, printer.JSONL} {
 		var out bytes.Buffer
-		require.NoError(t, printCapabilities(printer.New(f, printer.WithWriter(&out)), header(false), cryptoCaps(), nil))
+		require.NoError(t, printCapabilities(printer.New(f, printer.WithWriter(&out)), header(false), cryptoCaps(), nil, nil))
 		assert.NotContains(t, out.String(), "plugins.crypto.options.profile", f)
 	}
 }
 
 func TestNoHintLineWithNoCryptoCapability(t *testing.T) {
 	var out bytes.Buffer
-	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps()[:1], nil))
+	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps()[:1], nil, nil))
 	assert.NotContains(t, out.String(), "plugins.crypto.options.profile")
 	assert.Empty(t, capabilityRows(cryptoCaps(), header(true)).Footer, "a scan with a profile has no hint")
+}
+
+func TestStatusTagWithNoProfileGivesTheHint(t *testing.T) {
+	var out bytes.Buffer
+	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps(), []string{"quantum-vulnerable"}, nil))
+	assert.Contains(t, out.String(), noProfileHint)
+	assert.NotContains(t, out.String(), "The scan has no capability")
+}
+
+func TestCapabilityListKeepsStatusAndWhereOnANarrowTerminal(t *testing.T) {
+	caps := cryptoCaps()
+	caps[1].CryptoAssets[1].Occurrences[0].File = "app/auth/passwords/very/long/path/of/the/module/keys.py"
+	for _, width := range []int{80, 120} {
+		output.SetWidthOverride(width)
+		t.Cleanup(func() { output.SetWidthOverride(0) })
+		var out bytes.Buffer
+		require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out), printer.WithMode(output.Plain)), header(true), caps, []string{"quantum-vulnerable"}, nil))
+		assert.Contains(t, out.String(), "quantum-vulnerable", width)
+		assert.Contains(t, out.String(), "keys.py:9", width)
+		assert.Contains(t, out.String(), "s.py:2", width)
+	}
 }

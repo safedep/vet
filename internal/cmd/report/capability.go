@@ -15,6 +15,7 @@ import (
 	"github.com/safedep/vet/v2/internal/tui"
 	"github.com/safedep/vet/v2/internal/tui/escape"
 	"github.com/safedep/vet/v2/internal/tui/printer"
+	"github.com/safedep/vet/v2/internal/tui/table"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
 )
@@ -61,7 +62,7 @@ status. --scan names another scan. -o json prints the whole capabilities.`,
 			if err != nil {
 				return err
 			}
-			return printCapabilities(p, doc.Header(), keepTags(caps, tags), tui.Hint)
+			return printCapabilities(p, doc.Header(), caps, tags, tui.Hint)
 		},
 	}
 	c.Flags().StringVar(&scan, "scan", "", "Scan id prefix, last, or report file. The default is the last scan")
@@ -74,12 +75,17 @@ status. --scan names another scan. -o json prints the whole capabilities.`,
 // profile how to judge them.
 const noProfileHint = "Set plugins.crypto.options.profile to judge these uses"
 
-// printCapabilities prints the capabilities in their order. The table has
+// printCapabilities prints the capabilities with the tags, in their order. The table has
 // the hint of a scan with crypto capabilities and no crypto profile. hint
 // writes it for plain output, which has no footer. JSON has no hint.
-func printCapabilities(p *printer.Printer, h *report.Header, caps []*report.Capability, hint func(string, ...any) error) error {
+func printCapabilities(p *printer.Printer, h *report.Header, caps []*report.Capability, tags []string, hint func(string, ...any) error) error {
+	caps = keepTags(caps, tags)
 	slices.SortStableFunc(caps, report.CompareCapabilities)
 	rows := capabilityRows(caps, h)
+	if h.Scan.Crypto == nil && slices.ContainsFunc(tags, func(t string) bool { return finding.CryptoStatus(t).Valid() }) {
+		// A status needs a profile, so an empty list says how to get one.
+		rows.Empty = noProfileHint
+	}
 	if err := p.Print(caps, rows); err != nil {
 		return err
 	}
@@ -184,6 +190,18 @@ func capabilityRows(caps []*report.Capability, h *report.Header) printer.Rows {
 	}
 	if crypto && !profile {
 		rows.Footer = noProfileHint
+	}
+	if profile {
+		// STATUS and WHERE stay whole on a narrow terminal. CALL, TAGS and
+		// KIND go first, and a path loses its start, not its line number.
+		rows.Columns = make([]table.Column, len(rows.Headers))
+		drop := map[string]table.Column{
+			"KIND": {Drop: 3}, "TAGS": {Drop: 2}, "CALL": {Drop: 1},
+			"STATUS": {Fit: table.Keep}, "CHANGE": {Fit: table.Keep}, "WHERE": {Fit: table.CutLeft},
+		}
+		for i, h := range rows.Headers {
+			rows.Columns[i] = drop[h]
+		}
 	}
 	return rows
 }

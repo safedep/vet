@@ -218,18 +218,28 @@ func (h hashed) withCrypto(info *report.CryptoInfo) hashed {
 	return h
 }
 
-// presetEnrichers are the enrichers that a preset can turn off, in the
-// order that the preset line names them.
-var presetEnrichers = []string{insights.Name, malysis.Name, actionrefs.Name}
+// switchedEnrichers are the enrichers whose switch skips checks, in the
+// order that the report names them.
+var switchedEnrichers = []string{insights.Name, malysis.Name, actionrefs.Name}
 
-// skippedEnrichers returns the enrichers that the config of a preset scan
-// has off. A scan with no preset names none.
+// skippedFamilies are the words of a policy rule on the findings of the
+// checks that need the data of each enricher.
+var skippedFamilies = map[string][]string{
+	insights.Name:   {"vulnerabilit", "license", "hygiene", "reputation", "scorecard", "deprecated", "days_since_publish", "downloads", "cooldown"},
+	malysis.Name:    {"malware"},
+	actionrefs.Name: {"impostor"},
+}
+
+// skippedEnrichers returns the enrichers that the config turned off, so
+// their checks did not run. The actionrefs switch counts only with a
+// preset: a scan of origin/v2 with it off said nothing, and a default scan
+// keeps that output.
 func skippedEnrichers(cfg *config.Config, preset string) []string {
-	if preset == "" {
-		return nil
-	}
 	var out []string
-	for _, name := range presetEnrichers {
+	for _, name := range switchedEnrichers {
+		if name == actionrefs.Name && preset == "" {
+			continue
+		}
 		if !builtin.Enabled(cfg, name) {
 			out = append(out, name)
 		}
@@ -237,24 +247,51 @@ func skippedEnrichers(cfg *config.Config, preset string) []string {
 	return out
 }
 
-// presetWarning says that a policy rule on the findings of the checks that
-// a preset turns off matches nothing. It is "" with no preset, no policy
-// or no check off.
-func presetWarning(preset string, skipped []string, policy bool) string {
-	if preset == "" || !policy || len(skipped) == 0 {
+// skippedWarning says that a policy rule on the findings of the skipped
+// checks matches nothing. It is "" when no rule names one of their
+// families.
+func skippedWarning(preset string, skipped []string, e *policy.Evaluator) string {
+	var words []string
+	for _, name := range skipped {
+		words = append(words, skippedFamilies[name]...)
+	}
+	if len(words) == 0 || !e.RulesMention(words...) {
 		return ""
 	}
-	return fmt.Sprintf("the preset %s turns off the %s checks, so a policy rule on those findings matches nothing", preset, view.SkippedChecks(skipped))
+	who := "the config"
+	if preset != "" {
+		who = "the preset " + preset
+	}
+	return fmt.Sprintf("%s turns off the %s checks, so a policy rule on those findings matches nothing", who, overview.SkippedChecks(skipped))
+}
+
+// needsSafeDep reports a scan that calls SafeDep Cloud: a SafeDep
+// enricher, the tenant policy, or the inventory sync of an endpoint audit.
+// A scan that needs none makes no workload identity exchange.
+func needsSafeDep(cfg *config.Config, kind report.ScanKind) bool {
+	return builtin.Enabled(cfg, insights.Name) || builtin.Enabled(cfg, malysis.Name) || builtin.Enabled(cfg, tenantpolicy.Name) ||
+		(kind == report.ScanKindEndpoint && builtin.Enabled(cfg, inventory.Name))
 }
 
 // CodeCryptoNoCode is the diagnostic code of a crypto profile in a scan
 // with no code analysis.
 const CodeCryptoNoCode = "crypto_no_code"
 
-// cryptoDiagnostics says that a crypto profile judged nothing, because
-// the scan has no code analysis.
-func cryptoDiagnostics(info *report.CryptoInfo, code bool) []*report.Diagnostic {
-	if info == nil || code {
+// CodeCryptoOff is the diagnostic code of a crypto profile with the crypto
+// control off.
+const CodeCryptoOff = "crypto_off"
+
+// cryptoDiagnostics says that a crypto profile judged nothing: the scan has
+// no code analysis, or the config turned off the crypto control. off is
+// the profile of a control that is off, or nil.
+func cryptoDiagnostics(info, off *report.CryptoInfo, code bool) []*report.Diagnostic {
+	switch {
+	case off != nil:
+		return []*report.Diagnostic{{
+			Level: report.DiagnosticWarning, Code: CodeCryptoOff, Component: cryptoctl.Name,
+			Message: fmt.Sprintf("the config sets the crypto profile %s, and plugins.crypto.enabled is false, so the scan judges no crypto use", off.Profile),
+		}}
+	case info == nil || code:
 		return nil
 	}
 	return []*report.Diagnostic{{
@@ -340,12 +377,13 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if err != nil {
 		return configError(err)
 	}
+	var cryptoOff *report.CryptoInfo
 	if !builtin.Enabled(cfg, cryptoctl.Name) {
-		cryptoProfile = nil
+		cryptoOff, cryptoProfile = cryptoctl.Info(cryptoProfile), nil
 	}
 	cryptoInfo := cryptoctl.Info(cryptoProfile)
 	skipped := skippedEnrichers(cfg, o.Preset)
-	if w := presetWarning(o.Preset, skipped, gate.File != ""); w != "" {
+	if w := skippedWarning(o.Preset, skipped, evaluator); w != "" {
 		tui.Warning("%s", w)
 	}
 
@@ -368,9 +406,11 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		if err != nil {
 			return app.UsageError("cache.ttl: "+err.Error(), "Set a duration such as 24h or 7d.")
 		}
-		credDiags, err := exchangeDiagnostics(ctx, creds)
-		if err != nil {
-			return err
+		var credDiags []*report.Diagnostic
+		if needsSafeDep(cfg, o.Kind) {
+			if credDiags, err = exchangeDiagnostics(ctx, creds); err != nil {
+				return err
+			}
 		}
 		set, err := enrichers.Build(enrichers.Options{
 			APIURL: cfg.Cloud.Endpoints.API, CommunityURL: cfg.Cloud.Endpoints.Community,
@@ -407,7 +447,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			mode = report.ScanModeDelta
 		}
 		banner.Print(version.Version())
-		v := view.NewScan(view.Options{Target: git.Redact(o.Target), BaseRef: o.BaseRef, Kind: kind, Animate: animate(), Skipped: skipped})
+		v := view.NewScan(view.Options{Target: git.Redact(o.Target), BaseRef: o.BaseRef, Kind: kind, Animate: animate()})
 		eo := engine.Options{
 			Store: store, Cache: cache, NoCacheRead: o.NoCache, Source: src,
 			Extractors: func(k plugin.ArtifactKind) ([]plugin.Extractor, error) {
@@ -416,8 +456,8 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Enrichers: enricherSpecs(set), Controls: engineControls(ctrls), Exclude: exclude,
 			Kind: kind, Mode: mode, BaseRef: o.BaseRef, OptionsHash: hash, VetVersion: version.Version(), TrustActionsLock: trustLock,
 			Resume: o.Resume, Fresh: o.Fresh, ContinueWithin: within, Strict: o.Strict || cfg.Scan.Strict,
-			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, code.on)...),
-			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset,
+			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
+			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
 				if err := syncInventory(ctx, cfg, creds, store, s); err != nil {
 					return report.Gate{}, err

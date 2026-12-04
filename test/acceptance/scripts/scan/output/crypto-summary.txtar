@@ -7,7 +7,8 @@ cd proj
 exec vet scan . -o table --mode plain
 stdout 'MD5 \(hash\) is broken'
 ! stdout 'is quantum-vulnerable'
-stdout '(?m)^Crypto  quantum-vulnerable: 2 uses \(RSA 2\)$'
+stdout '(?m)^Crypto  broken or not approved: 1 use$'
+stdout '(?m)^        quantum-vulnerable: 2 uses \(RSA 2\)$'
 stdout '(?m)^        vet report capability list --tag quantum-vulnerable$'
 
 exec vet report show --all -o table --mode plain

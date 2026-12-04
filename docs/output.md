@@ -120,9 +120,12 @@ use. They count the uses that the change did not add in one summary, with the co
 them:
 
 ```text
-Crypto  quantum-vulnerable: 23 uses (RSA 12, ECDSA P-256 8, X25519 3), 5 with unknown key size
+Crypto  broken or not approved: 49 uses, 39 not in the table
+        quantum-vulnerable: 23 uses (RSA 12, ECDSA P-256 8, X25519 3), 5 with unknown key size or curve
         unknown algorithm: 4 uses
+        vet report capability list --tag broken --tag not-approved
         vet report capability list --tag quantum-vulnerable
+        vet report capability list --tag unknown
 ```
 
 A scan with a preset, as `vet scan --preset cbom`, shows a crypto table in place of the summary:
@@ -137,8 +140,13 @@ quantum-vulnerable, then unknown assets, and at most 20 rows. A hint counts the 
 
 A label names the algorithm, and the curve when the parameter is a curve. The line names at most 3
 labels. A broken or a not approved use stays in the table, and so does a use that the change adds or
-that fails the gate. Each quantum-vulnerable use is still a `low` finding in JSON, SARIF and the
+that fails the gate. The summary of the table also counts the broken and the not approved uses, and
+says how many of them the row limit of the table cuts, with the command that lists them. Each quantum-vulnerable use is still a `low` finding in JSON, SARIF and the
 pull request comment, and `vet report show --all` lists each one.
+
+`header.scan.skipped` lists the enrichers that the config turned off, as `insights` and `malysis`.
+The checks that need their data did not run, and stderr, the gate line, the table and the markdown
+report say so. `header.scan.preset` names the preset of `vet scan --preset`.
 
 ## Debug log
 

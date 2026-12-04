@@ -95,6 +95,9 @@ type ScanInfo struct {
 	Crypto *CryptoInfo `json:"crypto,omitempty"`
 	// Preset is the preset of vet scan --preset, or empty.
 	Preset string `json:"preset,omitempty"`
+	// Skipped names the enrichers that the config turned off, as insights
+	// and malysis, so the checks that need their data did not run.
+	Skipped []string `json:"skipped,omitempty"`
 }
 
 // ReachLevel is how deep vet traces the code into a package.

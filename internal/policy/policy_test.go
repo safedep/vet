@@ -460,3 +460,20 @@ func TestGlobSuppressionNeedsAControl(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `purl "pkg:npm/@acme/*" has a name glob: set control too`)
 }
+
+func TestRulesMention(t *testing.T) {
+	p, err := Load([]plugin.PolicyDoc{{Name: "p.yml", Content: []byte(`version: 2
+rules:
+  - id: weak-crypto
+    when: finding.family == "crypto" && finding.crypto.status == "broken"
+    action: fail
+  - id: no-malware
+    when: finding.family == "MALWARE"
+    action: fail
+`)}})
+	require.NoError(t, err)
+	e := NewEvaluator(p, Options{})
+	assert.True(t, e.RulesMention("malware"), "the check ignores the case")
+	assert.False(t, e.RulesMention("vulnerabilit", "license"))
+	assert.False(t, NewEvaluator(nil, Options{}).RulesMention("malware"))
+}

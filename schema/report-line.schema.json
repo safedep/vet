@@ -1690,6 +1690,12 @@
         },
         "preset": {
           "type": "string"
+        },
+        "skipped": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object",

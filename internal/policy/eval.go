@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/safedep/vet/v2/finding"
@@ -197,4 +198,19 @@ func (s *Suppression) matches(f *finding.Finding) bool {
 		return s.pkg.Matches(id)
 	}
 	return true
+}
+
+// RulesMention reports whether the condition of a rule holds one of the
+// words, in any case. It is a plain text check, as for the families that a
+// preset turns off.
+func (e *Evaluator) RulesMention(words ...string) bool {
+	for _, r := range e.p.Rules {
+		when := strings.ToLower(r.When)
+		for _, w := range words {
+			if strings.Contains(when, strings.ToLower(w)) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -1,15 +1,28 @@
 # plugins.insights.enabled: false and plugins.malysis.enabled: false stop
-# the calls to SafeDep Cloud and SafeDep Threat Intel. The scan exits 0,
-# and vet doctor says that each one is off.
+# the calls to SafeDep Cloud and SafeDep Threat Intel. The scan exits 0 and
+# says which checks did not run: stderr, the gate line, the report header,
+# the table and vet report show. vet doctor says that each one is off.
 exec vet config get plugins.insights.enabled
 stdout '^true$'
 exec vet config get plugins.malysis.enabled
 stdout '^true$'
 
 cd proj
-exec vet --config $WORK/off.yml scan . --mode plain -o plain
+exec vet --config $WORK/off.yml scan . --mode plain -o json --fail-on high
 stub calls insights 0
 stub calls malysis 0
+stdout '"skipped":\["insights","malysis"\]'
+stderr '\[WARN\] vet skipped the vulnerability, license and malware checks: plugins.insights.enabled and plugins.malysis.enabled are false'
+stderr 'Gate passed: no finding at high or above \(--fail-on high\)\. The vulnerability, license and malware checks did not run\.'
+
+# vet report show of the saved scan says it too.
+exec vet report show last --mode plain -o table
+stdout 'The vulnerability, license and malware checks did not run'
+stderr 'vet skipped the vulnerability, license and malware checks'
+
+# A policy rule on a skipped check gets a warning.
+exec vet --config $WORK/off.yml scan . --mode plain -o plain --policy $WORK/policy.yml
+stderr 'the config turns off the vulnerability, license and malware checks, so a policy rule on those findings matches nothing'
 
 exec vet --config $WORK/off.yml doctor --mode plain -o plain
 stdout 'endpoint\.insights\s+insights is off: plugins\.insights\.enabled is false'
@@ -22,6 +35,12 @@ exec vet --config $WORK/malysis-off.yml scan . --mode plain -o plain
 ! stub calls insights 0
 stub calls malysis 0
 
+-- policy.yml --
+version: 2
+rules:
+  - id: no-malware
+    when: finding.family == "malware"
+    action: fail
 -- off.yml --
 plugins:
   insights:

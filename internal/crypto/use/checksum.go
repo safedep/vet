@@ -11,10 +11,14 @@ import (
 // count as that word.
 var checksumWords = []string{"etag", "checksum", "cachekey", "contenthash"}
 
-// securityWords keep a function a security use, whatever its other words
-// say. A fingerprint is not a checksum word: a key fingerprint identifies a
-// key.
-var securityWords = []string{"sign", "signature", "verify", "password", "secret", "token", "auth", "fingerprint"}
+// securityStems keep a function a security use, whatever its other words
+// say. A stem matches the start of a word, or of two words that join, so
+// token matches tokens and api key matches apikey. A fingerprint is not a
+// checksum: a key fingerprint identifies a key.
+var securityStems = []string{
+	"sign", "verif", "passw", "secret", "token", "auth", "oauth", "credential", "hmac",
+	"session", "csrf", "jwt", "apikey", "fingerprint",
+}
 
 var checksum = Check{
 	Name: "checksum",
@@ -25,12 +29,19 @@ var checksum = Check{
 
 // checksumName reports a name with a checksum word and no security word.
 func checksumName(ws []string) bool {
+	security := func(w string) bool {
+		return slices.ContainsFunc(securityStems, func(stem string) bool { return strings.HasPrefix(w, stem) })
+	}
 	found := false
 	for i, w := range ws {
-		if slices.Contains(securityWords, w) {
+		pair := w
+		if i+1 < len(ws) {
+			pair += ws[i+1]
+		}
+		if security(w) || security(pair) {
 			return false
 		}
-		if slices.Contains(checksumWords, w) || (i+1 < len(ws) && slices.Contains(checksumWords, w+ws[i+1])) {
+		if slices.Contains(checksumWords, w) || slices.Contains(checksumWords, pair) {
 			found = true
 		}
 	}

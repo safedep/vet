@@ -16,10 +16,11 @@ The scan has no gate. vet checked 0 packages and found 5 findings.
 
 ### Crypto
 
-quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size<br>
+quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size or curve<br>
 unknown algorithm: 1 use
 
-`vet report capability list --tag quantum-vulnerable`
+`vet report capability list --tag quantum-vulnerable`<br>
+`vet report capability list --tag unknown`
 
 ---
 

@@ -88,3 +88,15 @@ func TestPresetList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "nist-ir-8547", p.Keys[profileKey])
 }
+
+func TestManagedLockedKeyWinsOverThePreset(t *testing.T) {
+	dir := t.TempDir()
+	managed := writeFile(t, dir, "managed.yml", "managed:\n  lockdown: true\nplugins:\n  malysis:\n    enabled: true\n  crypto:\n    options:\n      profile: nsa-2026-12\n")
+	l, err := Load(LoadOptions{Preset: "cbom", ManagedFile: managed, TrustManaged: trustAll, LookupEnv: env(nil), Plugins: presetPlugins})
+	require.NoError(t, err, "a locked key over the preset is no error")
+	assert.Empty(t, l.Warnings)
+	assert.True(t, l.Config.PluginEnabled("malysis", true))
+	assert.Equal(t, "nsa-2026-12", l.Config.PluginOptions("crypto")["profile"])
+	assert.Equal(t, LayerManaged, l.Origins.Of(profileKey).Layer)
+	assert.False(t, l.Config.PluginEnabled("insights", true), "a key that the managed file does not name keeps the preset")
+}

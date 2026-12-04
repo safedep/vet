@@ -136,18 +136,24 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	// With a crypto profile, the quantum-vulnerable uses that the change
 	// did not add collapse into one summary line, unless the sink lists
 	// all findings.
-	var cryptoLines []string
 	listed := open
 	if h.Scan.Crypto != nil && !s.all {
 		listed = slices.DeleteFunc(slices.Clone(open), overview.Collapsed)
-		if h.Scan.Preset == "" {
-			cryptoLines = overview.SummarizeCrypto(open, caps).Lines()
-		}
 	}
 	rows := s.rows(listed)
 	shown := rows
 	if s.limit > 0 && len(shown) > s.limit {
 		shown = shown[:s.limit]
+	}
+	// The summary counts the broken and the not approved uses too, so the
+	// row limit never hides them with no word.
+	var cryptoLines []string
+	if h.Scan.Crypto != nil && !s.all && h.Scan.Preset == "" {
+		sum := overview.SummarizeCrypto(open, caps)
+		for _, r := range rows[len(shown):] {
+			sum.BrokenHidden += len(slices.DeleteFunc(slices.Clone(r), func(f *finding.Finding) bool { return !overview.Uncollapsed(f) }))
+		}
+		cryptoLines = sum.Lines()
 	}
 
 	packages := t.Summary.Packages
@@ -164,7 +170,11 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 		if delta {
 			checked = plural(packages, "changed package", "changed packages")
 		}
-		parts = append(parts, s.page.Success("No findings. "+checked+" checked."))
+		text := "No findings. " + checked + " checked."
+		if off := h.Scan.Skipped; len(off) > 0 {
+			text += fmt.Sprintf(" The %s checks did not run.", overview.SkippedChecks(off))
+		}
+		parts = append(parts, s.page.Success(text))
 	default:
 		parts = append(parts, s.findingTable(shown, report.ShortIDLength(ids), delta && !same, output.Width()))
 	}
@@ -561,7 +571,10 @@ const maxCryptoRows = 20
 // cryptoTable renders the crypto inventory of a scan with a preset: one row
 // for each asset that is not acceptable, the most severe first.
 func (s Sink) cryptoTable(t overview.CryptoTable) []string {
-	tbl := s.page.Table().Headers("STATUS", "ALGORITHM", "OPERATION", "WHERE", "LIBRARY")
+	// STATUS and WHERE stay whole on a narrow terminal: a path loses its
+	// start, not its line number, and LIBRARY and OPERATION go first.
+	tbl := s.page.Table().Headers("STATUS", "ALGORITHM", "OPERATION", "WHERE", "LIBRARY").
+		Columns(table.Column{Fit: table.Keep}, table.Column{}, table.Column{Drop: 2}, table.Column{Fit: table.CutLeft}, table.Column{Drop: 1})
 	shown := t.Rows[:min(len(t.Rows), maxCryptoRows)]
 	for _, r := range shown {
 		tbl.Row(string(r.Status), render.Text(r.Label), r.Operation, render.Text(r.Where), render.Text(r.Library))
@@ -576,9 +589,9 @@ func (s Sink) cryptoTable(t overview.CryptoTable) []string {
 	}
 	switch {
 	case t.Acceptable == 1:
-		hints = append(hints, s.page.Hint("1 more use is acceptable: vet report capability list --tag cryptography"))
+		hints = append(hints, s.page.Hint("1 more use is acceptable: vet report capability list --tag acceptable"))
 	case t.Acceptable > 1:
-		hints = append(hints, s.page.Hint(fmt.Sprintf("%d more uses are acceptable: vet report capability list --tag cryptography", t.Acceptable)))
+		hints = append(hints, s.page.Hint(fmt.Sprintf("%d more uses are acceptable: vet report capability list --tag acceptable", t.Acceptable)))
 	}
 	if len(hints) > 0 {
 		parts = append(parts, strings.Join(hints, "\n"))

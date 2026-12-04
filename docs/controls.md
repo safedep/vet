@@ -427,9 +427,10 @@ header does not list its control ids.
   - the path has a `third_party`, `testdata`, `fixtures` or `examples` directory, or starts with an
     `external` directory;
   - a hash call is in a function whose name has the word `etag`, `checksum`, `cache key` or
-    `content hash`, and no word `sign`, `signature`, `verify`, `password`, `secret`, `token`,
-    `auth` or `fingerprint`. vet splits the name at a change of case, an underscore, a hyphen and a
-    dot. A key fingerprint identifies a key, so it stays a security use.
+    `content hash`, and no word that starts with `sign`, `verif`, `passw`, `secret`, `token`,
+    `auth`, `oauth`, `credential`, `hmac`, `session`, `csrf`, `jwt`, `apikey` or `fingerprint`.
+    vet splits the name at a change of case, an underscore, a hyphen and a dot. A key fingerprint
+    identifies a key, so it stays a security use.
 - In pull request mode, the control gives a finding only for a call that the change adds.
 - A call that moves in its file and function keeps the id of its finding.
 - `--exclude` and `scan.exclude` drop the findings under an excluded path. The crypto assets of the

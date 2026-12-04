@@ -21,7 +21,7 @@ Crypto: 7 uses in 4 files, 5 need action (profile nist-ir-8547)
 | unknown            | unknown algorithm (hash) | hash      | src/digest.py:5    | stdlib              |
 +--------------------+--------------------------+-----------+--------------------+---------------------+
 
-> 1 more use is acceptable: vet report capability list --tag cryptography
+> 1 more use is acceptable: vet report capability list --tag acceptable
 
 AI and crypto: 5 crypto
 

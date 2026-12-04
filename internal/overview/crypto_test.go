@@ -72,12 +72,14 @@ func TestCryptoSummaryLine(t *testing.T) {
 		want     []string
 	}{
 		{name: "no use", want: nil},
-		{name: "a broken use only", findings: []*finding.Finding{cryptoFinding(finding.CryptoBroken, "MD5", "", "", 1)}, want: nil},
+		{name: "a broken use only", findings: []*finding.Finding{cryptoFinding(finding.CryptoBroken, "MD5", "", "", 1)}, want: []string{
+			"Crypto  broken or not approved: 1 use",
+		}},
 		{
 			name:     "three labels",
 			findings: concat(vulnerable(12, "RSA", "2048"), vulnerable(3, "X25519", ""), vulnerable(8, "ECDSA", "P-256"), vulnerable(5, "RSA", "")),
 			want: []string{
-				"Crypto  quantum-vulnerable: 28 uses (RSA 17, ECDSA P-256 8, X25519 3), 5 with unknown key size",
+				"Crypto  quantum-vulnerable: 28 uses (RSA 17, ECDSA P-256 8, X25519 3), 5 with unknown key size or curve",
 				"        vet report capability list --tag quantum-vulnerable",
 			},
 		},
@@ -108,6 +110,7 @@ func TestCryptoSummaryLine(t *testing.T) {
 				"Crypto  quantum-vulnerable: 1 use (ECDSA P-256 1)",
 				"        unknown algorithm: 2 uses",
 				"        vet report capability list --tag quantum-vulnerable",
+				"        vet report capability list --tag unknown",
 			},
 		},
 		{
@@ -124,6 +127,26 @@ func TestCryptoSummaryLine(t *testing.T) {
 			assert.Equal(t, tc.want, SummarizeCrypto(tc.findings, tc.caps).Lines())
 		})
 	}
+}
+
+func TestBrokenUsesThatTheTableCutsAreCounted(t *testing.T) {
+	fs := append(vulnerable(2, "RSA", "2048"), cryptoFinding(finding.CryptoBroken, "MD5", "", "", 9), cryptoFinding(finding.CryptoNotApproved, "DSA", "", "", 10))
+	s := SummarizeCrypto(fs, nil)
+	assert.Equal(t, 2, s.Broken)
+	s.BrokenHidden = 2
+	assert.Equal(t, []string{
+		"Crypto  broken or not approved: 2 uses, 2 not in the table",
+		"        quantum-vulnerable: 2 uses (RSA 2)",
+		"        vet report capability list --tag broken --tag not-approved",
+		"        vet report capability list --tag quantum-vulnerable",
+	}, s.Lines())
+}
+
+func TestRemovedCapabilityIsNotCounted(t *testing.T) {
+	gone := &report.Capability{ID: "crypto.by-name.hash", Change: model.ChangeRemoved, CryptoAssets: []report.CryptoAsset{{
+		Operation: "hash", Occurrences: []report.CryptoOccurrence{{}},
+	}}}
+	assert.Zero(t, SummarizeCrypto(nil, []*report.Capability{gone}).UnknownAlgorithm)
 }
 
 func asset(alg, param, op string, status finding.CryptoStatus, files ...string) report.CryptoAsset {

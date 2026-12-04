@@ -41,6 +41,17 @@ type CryptoSummary struct {
 	UnknownParameter int
 	// UnknownAlgorithm counts the calls whose algorithm vet does not know.
 	UnknownAlgorithm int
+	// Broken counts the open findings of a broken or a not approved use.
+	// They are not collapsed. BrokenHidden counts those of them that the
+	// table cuts, and a sink that lists each one sets Broken to 0.
+	Broken, BrokenHidden int
+}
+
+// Uncollapsed reports a broken or a not approved crypto finding. A table
+// never collapses it.
+func Uncollapsed(f *finding.Finding) bool {
+	return f.Family == finding.FamilyCrypto && f.Crypto != nil &&
+		(f.Crypto.Status == finding.CryptoBroken || f.Crypto.Status == finding.CryptoNotApproved)
 }
 
 // SummarizeCrypto counts the collapsed findings and the calls with an
@@ -49,6 +60,9 @@ func SummarizeCrypto(fs []*finding.Finding, caps []*report.Capability) CryptoSum
 	var s CryptoSummary
 	counts := map[string]int{}
 	for _, f := range fs {
+		if Uncollapsed(f) {
+			s.Broken++
+		}
 		if !Collapsed(f) {
 			continue
 		}
@@ -88,6 +102,13 @@ func cryptoLabel(c *finding.Crypto) string {
 // line, or nil when there is nothing to count.
 func (s CryptoSummary) Facts() []string {
 	var out []string
+	if s.Broken > 0 {
+		line := "broken or not approved: " + uses(s.Broken)
+		if s.BrokenHidden > 0 {
+			line += fmt.Sprintf(", %d not in the table", s.BrokenHidden)
+		}
+		out = append(out, line)
+	}
 	if s.Uses > 0 {
 		labels := make([]string, 0, maxCryptoLabels+1)
 		for _, c := range s.Vulnerable[:min(len(s.Vulnerable), maxCryptoLabels)] {
@@ -98,7 +119,7 @@ func (s CryptoSummary) Facts() []string {
 		}
 		line := fmt.Sprintf("quantum-vulnerable: %s (%s)", uses(s.Uses), strings.Join(labels, ", "))
 		if s.UnknownParameter > 0 {
-			line += fmt.Sprintf(", %d with unknown key size", s.UnknownParameter)
+			line += fmt.Sprintf(", %d with unknown key size or curve", s.UnknownParameter)
 		}
 		out = append(out, line)
 	}
@@ -108,16 +129,25 @@ func (s CryptoSummary) Facts() []string {
 	return out
 }
 
-// Command is the command that lists the uses of the summary.
-func (s CryptoSummary) Command() string {
-	if s.Uses > 0 {
-		return "vet report capability list --tag quantum-vulnerable"
+// Commands are the commands that list the uses that the table does not
+// show, one for each kind.
+func (s CryptoSummary) Commands() []string {
+	var out []string
+	if s.BrokenHidden > 0 {
+		out = append(out, "vet report capability list --tag broken --tag not-approved")
 	}
-	return "vet report capability list --tag unknown"
+	if s.Uses > 0 {
+		out = append(out, "vet report capability list --tag quantum-vulnerable")
+	}
+	if s.UnknownAlgorithm > 0 {
+		out = append(out, "vet report capability list --tag unknown")
+	}
+	return out
 }
 
 // Lines returns the crypto summary as the terminal shows it: the facts
-// after "Crypto", then the command, or nil when there is nothing to count.
+// after "Crypto", then the commands, or nil when there is nothing to
+// count.
 func (s CryptoSummary) Lines() []string {
 	const head, indent = "Crypto  ", "        "
 	facts := s.Facts()
@@ -125,7 +155,7 @@ func (s CryptoSummary) Lines() []string {
 		return nil
 	}
 	out := []string{head + facts[0]}
-	for _, f := range append(facts[1:], s.Command()) {
+	for _, f := range append(facts[1:], s.Commands()...) {
 		out = append(out, indent+f)
 	}
 	return out

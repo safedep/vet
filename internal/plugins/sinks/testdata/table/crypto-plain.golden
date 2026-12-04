@@ -9,9 +9,11 @@ High: 0
 | [LOW]    | f-b55adca1 | crypto-broken | src/cache.py | MD5 (hash) is broken | src/cache.py:3 |
 +----------+------------+---------------+--------------+----------------------+----------------+
 
-Crypto  quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size
+Crypto  broken or not approved: 1 use
+        quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size or curve
         unknown algorithm: 1 use
         vet report capability list --tag quantum-vulnerable
+        vet report capability list --tag unknown
 
 AI and crypto: 5 crypto
 

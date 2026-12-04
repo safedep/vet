@@ -95,7 +95,7 @@ analysis.
 
 `--preset NAME` applies a set of config keys as one layer. The layer sits above the defaults and
 below the managed file, the config file, the environment and the flags, so each of them can change a
-key of the preset. `vet config show --origin` names the layer as `preset NAME`. A key that the
+key of the preset. A key that the
 managed file locks keeps the value of the managed file. An unknown preset exits with code 2 and names
 the presets. The one preset is `cbom`, a crypto inventory:
 
@@ -111,15 +111,18 @@ the presets. The one preset is `cbom`, a crypto inventory:
 With `--preset cbom`, vet calls no SafeDep service, so the vulnerability, license and malware
 controls find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
 check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
-skipped the vulnerability, license, malware and action ref checks`. With a policy, vet also warns
-that a rule on the findings of those checks matches nothing. The report header names the preset in
+skipped the vulnerability, license, malware and action commit checks`. The report header names the preset in
 `header.scan.preset`, and the table shows the crypto table in place of the crypto summary line.
 
 vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
 SafeDep Threat Intel for its malware analysis. `plugins.insights.enabled: false` and
 `plugins.malysis.enabled: false` stop these calls. The controls that read the data then find nothing
 in it: the vulnerability, license, hygiene and reputation controls without Insights, and the malware
-control without Threat Intel.
+control without Threat Intel. A scan with either one off says so: stderr warns, the gate line and
+the table say which checks did not run, and the report lists the enrichers in `header.scan.skipped`.
+With both off and no other part of the scan that calls SafeDep Cloud, vet makes no workload
+identity exchange. With a policy rule that names a family of the skipped checks, as
+`finding.family == "malware"`, vet warns that the rule matches nothing.
 
 Each vulnerability finding gets a reach. It says how far the code of the project reaches the
 vulnerable package.

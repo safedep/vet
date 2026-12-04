@@ -7,9 +7,9 @@ exec vet scan . --preset cbom -o table --mode plain
 stdout 'Crypto: 3 uses in 1 file, 2 need action \(profile nist-ir-8547\)'
 stdout '\| broken +\| MD5 +\| hash +\| keys\.py:8'
 stdout '\| quantum-vulnerable +\| RSA-2048 +\| keygen +\| keys\.py:6'
-stdout '1 more use is acceptable: vet report capability list --tag cryptography'
+stdout '1 more use is acceptable: vet report capability list --tag acceptable'
 ! stdout 'Crypto  quantum-vulnerable'
-stderr 'Preset cbom: vet skipped the vulnerability, license, malware and action ref checks'
+stderr 'Preset cbom: vet skipped the vulnerability, license, malware and action commit checks'
 stub calls insights 0
 stub calls malysis 0
 
@@ -18,7 +18,7 @@ stderr 'INFO: preset name=cbom skipped=insights,malysis,actionrefs'
 stdout '"preset":"cbom"'
 
 exec vet scan . --preset cbom --policy $WORK/policy.yml -o json --mode plain
-stderr 'the preset cbom turns off the vulnerability, license, malware and action ref checks, so a policy rule on those findings matches nothing'
+stderr 'the preset cbom turns off the vulnerability, license, malware and action commit checks, so a policy rule on those findings matches nothing'
 
 -- policy.yml --
 version: 2

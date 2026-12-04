@@ -1,7 +1,8 @@
 # --preset cbom sets the crypto profile nist-ir-8547 and calls no SafeDep
 # service. A profile in the config file wins over the preset, and
 # plugins.malysis.enabled: true in the config file keeps the malware check.
-# An unknown preset exits 2 and names the presets.
+# An unknown preset exits 2 and names the presets. With a workload
+# identity the preset makes no credential exchange.
 cd proj
 exec vet scan . --preset cbom -o json --mode plain
 stdout '"crypto":\{"profile":"nist-ir-8547","rules_version":[0-9]+\}'
@@ -19,14 +20,34 @@ exec vet --config $WORK/malware.yml scan . --preset cbom -o json --mode plain
 ! stub calls malysis 0
 stub calls insights 0
 
+exec vet --config $WORK/crypto-off.yml scan . --preset cbom -o json --mode plain
+stderr 'the config sets the crypto profile nist-ir-8547, and plugins.crypto.enabled is false, so the scan judges no crypto use'
+
 execexit 2 vet scan . --preset sbom --mode plain
 stderr 'unknown preset "sbom": the presets are cbom'
+
+# With a workload identity, the preset makes no credential exchange,
+# because no part of the scan calls SafeDep Cloud.
+env SAFEDEP_TENANT_ID=acme.safedep.io
+env ACTIONS_ID_TOKEN_REQUEST_URL=$STUB_ID_TOKEN_URL
+env ACTIONS_ID_TOKEN_REQUEST_TOKEN=$STUB_ID_TOKEN_REQUEST_TOKEN
+env SAFEDEP_CLOUD_DATA_ADDR=$STUB_ADDR
+env INSECURE_GRPC_CLIENT_USE_INSECURE_TRANSPORT=true
+exec vet scan . --preset cbom -o json --mode plain
+stub calls idtoken 0
+stub calls exchange 0
+stub calls revoke 0
+stub calls insights 0
 
 -- nsa.yml --
 plugins:
   crypto:
     options:
       profile: nsa-2026-12
+-- crypto-off.yml --
+plugins:
+  crypto:
+    enabled: false
 -- malware.yml --
 plugins:
   malysis:

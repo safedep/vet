@@ -33,7 +33,7 @@ var presets = []Preset{
 	},
 }
 
-// Presets returns the presets in name order.
+// Presets returns the presets.
 func Presets() []Preset { return slices.Clone(presets) }
 
 // PresetNames returns the names of the presets, as "cbom".
