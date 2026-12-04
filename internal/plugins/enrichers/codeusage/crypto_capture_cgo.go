@@ -95,6 +95,11 @@ func captureSlots(b cryptoBlock, args []callgraph.CallArgument) map[string][]Slo
 	if b.CA != nil {
 		slots[slotCA] = &b.CA.Slot
 	}
+	if b.Checks != nil {
+		for i, c := range *b.Checks {
+			slots[argSlot(i)] = &slot{Index: &c.Index}
+		}
+	}
 	var out map[string][]SlotValue
 	for name, sl := range slots {
 		if sl == nil {

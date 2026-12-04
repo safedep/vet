@@ -62,3 +62,12 @@ def more(name, key, curve):
 def make_ca():
     rsa.generate_private_key(public_exponent=65537, key_size=2048)  # want: RSA 2048 keygen root
     return x509.BasicConstraints(ca=True, path_length=None)  # want: none
+
+
+def pick_hash(n):
+    hashalg = hashes.SHA256
+    if n == 384:
+        hashalg = hashes.SHA384
+    elif n == 512:
+        hashalg = hashes.SHA512
+    return hashalg()  # want: ? ? hash

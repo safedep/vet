@@ -66,6 +66,10 @@ AES-256-GCM encrypt, with every call that uses it. vet reads each value from the
 A value that vet does not know is absent, and the label of the asset says so, as `RSA (size ?)` or
 `unknown algorithm`. When the code can give two or more key sizes, vet keeps the smallest. When a
 value can be a literal or an unknown value, as `options.hashAlgo || 'sha256'`, vet does not know it.
+When the name of the algorithm can have two or more values, vet does not know the algorithm: a
+variable that a `switch` sets to `"DES"`, `"DESede"` or `"AES"`, or a call of a variable that holds
+`hashes.SHA256`, `hashes.SHA384` or `hashes.SHA512`. The call is one asset with the facts that all
+its values share, as the operation.
 
 A call that takes the algorithm by name from a variable, as `hashlib.new(name)`,
 `MessageDigest.getInstance(alg)` or `crypto.createCipheriv(alg, key, iv)`, gives an asset with an

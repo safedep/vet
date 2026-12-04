@@ -40,4 +40,19 @@ class Assets {
     KeyAgreement.getInstance(alg); // want: ? ? key-agree
     new SecretKeySpec(k, "AES"); // want: AES ? ?
   }
+
+  void severalNames(byte[] k, boolean legacy) throws Exception {
+    String alg = "DES";
+    if (legacy) {
+      alg = "DESede";
+    } else {
+      alg = "AES";
+    }
+    new SecretKeySpec(k, alg); // want: ? ? ?
+    String pair = "RSA";
+    if (legacy) {
+      pair = "DSA";
+    }
+    KeyPairGenerator.getInstance(pair); // want: ? ? keygen
+  }
 }

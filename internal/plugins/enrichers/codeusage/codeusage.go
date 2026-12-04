@@ -44,7 +44,7 @@ import (
 const Name = "codeusage"
 
 // Version changes when the mapping or the signatures change.
-const Version = "17"
+const Version = "18"
 
 // maxFiles bounds the files that a package usage lists.
 const maxFiles = 20

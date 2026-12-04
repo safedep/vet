@@ -47,6 +47,13 @@ func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 			f.parse(b.Parse.Parser, s)
 		}
 	}
+	if b.Checks != nil {
+		for i, c := range *b.Checks {
+			if !c.holds(m.Slots[argSlot(i)]) {
+				f.Algorithm = ""
+			}
+		}
+	}
 	if b.KeySize != nil {
 		if bits, ok := smallestBits(m.Slots[slotKeySize]); ok {
 			f.Parameter = strconv.Itoa(bits)
@@ -153,6 +160,21 @@ func oneString(vs []SlotValue) (string, bool) {
 	return out, len(vs) > 0
 }
 
+// holds reports whether the argument holds one literal, and the literal is
+// in the values of the args entry. A variable with two names, or a value
+// that is not a literal, does not tell the algorithm.
+func (c argCheck) holds(vs []SlotValue) bool {
+	if len(vs) == 0 {
+		return false
+	}
+	for _, v := range vs {
+		if !v.Literal || v.Text != vs[0].Text {
+			return false
+		}
+	}
+	return slices.Contains(c.Values, vs[0].Text)
+}
+
 // smallestBits returns the smallest key size of a slot. Each value must be
 // a literal number, so a function parameter makes the slot unknown.
 func smallestBits(vs []SlotValue) (int, bool) {
@@ -212,7 +234,13 @@ func unquote(s string) string {
 }
 
 // cryptoAssets keeps the crypto assets of one capability while group runs.
-type cryptoAssets map[string]*report.CryptoAsset
+type cryptoAssets map[string]*assetCalls
+
+// assetCalls is one asset with the set of its call sites.
+type assetCalls struct {
+	asset report.CryptoAsset
+	sites map[callSite]bool
+}
 
 // callSite is the place of one call. Two conditions can give one call two
 // callees, as SecretKeySpec and javax//crypto//spec//SecretKeySpec, so an
@@ -222,36 +250,93 @@ type callSite struct {
 	line, column int
 }
 
-// add adds the occurrence o of a match to the asset of its facts.
-func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
-	if m.Condition < 0 {
-		return
-	}
-	b, ok := blocks.effective(m.Signature.ID, m.ConditionLanguage, m.Condition)
-	if !ok {
-		return
-	}
-	f, ok := assetOf(m, b)
-	if !ok {
-		return
-	}
+// add adds the occurrence o of a match with the facts f to the asset of
+// its facts.
+func (as cryptoAssets) add(m Match, f assetFacts, o report.Occurrence) {
 	a := report.CryptoAsset{
 		Algorithm: f.Algorithm, Parameter: f.Parameter, KeyBits: f.KeyBits, Hash: f.Hash, Mode: f.Mode,
 		Padding: f.Padding, Operation: f.Operation, Root: f.Root,
 	}
 	key := a.Key()
-	if as[key] == nil {
+	ac := as[key]
+	if ac == nil {
 		a.Occurrences = []report.CryptoOccurrence{}
-		as[key] = &a
+		ac = &assetCalls{asset: a, sites: map[callSite]bool{}}
+		as[key] = ac
 	}
-	for _, o2 := range as[key].Occurrences {
-		if (callSite{o2.File, o2.Line, o2.Column}) == (callSite{o.File, o.Line, o.Column}) {
-			return
-		}
+	site := callSite{o.File, o.Line, o.Column}
+	if ac.sites[site] {
+		return
 	}
-	as[key].Occurrences = append(as[key].Occurrences, report.CryptoOccurrence{
+	ac.sites[site] = true
+	ac.asset.Occurrences = append(ac.asset.Occurrences, report.CryptoOccurrence{
 		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: cryptoTestFile(o.File, o.Language),
 	})
+}
+
+// callFacts gives the crypto facts of each match with an asset, by its
+// index in ms. A call site that two or more signatures match is one asset:
+// the first of the signatures in id order holds it, with the facts that
+// all the matches give. A name with several values, or a callee with
+// several targets, matches the signature of each one, so the algorithm of
+// the call is unknown.
+func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
+	out := map[int]assetFacts{}
+	bySite := map[callSite][]int{}
+	for i, m := range ms {
+		if m.Condition < 0 {
+			continue
+		}
+		b, ok := blocks.effective(m.Signature.ID, m.ConditionLanguage, m.Condition)
+		if !ok {
+			continue
+		}
+		f, ok := assetOf(m, b)
+		if !ok {
+			continue
+		}
+		out[i] = f
+		site := callSite{m.FilePath, m.Line, m.Column}
+		bySite[site] = append(bySite[site], i)
+	}
+	for _, idx := range bySite {
+		owner := ms[idx[0]].Signature.ID
+		for _, i := range idx[1:] {
+			owner = min(owner, ms[i].Signature.ID)
+		}
+		if owner == ms[idx[0]].Signature.ID && slices.IndexFunc(idx, func(i int) bool { return ms[i].Signature.ID != owner }) < 0 {
+			continue
+		}
+		shared := out[idx[0]]
+		for _, i := range idx[1:] {
+			shared = shared.common(out[i])
+		}
+		for _, i := range idx {
+			if ms[i].Signature.ID == owner {
+				out[i] = shared
+			} else {
+				delete(out, i)
+			}
+		}
+	}
+	return out
+}
+
+// common keeps the facts that f and o share.
+func (f assetFacts) common(o assetFacts) assetFacts {
+	keep := func(a, b string) string {
+		if a == b {
+			return a
+		}
+		return ""
+	}
+	out := assetFacts{
+		Algorithm: keep(f.Algorithm, o.Algorithm), Parameter: keep(f.Parameter, o.Parameter), Hash: keep(f.Hash, o.Hash),
+		Mode: keep(f.Mode, o.Mode), Padding: keep(f.Padding, o.Padding), Operation: keep(f.Operation, o.Operation),
+		NotSecurity: f.NotSecurity && o.NotSecurity, Root: f.Root && o.Root,
+	}
+	out.KeyBits = cryptonames.KeyBits(out.Parameter)
+	return out
 }
 
 // sorted returns the assets in key order, each with its occurrences in
@@ -261,11 +346,12 @@ func (as cryptoAssets) sorted() []report.CryptoAsset {
 		return nil
 	}
 	out := make([]report.CryptoAsset, 0, len(as))
-	for _, a := range as {
+	for _, ac := range as {
+		a := ac.asset
 		slices.SortFunc(a.Occurrences, func(x, y report.CryptoOccurrence) int {
 			return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line), cmp.Compare(x.Column, y.Column), cmp.Compare(x.Callee, y.Callee))
 		})
-		out = append(out, *a)
+		out = append(out, a)
 	}
 	slices.SortFunc(out, func(x, y report.CryptoAsset) int { return cmp.Compare(x.Key(), y.Key()) })
 	return out

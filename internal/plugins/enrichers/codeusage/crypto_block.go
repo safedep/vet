@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 
@@ -53,7 +54,22 @@ type cryptoBlock struct {
 	// Skip says that the condition gives no asset, as crypto/elliptic/*,
 	// which only makes a curve value.
 	Skip bool `yaml:"skip"`
+	// Checks are the args list of the condition. The signature file sets
+	// them in args, not in the block.
+	Checks *argChecks `yaml:"-"`
 }
+
+// argCheck is one entry of the args list of a condition: the call matches
+// when one value of the argument is in Values.
+type argCheck struct {
+	Index  int
+	Values []string
+}
+
+type argChecks []argCheck
+
+// argSlot is the slot name of the argument of the args entry i.
+func argSlot(i int) string { return "args/" + strconv.Itoa(i) }
 
 // slot names an argument of a call. Index and Keyword read with
 // callgraph.FindArgument. Property then reads a property of that
@@ -129,6 +145,7 @@ func (b cryptoBlock) with(o cryptoBlock) cryptoBlock {
 	b.NotSecurity = cmpOr(o.NotSecurity, b.NotSecurity)
 	b.CA = cmpOr(o.CA, b.CA)
 	b.Skip = b.Skip || o.Skip
+	b.Checks = cmpOr(o.Checks, b.Checks)
 	return b
 }
 
@@ -299,7 +316,38 @@ func takeCryptoBlocks(raw map[string]any, blocks cryptoBlocks) error {
 			if err := errors.Join(eff.validateEffective(), eff.checksParsedArgs(c)); err != nil {
 				return fmt.Errorf("signature %s, %s condition %d: %w", id, lang, i, err)
 			}
+			if checks := argsOf(c); len(checks) > 0 {
+				cond.Checks = &checks
+				blocks[blockKey{id: id, language: lang, condition: i}] = cond
+			}
 		}
 	}
 	return nil
+}
+
+// argsOf reads the args list of a raw condition. vet keeps the default
+// algorithm of a block only when the argument of each entry holds one
+// literal of its values. The matcher of safedep/code takes a call when any
+// value of the argument is in the list, so a variable with two names
+// matches the signature of each name.
+func argsOf(raw any) argChecks {
+	cm, _ := raw.(map[string]any)
+	args, _ := cm["args"].([]any)
+	var out argChecks
+	for _, a := range args {
+		am, _ := a.(map[string]any)
+		index, ok := am["index"].(int)
+		values, _ := am["values"].([]any)
+		if !ok || len(values) == 0 {
+			continue
+		}
+		c := argCheck{Index: index}
+		for _, v := range values {
+			if s, ok := v.(string); ok {
+				c.Values = append(c.Values, s)
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }

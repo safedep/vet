@@ -163,8 +163,9 @@ func group(matches []Match, blocks cryptoBlocks) map[string]*report.Capability {
 	}
 	out := map[string]*report.Capability{}
 	assets := map[string]cryptoAssets{}
+	facts := callFacts(matches, blocks)
 	seen := map[key]bool{}
-	for _, m := range matches {
+	for i, m := range matches {
 		s := m.Signature
 		c := out[s.ID]
 		if c == nil {
@@ -180,10 +181,14 @@ func group(matches []Match, blocks cryptoBlocks) map[string]*report.Capability {
 		}
 		seen[key{s.ID, o}] = true
 		c.Occurrences = append(c.Occurrences, o)
+		f, ok := facts[i]
+		if !ok {
+			continue
+		}
 		if assets[s.ID] == nil {
 			assets[s.ID] = cryptoAssets{}
 		}
-		assets[s.ID].add(m, blocks, o)
+		assets[s.ID].add(m, f, o)
 	}
 	for id, c := range out {
 		c.CryptoAssets = assets[id].sorted()

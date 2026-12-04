@@ -3,6 +3,7 @@
 package codeusage
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -233,4 +234,33 @@ func TestParseWithADefaultAlgorithmNeedsArgs(t *testing.T) {
 
 	_, err = readCrypto(t, sig("            args: [{index: 0, values: [\"\\\"AES\\\"\", \"\\\"AES/GCM/NoPadding\\\"\"]}]\n"))
 	assert.NoError(t, err)
+}
+
+// TestEachArgsListIsCaptured holds that each condition with an args list
+// and a crypto block captures the checked argument, so a variable with two
+// names never keeps the default algorithm of one signature.
+func TestEachArgsListIsCaptured(t *testing.T) {
+	set, err := loadSignatures()
+	require.NoError(t, err)
+	n := 0
+	for _, s := range set.signatures {
+		for lang, l := range s.GetLanguages() {
+			for i, c := range l.GetConditions() {
+				b, ok := set.blocks.effective(s.GetId(), lang, i)
+				if !ok || b.Skip || b.CA != nil {
+					continue
+				}
+				for _, a := range c.GetArgs() {
+					if len(a.GetValues()) == 0 {
+						continue
+					}
+					n++
+					require.NotNil(t, b.Checks, "%s %s condition %d has an args list and no check", s.GetId(), lang, i)
+					assert.True(t, slices.ContainsFunc(*b.Checks, func(ch argCheck) bool { return ch.Index == int(a.GetIndex()) && slices.Equal(ch.Values, a.GetValues()) }),
+						"%s %s condition %d does not capture argument %d", s.GetId(), lang, i, a.GetIndex())
+				}
+			}
+		}
+	}
+	assert.Greater(t, n, 100, "the signature files have args lists")
 }

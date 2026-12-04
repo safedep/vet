@@ -3,11 +3,13 @@ package codeusage
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/internal/crypto/rules"
+	"github.com/safedep/vet/v2/report"
 )
 
 func TestUnquote(t *testing.T) {
@@ -285,4 +287,97 @@ func TestCryptoTestFile(t *testing.T) {
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, cryptoTestFile(tc.file, tc.language), tc.file)
 	}
+}
+
+func TestAssetOfKeepsTheAlgorithmOnlyForOneCheckedLiteral(t *testing.T) {
+	aes := cryptoBlock{Algorithm: "AES", Checks: &argChecks{{Index: 1, Values: []string{`"AES"`, `"aes"`}}}}
+	cases := []struct {
+		name  string
+		slots map[string][]SlotValue
+		want  string
+	}{
+		{"one literal in the list", map[string][]SlotValue{argSlot(0): lit(`"AES"`)}, "AES"},
+		{"one literal twice", map[string][]SlotValue{argSlot(0): lit(`"AES"`, `"AES"`)}, "AES"},
+		{"two names", map[string][]SlotValue{argSlot(0): lit(`"AES"`, `"DES"`)}, ""},
+		{"a name that is not in the list", map[string][]SlotValue{argSlot(0): lit(`"Blowfish"`)}, ""},
+		{"a value that is not a literal", map[string][]SlotValue{argSlot(0): {{Text: "alg"}}}, ""},
+		{"no value", nil, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, ok := assetOf(Match{Slots: tc.slots}, aes)
+			require.True(t, ok)
+			assert.Equal(t, tc.want, f.Algorithm)
+		})
+	}
+}
+
+// severalBlocks are the blocks of three cipher signatures and three hash
+// signatures, as in the signature files.
+var severalBlocks = cryptoBlocks{
+	{id: "crypto.des", condition: -1}:    {Algorithm: "DES"},
+	{id: "crypto.3des", condition: -1}:   {Algorithm: "3DES"},
+	{id: "crypto.aes", condition: -1}:    {Algorithm: "AES"},
+	{id: "crypto.sha256", condition: -1}: {Algorithm: "SHA-256", Operation: "hash"},
+	{id: "crypto.sha384", condition: -1}: {Algorithm: "SHA-384", Operation: "hash"},
+	{id: "crypto.sha512", condition: -1}: {Algorithm: "SHA-512", Operation: "hash"},
+}
+
+func TestOneCallOfSeveralSignaturesIsOneAsset(t *testing.T) {
+	cases := []struct {
+		name  string
+		ids   []string
+		owner string
+		want  report.CryptoAsset
+	}{
+		{"a name with three values", []string{"crypto.des", "crypto.aes", "crypto.3des"}, "crypto.3des", report.CryptoAsset{}},
+		{"a callee with three values", []string{"crypto.sha512", "crypto.sha256", "crypto.sha384"}, "crypto.sha256", report.CryptoAsset{Operation: "hash"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var ms []Match
+			for _, id := range tc.ids {
+				ms = append(ms, cryptoMatch(id, "a.py", 3, 0, "", nil))
+			}
+			caps := group(ms, severalBlocks)
+			for _, id := range tc.ids {
+				require.NotNil(t, caps[id], "%s keeps its capability", id)
+				if id != tc.owner {
+					assert.Empty(t, caps[id].CryptoAssets, "%s gives no second asset for the call", id)
+				}
+			}
+			require.Len(t, caps[tc.owner].CryptoAssets, 1)
+			got := caps[tc.owner].CryptoAssets[0]
+			assert.Len(t, got.Occurrences, 1)
+			got.Occurrences = nil
+			assert.Equal(t, tc.want, got, "the asset has only the facts that each match gives")
+		})
+	}
+}
+
+func TestOneCallOfTwoSignaturesWithOneAlgorithmKeepsIt(t *testing.T) {
+	blocks := cryptoBlocks{
+		{id: "crypto.a", condition: -1}: {Algorithm: "MD5", Operation: "hash"},
+		{id: "crypto.b", condition: -1}: {Algorithm: "MD5", Operation: "hash"},
+	}
+	caps := group([]Match{cryptoMatch("crypto.b", "a.py", 3, 0, "", nil), cryptoMatch("crypto.a", "a.py", 3, 0, "", nil)}, blocks)
+	require.Len(t, caps["crypto.a"].CryptoAssets, 1)
+	assert.Equal(t, "MD5", caps["crypto.a"].CryptoAssets[0].Algorithm)
+	assert.Empty(t, caps["crypto.b"].CryptoAssets)
+}
+
+// TestGroupIsLinear holds the time of one asset with many calls. A scan of
+// the calls of each other occurrence took minutes for 200,000 calls.
+func TestGroupIsLinear(t *testing.T) {
+	const n = 200_000
+	ms := make([]Match, 0, n)
+	for i := range n {
+		ms = append(ms, cryptoMatch("crypto.md5", fmt.Sprintf("f%d.py", i/2000), i%2000+1, 0, "", nil))
+	}
+	start := time.Now()
+	c := group(ms, groupBlocks)["crypto.md5"]
+	took := time.Since(start)
+	require.Len(t, c.CryptoAssets, 1)
+	assert.Len(t, c.CryptoAssets[0].Occurrences, n)
+	assert.Less(t, took, 5*time.Second, "group of %d calls of one asset", n)
 }
