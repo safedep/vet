@@ -92,6 +92,12 @@ not in the report, and a diagnostic counts these files and tells how to give the
 `plugins.codeusage.enabled: false` turns off all code analysis. The code analysis needs a vet build with CGO. A static build scans with no code
 analysis.
 
+vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
+SafeDep Threat Intel for its malware analysis. `plugins.insights.enabled: false` and
+`plugins.malysis.enabled: false` stop these calls. The controls that read the data then find nothing
+in it: the vulnerability, license, hygiene and reputation controls without Insights, and the malware
+control without Threat Intel.
+
 Each vulnerability finding gets a reach. It says how far the code of the project reaches the
 vulnerable package.
 

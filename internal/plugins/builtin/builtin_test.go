@@ -20,11 +20,17 @@ func TestPluginsHaveUniqueSortedNames(t *testing.T) {
 	}
 	assert.True(t, slices.IsSorted(names))
 	assert.Len(t, slices.Compact(slices.Clone(names)), len(names), "no two plugins share a name")
-	for _, want := range []string{"dependency-cooldown", "lockfile", "codeusage", "cloud-inventory", "tenant-policy", "cyclonedx"} {
+	for _, want := range []string{"dependency-cooldown", "lockfile", "codeusage", "cloud-inventory", "tenant-policy", "cyclonedx", "insights", "malysis"} {
 		assert.Contains(t, names, want)
 	}
-	for _, none := range []string{"insights", "malysis"} {
-		assert.NotContains(t, names, none, "vet reads no plugins.%s section", none)
+}
+
+func TestSafeDepEnrichersAreSwitchesThatStartOn(t *testing.T) {
+	for _, name := range []string{"insights", "malysis"} {
+		p, ok := byName()[name]
+		require.True(t, ok, name)
+		assert.True(t, p.Switch, name)
+		assert.True(t, p.On, name)
 	}
 }
 

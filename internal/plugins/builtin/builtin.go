@@ -16,6 +16,8 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/controls"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/actionrefs"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/codeusage"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/insights"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/malysis"
 	"github.com/safedep/vet/v2/internal/plugins/sinks"
 	"github.com/safedep/vet/v2/plugin"
 )
@@ -53,6 +55,14 @@ func Plugins() []Plugin {
 			Name: actionrefs.Name, Switch: true, On: true,
 			Description: "Checks with the GitHub API that each action pinned to a commit uses a commit of its own repository.",
 		}, func(c plugin.Config) (*actionrefs.Enricher, error) { return actionrefs.New(c, nil, "") }),
+		fromFactory(config.Plugin{
+			Name: insights.Name, Switch: true, On: true,
+			Description: "Gets the vulnerabilities, licenses, popularity and OpenSSF Scorecard of each package from SafeDep Cloud. The vulnerability, license, hygiene and reputation controls read its data.",
+		}, noOptions),
+		fromFactory(config.Plugin{
+			Name: malysis.Name, Switch: true, On: true,
+			Description: "Gets the malware analysis of each package from SafeDep Threat Intel. The malware control reads its data.",
+		}, noOptions),
 		Plugin{
 			Plugin: config.Plugin{
 				Name: codeusage.Name, Switch: true, On: codeusage.Available(),
@@ -94,6 +104,12 @@ var byName = sync.OnceValue(func() map[string]config.Plugin {
 	}
 	return out
 })
+
+// noOptions builds a plugin with no options. An option is an error.
+func noOptions(c plugin.Config) (struct{}, error) {
+	var o struct{}
+	return o, c.Decode(&o)
+}
 
 func fromFactory[T any](p config.Plugin, build func(plugin.Config) (T, error)) Plugin {
 	return Plugin{

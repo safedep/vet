@@ -36,6 +36,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/actionrefs"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/codeusage"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/insights"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/malysis"
 	"github.com/safedep/vet/v2/internal/plugins/extractors"
 	"github.com/safedep/vet/v2/internal/plugins/sinks"
 	"github.com/safedep/vet/v2/internal/plugins/sources"
@@ -341,6 +342,8 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Credentials: creds, Workers: cfg.Scan.Concurrency, TTL: ttl,
 			CodeUsage:  codeOpts,
 			ActionRefs: refs,
+			NoInsights: !builtin.Enabled(cfg, insights.Name),
+			NoMalysis:  !builtin.Enabled(cfg, malysis.Name),
 		})
 		if err != nil {
 			return err

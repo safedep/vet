@@ -40,6 +40,11 @@ type Options struct {
 	CodeUsage *codeusage.Options
 	// ActionRefs turns on the actionrefs enricher.
 	ActionRefs *actionrefs.Enricher
+	// NoInsights and NoMalysis turn off the insights and the malysis
+	// enricher, as plugins.insights.enabled and plugins.malysis.enabled
+	// false do. With both off, Build dials no connection.
+	NoInsights bool
+	NoMalysis  bool
 }
 
 // Spec is one enricher with its cache identity.
@@ -77,7 +82,7 @@ func (s *Set) Close() error {
 // identity exchange of the run failed, the set has no SafeDep enricher.
 func Build(o Options) (*Set, error) {
 	set := &Set{}
-	if o.Credentials == nil || !o.Credentials.Refused() {
+	if (o.Credentials == nil || !o.Credentials.Refused()) && (!o.NoInsights || !o.NoMalysis) {
 		ep := grpcdial.Endpoint{URL: o.CommunityURL}
 		if o.Credentials != nil && !o.Credentials.Anonymous() {
 			var err error
@@ -90,13 +95,18 @@ func Build(o Options) (*Set, error) {
 			return nil, err
 		}
 		set.conns = append(set.conns, conn)
-		set.Specs = append(set.Specs,
-			Spec{Name: insights.Name, Version: insights.Version, TTL: o.TTL, Keep: insights.Keep, Plugin: insights.New(insightsv2grpc.NewInsightServiceClient(conn), o.Workers)},
-			Spec{
+		if !o.NoInsights {
+			set.Specs = append(set.Specs, Spec{
+				Name: insights.Name, Version: insights.Version, TTL: o.TTL, Keep: insights.Keep,
+				Plugin: insights.New(insightsv2grpc.NewInsightServiceClient(conn), o.Workers),
+			})
+		}
+		if !o.NoMalysis {
+			set.Specs = append(set.Specs, Spec{
 				Name: malysis.Name, Version: malysis.Version, TTL: min(o.TTL, malysis.MaxTTL), Keep: nonEmpty,
 				Plugin: malysis.New(malysisv1grpc.NewMalwareAnalysisServiceClient(conn), o.Workers),
-			},
-		)
+			})
+		}
 	}
 	if o.ActionRefs != nil {
 		// A pin with no data is not cached, so a later scan checks it again.

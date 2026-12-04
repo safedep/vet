@@ -872,6 +872,12 @@
   tier: P1
   guarantee: "vet config set with a typo exits 2 and suggests the closest key."
   labels: [config]
+- id: config/plugins/safedep-enrichers-off
+  title: "the insights and malysis switches stop the calls to SafeDep"
+  category: config
+  tier: P1
+  guarantee: "plugins.insights.enabled and plugins.malysis.enabled are true by default. With both false, a scan makes no insights and no malysis call and exits 0, and vet doctor says that each one is off. With only malysis off, the scan still calls insights."
+  labels: [config, enrichers]
 - id: config/plugins/switches
   title: "config lists the plugin switches and rejects plugin keys that vet does not read"
   category: config
