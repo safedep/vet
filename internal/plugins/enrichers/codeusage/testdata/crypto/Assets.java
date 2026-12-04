@@ -26,6 +26,7 @@ class Assets {
     KeyPairGenerator.getInstance("DSA"); // want: DSA ? keygen
     KeyPairGenerator.getInstance("ECDSA"); // want: ECDSA ? keygen
     Signature.getInstance("SHA1withRSA"); // want: RSA ? ? hash=SHA-1
+    Signature.getInstance("MD5withRSA"); // want: RSA ? ? hash=MD5
     Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding"); // want: RSA ? ? padding=OAEP
   }
 

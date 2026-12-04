@@ -146,7 +146,37 @@ func (e *profileError) Unwrap() error { return e.err }
 // the most severe status wins. On a tie, a row of the profile wins over a
 // row of its base, so the profile shows its own rule and fix. With no row,
 // the status is Unknown.
+//
+// A signature with a hash and no operation, as JCA SHA1withRSA, can sign or
+// verify. When the two give different statuses, the less severe one
+// holds.
 func (p *Profile) Judge(u Use) Verdict {
+	v := p.judge(u)
+	if !signsOrVerifies(u) {
+		return v
+	}
+	sign, verify := u, u
+	sign.Operation, verify.Operation = "sign", "verify"
+	s, r := p.judge(sign), p.judge(verify)
+	if rank(s.Status) > rank(r.Status) {
+		r = s
+	}
+	if r.Status == v.Status {
+		return v
+	}
+	return r
+}
+
+// signsOrVerifies reports a use of a signature algorithm with a hash and
+// no operation. An OAEP padding is an encryption.
+func signsOrVerifies(u Use) bool {
+	if u.Operation != "" || u.Hash == "" || u.Padding == "OAEP" {
+		return false
+	}
+	return u.Algorithm == "RSA" || u.Algorithm == "EC" || names.Primitive(u.Algorithm) == "signature"
+}
+
+func (p *Profile) judge(u Use) Verdict {
 	if u.KeyBits == 0 {
 		u.KeyBits = names.KeyBits(u.Parameter)
 	}

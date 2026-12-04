@@ -35,6 +35,10 @@ The report names the rules version in `header.scan.crypto.rules_version`.
   unknown key size is `quantum-vulnerable`, not `broken`.
 - A condition on a curve holds only for a curve. A key size, as 384, is not a curve.
 - An algorithm that fixes its curve, as X25519 or Ed25519, has its name as its parameter.
+- A signature with a hash and no operation, as `Signature.getInstance("SHA1withRSA")` in Java, can
+  sign or verify. vet judges it both ways. When the two statuses differ, the less severe one holds:
+  MD5 in a signature is `broken` both ways, and SHA-1 in a signature is `not-approved`. A use with
+  an OAEP padding is an encryption, not a signature.
 - A profile holds every rule of its base. So a stricter profile never gives a less severe status.
 
 ## Limits
@@ -45,6 +49,8 @@ The report names the rules version in `header.scan.crypto.rules_version`.
   signature for it.
 - NIST does not approve ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, BLAKE2 or BLAKE3, and no
   rule of the two profiles judges them. vet gives them the status `unknown`.
+- vet knows RIPEMD-160 and RC2, and gives them the status `unknown`. No NIST or IETF page that this
+  version cites states their status.
 - `nsa-2026-12` does not judge symmetric crypto. AES-128 and SHA-256 are `acceptable` under
   `nsa-2026-12` by the rules of its base, `nist-ir-8547`. The CNSA 2.0 table of the advisory asks
   for AES-256 and for SHA-384 or SHA-512.
@@ -82,17 +88,19 @@ The tables come from the code. `make golden` writes them.
 
 <!-- crypto-rules:table:start -->
 
-Rules version: 4
+Rules version: 5
 
 | Profile | Title | Base | Rules |
 | --- | --- | --- | --- |
-| `nist-ir-8547` | NIST IR 8547 |  | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1` |
-| `nsa-2026-12` | NSA advisory of December 2026 | `nist-ir-8547` | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1`, `nsa-2026-12/curves-key-agree`, `nsa-2026-12/curves-signature`, `nsa-2026-12/curves-ec`, `nsa-2026-12/eddsa`, `nsa-2026-12/dsa`, `nsa-2026-12/dh-modulus`, `nsa-2026-12/root-rsa` |
+| `nist-ir-8547` | NIST IR 8547 |  | `classical/md5`, `classical/md4`, `classical/md2`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1` |
+| `nsa-2026-12` | NSA advisory of December 2026 | `nist-ir-8547` | `classical/md5`, `classical/md4`, `classical/md2`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1`, `nsa-2026-12/curves-key-agree`, `nsa-2026-12/curves-signature`, `nsa-2026-12/curves-ec`, `nsa-2026-12/eddsa`, `nsa-2026-12/dsa`, `nsa-2026-12/dh-modulus`, `nsa-2026-12/root-rsa` |
 | `cnsa-2.0` | Reserved. This version of vet does not ship it. | | |
 
 | Rule | Match | Status | Deprecated after | Disallowed after | Source |
 | --- | --- | --- | --- | --- | --- |
 | `classical/md5` | algorithm in (MD5) | broken |  |  | [source](https://www.rfc-editor.org/rfc/rfc6151) |
+| `classical/md4` | algorithm in (MD4) | broken |  |  | [source](https://www.rfc-editor.org/rfc/rfc6150) |
+| `classical/md2` | algorithm in (MD2) | broken |  |  | [source](https://www.rfc-editor.org/rfc/rfc6149) |
 | `classical/md5-signature` | hash in (MD5) and operation in (sign, verify) | broken |  |  | [source](https://www.rfc-editor.org/rfc/rfc6151) |
 | `classical/hmac-md5` | algorithm in (HMAC) and hash in (MD5) | not-approved |  |  | [source](https://www.rfc-editor.org/rfc/rfc6151) |
 | `classical/sha1` | algorithm in (SHA-1) | broken |  |  | [source](https://doi.org/10.6028/NIST.IR.8547) |

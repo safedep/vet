@@ -89,6 +89,7 @@ var algorithmSpellings = [][]string{
 	{"3DES", "DESede", "TripleDES", "TDEA", "DES3"},
 	{"RC4", "ARC4", "ARCFOUR"},
 	{"Blowfish"},
+	{"RC2", "ARC2"},
 	{"ChaCha20"},
 	{"ChaCha20-Poly1305"},
 	{"XChaCha20-Poly1305"},

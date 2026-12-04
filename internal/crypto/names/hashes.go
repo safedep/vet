@@ -3,6 +3,8 @@ package names
 import "strings"
 
 var hashSpellings = [][]string{
+	{"MD2"},
+	{"MD4"},
 	{"MD5"},
 	{"SHA-1", "SHA1"},
 	{"SHA-224"},
@@ -21,6 +23,7 @@ var hashSpellings = [][]string{
 	{"BLAKE2b", "BLAKE2b512", "BLAKE2B-512"},
 	{"BLAKE2s", "BLAKE2s256", "BLAKE2S-256"},
 	{"BLAKE3"},
+	{"RIPEMD-160", "RIPEMD160", "RMD160"},
 }
 
 // hashModules hold the hash names of hashlib, pyca, PyCryptodome and the

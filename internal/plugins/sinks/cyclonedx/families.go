@@ -29,7 +29,7 @@ var cdxFamilies = map[string]string{
 	"SHA-224": "SHA-2", "SHA-256": "SHA-2", "SHA-384": "SHA-2", "SHA-512": "SHA-2", "SHA-512/224": "SHA-2", "SHA-512/256": "SHA-2",
 	"SHA3-224": "SHA-3", "SHA3-256": "SHA-3", "SHA3-384": "SHA-3", "SHA3-512": "SHA-3", "SHAKE128": "SHA-3", "SHAKE256": "SHA-3",
 	"BLAKE2b": "BLAKE2", "BLAKE2s": "BLAKE2", "Ed25519": "EdDSA", "Ed448": "EdDSA", "X25519": "ECDH", "X448": "ECDH",
-	"DH": "FFDH", "ChaCha20-Poly1305": "ChaCha20", "XChaCha20-Poly1305": "ChaCha20",
+	"DH": "FFDH", "RIPEMD-160": "RIPEMD", "ChaCha20-Poly1305": "ChaCha20", "XChaCha20-Poly1305": "ChaCha20",
 }
 
 // rsaFamilies are the RSA schemes of the registry, by operation and

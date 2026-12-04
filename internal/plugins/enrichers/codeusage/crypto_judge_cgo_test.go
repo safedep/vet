@@ -87,3 +87,29 @@ func TestRemovedCapabilityKeepsItsVerdict(t *testing.T) {
 	require.Len(t, caps[0].CryptoAssets, 1)
 	assert.Equal(t, finding.CryptoBroken, caps[0].CryptoAssets[0].Status, "a removed use keeps its status, so a report can say what the change removes")
 }
+
+// TestJCASignatureWithAWeakHashIsNotOnlyQuantumVulnerable holds the
+// status of Signature.getInstance with MD5 or SHA-1. The call cannot tell
+// sign from verify, so the less severe status of the two holds.
+func TestJCASignatureWithAWeakHashIsNotOnlyQuantumVulnerable(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "S.java", "import java.security.Signature;\nclass S {\n  void f() throws Exception {\n    Signature.getInstance(\"MD5withRSA\");\n    Signature.getInstance(\"SHA1withRSA\");\n    Signature.getInstance(\"SHA1withECDSA\");\n  }\n}\n")
+	p, err := rules.ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	o := Options{Crypto: p}
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	require.NoError(t, err)
+	got := map[int]string{}
+	for _, c := range caps {
+		for _, a := range c.CryptoAssets {
+			for _, oc := range a.Occurrences {
+				got[oc.Line] = string(a.Status) + " " + a.Rule
+			}
+		}
+	}
+	assert.Equal(t, map[int]string{
+		4: "broken classical/md5-signature",
+		5: "not-approved classical/sha1-verify",
+		6: "not-approved classical/sha1-verify",
+	}, got)
+}

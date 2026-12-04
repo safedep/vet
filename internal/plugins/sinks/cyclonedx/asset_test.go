@@ -293,7 +293,7 @@ func TestFamilyOfEachCanonicalAlgorithm(t *testing.T) {
 		"AES": "AES", "DES": "DES", "3DES": "3DES", "RC4": "RC4", "Blowfish": "Blowfish", "ChaCha20": "ChaCha20",
 		"ChaCha20-Poly1305": "ChaCha20", "XChaCha20-Poly1305": "ChaCha20", "HMAC": "HMAC", "CMAC": "CMAC",
 		"Poly1305": "Poly1305", "PBKDF2": "PBKDF2", "HKDF": "HKDF", "scrypt": "scrypt", "bcrypt": "bcrypt", "Argon2": "Argon2",
-		"MD5": "MD5", "SHA-1": "SHA-1", "SHA-224": "SHA-2", "SHA-256": "SHA-2", "SHA-384": "SHA-2", "SHA-512": "SHA-2",
+		"MD2": "MD2", "MD4": "MD4", "MD5": "MD5", "SHA-1": "SHA-1", "RIPEMD-160": "RIPEMD", "RC2": "RC2", "SHA-224": "SHA-2", "SHA-256": "SHA-2", "SHA-384": "SHA-2", "SHA-512": "SHA-2",
 		"SHA-512/224": "SHA-2", "SHA-512/256": "SHA-2", "SHA3-224": "SHA-3", "SHA3-256": "SHA-3", "SHA3-384": "SHA-3",
 		"SHA3-512": "SHA-3", "SHAKE128": "SHA-3", "SHAKE256": "SHA-3", "BLAKE2b": "BLAKE2", "BLAKE2s": "BLAKE2", "BLAKE3": "BLAKE3",
 	}
@@ -306,7 +306,7 @@ func TestFamilyOfEachCanonicalAlgorithm(t *testing.T) {
 
 func TestDigestLengthOfEachHash(t *testing.T) {
 	want := map[string]string{
-		"MD5": "128", "SHA-1": "160", "SHA-224": "224", "SHA-256": "256", "SHA-384": "384", "SHA-512": "512",
+		"MD2": "128", "MD4": "128", "MD5": "128", "SHA-1": "160", "RIPEMD-160": "160", "SHA-224": "224", "SHA-256": "256", "SHA-384": "384", "SHA-512": "512",
 		"SHA-512/224": "224", "SHA-512/256": "256", "SHA3-224": "224", "SHA3-256": "256", "SHA3-384": "384", "SHA3-512": "512",
 		"SHAKE128": "128", "SHAKE256": "256", "BLAKE2b": "", "BLAKE2s": "", "BLAKE3": "",
 	}

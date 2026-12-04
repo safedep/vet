@@ -31,7 +31,7 @@ var aeModes = map[string]bool{"GCM": true, "CCM": true, "OCB": true, "EAX": true
 // digestBits are the digest lengths of the hashes with one length. The
 // CycloneDX parameterSetIdentifier of a hash is its digest length.
 var digestBits = map[string]string{
-	"MD5": "128", "SHA-1": "160", "SHA-224": "224", "SHA-256": "256", "SHA-384": "384", "SHA-512": "512",
+	"MD2": "128", "MD4": "128", "MD5": "128", "SHA-1": "160", "RIPEMD-160": "160", "SHA-224": "224", "SHA-256": "256", "SHA-384": "384", "SHA-512": "512",
 	"SHA-512/224": "224", "SHA-512/256": "256", "SHA3-224": "224", "SHA3-256": "256", "SHA3-384": "384",
 	"SHA3-512": "512", "SHAKE128": "128", "SHAKE256": "256",
 }

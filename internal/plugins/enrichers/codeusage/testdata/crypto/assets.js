@@ -13,6 +13,7 @@ import { sha256 } from '@noble/hashes/sha256';
 export function assets(data, key, iv, alg) {
   crypto.createHash('sha384').update(data); // want: SHA-384 ? hash
   crypto.createHash('blake2b512'); // want: BLAKE2b ? hash
+  crypto.createHash('md4'); // want: MD4 ? hash
   blake2s(data); // want: BLAKE2s ? hash
   blake3(data); // want: BLAKE3 ? hash
   crypto.createHmac('md5', key); // want: HMAC ? mac hash=MD5

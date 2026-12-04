@@ -95,6 +95,16 @@ var judgeCases = []judgeCase{
 	{name: "EC with no curve", use: Use{Algorithm: "EC", Operation: "keygen"}, profile: nsa, status: QuantumVulnerable, rule: "ir8547/ec"},
 	{name: "algorithm with no row", use: Use{Algorithm: "PBKDF2", Operation: "kdf"}, profile: nist, status: Unknown},
 	{name: "empty use", use: Use{}, profile: nsa, status: Unknown},
+	{name: "JCA MD5withRSA with no operation", use: Use{Algorithm: "RSA", Hash: "MD5"}, profile: nist, status: Broken, rule: "classical/md5-signature"},
+	{name: "JCA SHA1withRSA with no operation", use: Use{Algorithm: "RSA", Hash: "SHA-1"}, profile: nist, status: NotApproved, rule: "classical/sha1-verify"},
+	{name: "JCA SHA1withECDSA with no operation", use: Use{Algorithm: "ECDSA", Hash: "SHA-1"}, profile: nist, status: NotApproved, rule: "classical/sha1-verify"},
+	{name: "JCA SHA1withECDSA with no operation under nsa", use: Use{Algorithm: "ECDSA", Parameter: "P-384", Hash: "SHA-1"}, profile: nsa, status: NotApproved, rule: "classical/sha1-verify"},
+	{name: "RSA OAEP with SHA-1 is no signature", use: Use{Algorithm: "RSA", Hash: "SHA-1", Padding: "OAEP"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/rsa"},
+	{name: "RSA with SHA-256 and no operation", use: Use{Algorithm: "RSA", Hash: "SHA-256"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/rsa"},
+	{name: "MD4", use: Use{Algorithm: "MD4", Operation: "hash"}, profile: nist, status: Broken, rule: "classical/md4"},
+	{name: "MD2", use: Use{Algorithm: "MD2", Operation: "hash"}, profile: nsa, status: Broken, rule: "classical/md2"},
+	{name: "RIPEMD-160 has no row", use: Use{Algorithm: "RIPEMD-160", Operation: "hash"}, profile: nist, status: Unknown},
+	{name: "RC2 has no row", use: Use{Algorithm: "RC2", Operation: "encrypt"}, profile: nist, status: Unknown},
 }
 
 func TestJudge(t *testing.T) {

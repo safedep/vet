@@ -8,7 +8,7 @@ var primitives = map[string]string{
 	"ML-DSA": "signature", "SLH-DSA": "signature", "LMS": "signature", "XMSS": "signature",
 	"DH": "key-agree", "ECDH": "key-agree", "X25519": "key-agree", "X448": "key-agree",
 	"ML-KEM": "kem", "X25519MLKEM768": "kem",
-	"AES": "block-cipher", "DES": "block-cipher", "3DES": "block-cipher", "Blowfish": "block-cipher",
+	"AES": "block-cipher", "DES": "block-cipher", "3DES": "block-cipher", "Blowfish": "block-cipher", "RC2": "block-cipher",
 	"RC4": "stream-cipher", "ChaCha20": "stream-cipher",
 	"ChaCha20-Poly1305": "ae", "XChaCha20-Poly1305": "ae",
 	"HMAC": "mac", "CMAC": "mac", "Poly1305": "mac",
