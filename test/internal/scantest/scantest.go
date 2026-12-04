@@ -16,19 +16,29 @@ import (
 	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 	"github.com/safedep/vet/v2/internal/engine"
 	"github.com/safedep/vet/v2/internal/plugins/controls"
+	"github.com/safedep/vet/v2/internal/plugins/controls/crypto"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/codeusage"
 	"github.com/safedep/vet/v2/internal/plugins/extractors"
 	"github.com/safedep/vet/v2/internal/plugins/sources"
 	"github.com/safedep/vet/v2/internal/plugins/sources/endpoint"
 	"github.com/safedep/vet/v2/internal/state"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
-type allEnabled struct{}
+// pluginOptions turns each plugin on, with the options of its name.
+type pluginOptions map[string]map[string]any
 
-func (allEnabled) PluginEnabled(string) bool           { return true }
-func (allEnabled) PluginOrigin(string, string) string  { return "" }
-func (allEnabled) PluginOptions(string) map[string]any { return map[string]any{} }
+func (pluginOptions) PluginEnabled(string) bool          { return true }
+func (pluginOptions) PluginOrigin(string, string) string { return "" }
+func (p pluginOptions) PluginOptions(name string) map[string]any {
+	if o, ok := p[name]; ok {
+		return o
+	}
+	return map[string]any{}
+}
 
 // Directory returns the source of a directory scan of dir.
 func Directory(t *testing.T, dir string) plugin.Source {
@@ -59,8 +69,40 @@ func Scan(t *testing.T, src plugin.Source) []*finding.Finding {
 // scan.
 func ScanAgainst(t *testing.T, src plugin.Source, base string) []*finding.Finding {
 	t.Helper()
+	return run(t, src, base, nil, nil, nil).Findings
+}
+
+// CryptoResult is the output of a crypto scan.
+type CryptoResult struct {
+	Findings     []*finding.Finding
+	Capabilities []*report.Capability
+}
+
+// ScanCrypto runs the extractors, the codeusage enricher and the built-in
+// controls on src with a crypto profile, as vet scan does with
+// plugins.crypto.options.profile and no SafeDep enricher. base is the base
+// ref of a pull request scan, or "" for a full scan.
+func ScanCrypto(t *testing.T, src plugin.Source, profile, base string) CryptoResult {
+	t.Helper()
+	opts := pluginOptions{crypto.Name: {"profile": profile}}
+	p, err := crypto.ProfileOf(plugin.MapConfig(opts[crypto.Name]))
+	require.NoError(t, err)
+	set, err := enrichers.Build(enrichers.Options{CodeUsage: &codeusage.Options{BaseRef: base, Crypto: p}, NoInsights: true, NoMalysis: true})
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, set.Close()) }()
+	var es []engine.Enricher
+	for _, spec := range set.Specs {
+		es = append(es, engine.Enricher{Name: spec.Name, Version: spec.Version, TTL: spec.TTL, Plugin: spec.Plugin, Local: spec.Local, Keep: spec.Keep, Whole: spec.Whole})
+	}
+	return run(t, src, base, opts, es, crypto.Info(p))
+}
+
+// run runs a scan in the test process and returns its findings and
+// capabilities.
+func run(t *testing.T, src plugin.Source, base string, opts pluginOptions, es []engine.Enricher, info *report.CryptoInfo) CryptoResult {
+	t.Helper()
 	ctx := context.Background()
-	built, err := controls.Build(allEnabled{})
+	built, err := controls.Build(opts)
 	require.NoError(t, err)
 	cs := make([]engine.Control, 0, len(built))
 	for _, c := range built {
@@ -70,16 +112,20 @@ func ScanAgainst(t *testing.T, src plugin.Source, base string) []*finding.Findin
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, store.Close()) }()
 	res, err := engine.Run(ctx, engine.Options{
-		Store: store, Source: src, Controls: cs,
+		Store: store, Source: src, Controls: cs, Enrichers: es, Crypto: info,
 		Extractors:  func(plugin.ArtifactKind) ([]plugin.Extractor, error) { return extractors.For(model.PackagesDeclared) },
 		OptionsHash: "scantest", VetVersion: "test", BatchSize: 10, BaseRef: base,
 	})
 	require.NoError(t, err)
 	defer func() { assert.NoError(t, res.Scan.Close()) }()
-	var out []*finding.Finding
+	var out CryptoResult
 	for f, err := range res.Scan.Findings(ctx, plugin.FindingQuery{}) {
 		require.NoError(t, err)
-		out = append(out, f)
+		out.Findings = append(out.Findings, f)
+	}
+	for c, err := range res.Scan.Capabilities(ctx) {
+		require.NoError(t, err)
+		out.Capabilities = append(out.Capabilities, c)
 	}
 	return out
 }
