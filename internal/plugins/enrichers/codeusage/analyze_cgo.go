@@ -259,7 +259,7 @@ type graphAnalyzer interface {
 }
 
 func newFilePlugin() (*filePlugin, error) {
-	sigs, err := loadSignatures()
+	set, err := loadSignatures()
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func newFilePlugin() (*filePlugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	matcher, err := callgraph.NewSignatureMatcher(sigs)
+	matcher, err := callgraph.NewSignatureMatcher(set.signatures)
 	if err != nil {
 		return nil, err
 	}

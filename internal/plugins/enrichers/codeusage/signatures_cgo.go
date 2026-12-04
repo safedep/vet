@@ -30,8 +30,14 @@ type signatureFile struct {
 	Signatures []map[string]any `yaml:"signatures"`
 }
 
+// signatureSet holds the call graph signatures and their crypto blocks.
+type signatureSet struct {
+	signatures []*callgraphv1.Signature
+	blocks     cryptoBlocks
+}
+
 // loadSignatures reads and checks the embedded signatures once.
-var loadSignatures = sync.OnceValues(func() ([]*callgraphv1.Signature, error) {
+var loadSignatures = sync.OnceValues(func() (*signatureSet, error) {
 	return readSignatures(signatureFiles)
 })
 
@@ -55,9 +61,11 @@ var signaturesHash = sync.OnceValues(func() (string, error) {
 })
 
 // readSignatures reads every signature file of fsys. The YAML keys are the
-// JSON names of the protobuf message, so protojson decodes each signature.
-func readSignatures(fsys fs.FS) ([]*callgraphv1.Signature, error) {
+// JSON names of the protobuf message, so protojson decodes each signature
+// after readSignatures takes out its crypto blocks.
+func readSignatures(fsys fs.FS) (*signatureSet, error) {
 	var out []*callgraphv1.Signature
+	blocks := cryptoBlocks{}
 	seen := map[string]string{}
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || (path.Ext(p) != ".yaml" && path.Ext(p) != ".yml") {
@@ -72,6 +80,9 @@ func readSignatures(fsys fs.FS) ([]*callgraphv1.Signature, error) {
 			return fmt.Errorf("%s: %w", p, err)
 		}
 		for _, raw := range file.Signatures {
+			if err := takeCryptoBlocks(raw, blocks); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
 			b, err := json.Marshal(raw)
 			if err != nil {
 				return fmt.Errorf("%s: %w", p, err)
@@ -94,7 +105,7 @@ func readSignatures(fsys fs.FS) ([]*callgraphv1.Signature, error) {
 	if err := callgraph.ValidateSignatures(out); err != nil {
 		return nil, fmt.Errorf("invalid signature: %w", err)
 	}
-	return out, nil
+	return &signatureSet{signatures: out, blocks: blocks}, nil
 }
 
 func signatureOf(s *callgraphv1.Signature) Signature {
