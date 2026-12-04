@@ -9,7 +9,7 @@ reportcheck stdout
 jsonq stdout records.0.capability.id crypto.tls
 jsonq stdout records.0.capability.occurrences.len 2
 jsonq stdout records.0.capability.occurrences.0.callee crypto//tls//Dial
-! jsonq stdout records.0.capability.occurrences.0.kind literal
+stdout '"callee":"crypto//tls//Dial"}'
 jsonq stdout records.0.capability.occurrences.1.callee crypto//tls//Config
 jsonq stdout records.0.capability.occurrences.1.line 6
 jsonq stdout records.0.capability.occurrences.1.kind literal
