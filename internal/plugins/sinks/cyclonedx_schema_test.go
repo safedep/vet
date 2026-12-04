@@ -33,6 +33,7 @@ func TestCycloneDXMatchesSchema(t *testing.T) {
 		"sample":       plugintest.SampleReport,
 		"pull-request": pullRequest,
 		"clean":        clean,
+		"crypto":       plugintest.CryptoReport,
 	}
 	for name, build := range reports {
 		t.Run(name, func(t *testing.T) {

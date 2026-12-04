@@ -24,6 +24,20 @@ directory as SBOMs, so a `bom.json` in the project becomes part of the next scan
 The `cyclonedx` report holds each AI capability as a component and each crypto capability as a
 `cryptographic-asset`. The format is CycloneDX 1.7.
 
+Each crypto asset of a crypto capability is a `cryptographic-asset` component nested under the
+component of its capability. Its `bom-ref` is `xbom:<signature id>/` and the asset key with `/`
+between the parts, as `xbom:crypto.rsa/RSA/2048////keygen/`. Its algorithm properties hold:
+
+- `primitive`, and `algorithmFamily` when the CycloneDX registry has the family. RSA has a family
+  only with a scheme, as `RSASSA-PSS` for a PSS signature.
+- `parameterSetIdentifier` for a key size or a parameter set, or `ellipticCurve` for a curve.
+- `mode`, `padding` and `cryptoFunctions` from the operation.
+- `classicalSecurityLevel` and `nistQuantumSecurityLevel` when vet knows them.
+
+The evidence lists each call of the asset. The properties hold the tags of the capability, the
+library, and with a crypto profile the status, the rule and the profile. A capability with no crypto
+asset keeps its component as it was.
+
 ## Crypto assets
 
 A crypto capability also holds its crypto assets in the JSON report (`crypto_assets`). A crypto asset

@@ -450,7 +450,7 @@
   title: "--preset cbom prints the crypto inventory and calls no SafeDep service"
   category: controls
   tier: P1
-  guarantee: "vet scan . --preset cbom prints the crypto table with the heading of uses, files and uses that need action, one row for each asset that is not acceptable, and a hint for the acceptable uses. stderr names the checks that the preset skipped, the agent mode prints one INFO line, and a policy gives a warning. The scan calls no SafeDep service."
+  guarantee: "vet scan . --preset cbom prints the crypto table with the heading of uses, files and uses that need action, one row for each asset that is not acceptable, and a hint for the acceptable uses. stderr names the checks that the preset skipped, the agent mode prints one INFO line, and a policy rule on a skipped check gives a warning. --report cyclonedx=FILE writes one cryptographic-asset component for each crypto asset, nested under its capability, with parameterSetIdentifier and the rule. The scan calls no SafeDep service."
   labels: [controls, crypto, scan]
 - id: controls/crypto/not-security
   title: "a crypto call that is not a security use gives an info finding"

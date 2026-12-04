@@ -39,6 +39,72 @@
           "value": "hash"
         }
       ],
+      "components": [
+        {
+          "bom-ref": "xbom:crypto.by-name.hash//////hash/",
+          "type": "cryptographic-asset",
+          "name": "unknown algorithm (hash)",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "hash"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "stdlib"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "unknown"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": ""
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/digest.py",
+                "line": 5,
+                "offset": 5,
+                "symbol": "hashlib//new"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "unknown",
+              "cryptoFunctions": [
+                "digest"
+              ]
+            }
+          }
+        }
+      ],
       "evidence": {
         "identity": [
           {
@@ -83,6 +149,76 @@
         {
           "name": "safedep:tag",
           "value": "signature"
+        }
+      ],
+      "components": [
+        {
+          "bom-ref": "xbom:crypto.ecdsa/ECDSA/P-256////keygen/",
+          "type": "cryptographic-asset",
+          "name": "ECDSA P-256",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "signature"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "cryptography 43.0.1"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "quantum-vulnerable"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": "ir8547/ecdsa"
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/keys.py",
+                "line": 20,
+                "offset": 5,
+                "symbol": "ec//generate_private_key"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "signature",
+              "algorithmFamily": "ECDSA",
+              "ellipticCurve": "nist/P-256",
+              "cryptoFunctions": [
+                "keygen"
+              ],
+              "classicalSecurityLevel": 128,
+              "nistQuantumSecurityLevel": 0
+            }
+          }
         }
       ],
       "evidence": {
@@ -136,6 +272,77 @@
           "value": "weak"
         }
       ],
+      "components": [
+        {
+          "bom-ref": "xbom:crypto.md5/MD5/////hash/",
+          "type": "cryptographic-asset",
+          "name": "MD5",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "hash"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "weak"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "stdlib"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "broken"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": "classical/md5"
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/cache.py",
+                "line": 3,
+                "offset": 5,
+                "symbol": "hashlib//md5"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "hash",
+              "algorithmFamily": "MD5",
+              "cryptoFunctions": [
+                "digest"
+              ]
+            }
+          }
+        }
+      ],
       "evidence": {
         "identity": [
           {
@@ -181,6 +388,146 @@
         {
           "name": "safedep:tag",
           "value": "signature"
+        }
+      ],
+      "components": [
+        {
+          "bom-ref": "xbom:crypto.rsa/RSA/////sign/",
+          "type": "cryptographic-asset",
+          "name": "RSA (size ?)",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "signature"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "cryptography 43.0.1"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "quantum-vulnerable"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": "ir8547/rsa"
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/sign.py",
+                "line": 7,
+                "offset": 5,
+                "symbol": "rsa//sign"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "signature",
+              "cryptoFunctions": [
+                "sign"
+              ],
+              "nistQuantumSecurityLevel": 0
+            }
+          }
+        },
+        {
+          "bom-ref": "xbom:crypto.rsa/RSA/2048////keygen/",
+          "type": "cryptographic-asset",
+          "name": "RSA-2048",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "signature"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "cryptography 43.0.1"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "quantum-vulnerable"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": "ir8547/rsa"
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/keys.py",
+                "line": 4,
+                "offset": 5,
+                "symbol": "rsa//generate_private_key"
+              },
+              {
+                "location": "src/keys.py",
+                "line": 12,
+                "offset": 5,
+                "symbol": "rsa//generate_private_key"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "pke",
+              "parameterSetIdentifier": "2048",
+              "cryptoFunctions": [
+                "keygen"
+              ],
+              "classicalSecurityLevel": 112,
+              "nistQuantumSecurityLevel": 0
+            }
+          }
         }
       ],
       "evidence": {
@@ -239,6 +586,73 @@
         {
           "name": "safedep:tag",
           "value": "hash"
+        }
+      ],
+      "components": [
+        {
+          "bom-ref": "xbom:crypto.sha256/SHA-256/////hash/",
+          "type": "cryptographic-asset",
+          "name": "SHA-256",
+          "properties": [
+            {
+              "name": "safedep:tag",
+              "value": "cryptography"
+            },
+            {
+              "name": "safedep:tag",
+              "value": "hash"
+            },
+            {
+              "name": "safedep:crypto:library",
+              "value": "stdlib"
+            },
+            {
+              "name": "safedep:crypto:status",
+              "value": "acceptable"
+            },
+            {
+              "name": "safedep:crypto:rule",
+              "value": "ir8547/sha2"
+            },
+            {
+              "name": "safedep:crypto:profile",
+              "value": "nist-ir-8547"
+            }
+          ],
+          "evidence": {
+            "identity": [
+              {
+                "field": "name",
+                "methods": [
+                  {
+                    "technique": "source-code-analysis",
+                    "confidence": 1
+                  }
+                ],
+                "tools": [
+                  "vet"
+                ]
+              }
+            ],
+            "occurrences": [
+              {
+                "location": "src/cache.py",
+                "line": 9,
+                "offset": 5,
+                "symbol": "hashlib//sha256"
+              }
+            ]
+          },
+          "cryptoProperties": {
+            "assetType": "algorithm",
+            "algorithmProperties": {
+              "primitive": "hash",
+              "algorithmFamily": "SHA-2",
+              "cryptoFunctions": [
+                "digest"
+              ]
+            }
+          }
         }
       ],
       "evidence": {
