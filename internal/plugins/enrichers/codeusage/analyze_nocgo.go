@@ -19,3 +19,7 @@ func newAnalyzer(Options) Analyzer {
 
 // Available reports that this build has code analysis.
 func Available() bool { return false }
+
+// signatureBlocks returns no crypto block: a build with no CGO has no
+// code analysis, so it has no match.
+func signatureBlocks() (cryptoBlocks, error) { return nil, nil }

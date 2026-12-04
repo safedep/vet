@@ -36,7 +36,11 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if err := e.load(ctx); err != nil {
 		return nil, err
 	}
-	head := group(e.matches)
+	blocks, err := signatureBlocks()
+	if err != nil {
+		return nil, err
+	}
+	head := group(e.matches, blocks)
 	if e.o.BaseRef == "" {
 		return sortedCapabilities(head), nil
 	}
@@ -44,7 +48,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if err != nil {
 		return nil, err
 	}
-	base := group(baseMatches)
+	base := group(baseMatches, blocks)
 	for id, c := range head {
 		c.Change = model.ChangeAdded
 		if base[id] != nil {
@@ -138,13 +142,16 @@ func skippedPath(rel string) bool {
 
 // group makes one capability of the matches of each signature, with each
 // call once, in file and line order. The calls come before the literals,
-// whose kind sorts after the empty kind, so the cap keeps the calls.
-func group(matches []Match) map[string]*report.Capability {
+// whose kind sorts after the empty kind, so the cap keeps the calls. A
+// capability of a signature with a crypto block also gets its crypto
+// assets, with every call and no cap.
+func group(matches []Match, blocks cryptoBlocks) map[string]*report.Capability {
 	type key struct {
 		id string
 		report.Occurrence
 	}
 	out := map[string]*report.Capability{}
+	assets := map[string]cryptoAssets{}
 	seen := map[key]bool{}
 	for _, m := range matches {
 		s := m.Signature
@@ -162,8 +169,13 @@ func group(matches []Match) map[string]*report.Capability {
 		}
 		seen[key{s.ID, o}] = true
 		c.Occurrences = append(c.Occurrences, o)
+		if assets[s.ID] == nil {
+			assets[s.ID] = cryptoAssets{}
+		}
+		assets[s.ID].add(m, blocks, o)
 	}
-	for _, c := range out {
+	for id, c := range out {
+		c.CryptoAssets = assets[id].sorted()
 		slices.SortFunc(c.Occurrences, func(a, b report.Occurrence) int {
 			return cmp.Or(
 				cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line),

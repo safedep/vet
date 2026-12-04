@@ -1,0 +1,176 @@
+package codeusage
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestUnquote(t *testing.T) {
+	cases := map[string]string{
+		`"AES/ECB/PKCS5Padding"`: "AES/ECB/PKCS5Padding",
+		`'sha1'`:                 "sha1",
+		"`P-256`":                "P-256",
+		`2048`:                   "2048",
+		`"`:                      `"`,
+		`'x"`:                    `'x"`,
+		`""`:                     "",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, unquote(in), in)
+	}
+}
+
+func idx(i int) *int { return &i }
+
+func lit(texts ...string) []SlotValue {
+	out := make([]SlotValue, 0, len(texts))
+	for _, s := range texts {
+		out = append(out, SlotValue{Text: s, Literal: true})
+	}
+	return out
+}
+
+func TestAssetOf(t *testing.T) {
+	rsa := cryptoBlock{Algorithm: "RSA", Operation: "keygen", KeySize: &slot{Index: idx(1), Keyword: "key_size"}}
+	ecdsa := cryptoBlock{Algorithm: "ECDSA", Operation: "keygen", CurveArg: &slot{Index: idx(0)}}
+	hmac := cryptoBlock{Algorithm: "HMAC", Operation: "mac", HashArg: &slot{Index: idx(2)}}
+	md5 := cryptoBlock{Algorithm: "MD5", Operation: "hash", NotSecurity: &slotValue{Slot: slot{Keyword: "usedforsecurity"}, Value: "False"}}
+	parse := func(p string) cryptoBlock {
+		return cryptoBlock{Operation: "encrypt", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: p}}
+	}
+	cases := []struct {
+		name  string
+		block cryptoBlock
+		slots map[string][]SlotValue
+		kind  string
+		want  assetFacts
+		ok    bool
+	}{
+		{"literal size", rsa, map[string][]SlotValue{slotKeySize: lit("2048")}, "", assetFacts{Algorithm: "RSA", Parameter: "2048", KeyBits: 2048, Operation: "keygen"}, true},
+		{"no size value", rsa, nil, "", assetFacts{Algorithm: "RSA", Operation: "keygen"}, true},
+		{"two sizes take the smallest", rsa, map[string][]SlotValue{slotKeySize: lit("4096", "1024", "2048")}, "", assetFacts{Algorithm: "RSA", Parameter: "1024", KeyBits: 1024, Operation: "keygen"}, true},
+		{"a size and a name is unknown", rsa, map[string][]SlotValue{slotKeySize: {{Text: "2048", Literal: true}, {Text: "a.py//make//bits"}}}, "", assetFacts{Algorithm: "RSA", Operation: "keygen"}, true},
+		{"a parameter namespace is unknown", rsa, map[string][]SlotValue{slotKeySize: {{Text: "a.go//gen//bits"}}}, "", assetFacts{Algorithm: "RSA", Operation: "keygen"}, true},
+		{"a size that is not a number is unknown", rsa, map[string][]SlotValue{slotKeySize: lit(`"big"`)}, "", assetFacts{Algorithm: "RSA", Operation: "keygen"}, true},
+		{"a curve namespace that names knows", ecdsa, map[string][]SlotValue{slotCurve: {{Text: "crypto//elliptic//P256"}}}, "", assetFacts{Algorithm: "ECDSA", Parameter: "P-256", Operation: "keygen"}, true},
+		{"a quoted curve", ecdsa, map[string][]SlotValue{slotCurve: lit(`'prime256v1'`)}, "", assetFacts{Algorithm: "ECDSA", Parameter: "P-256", Operation: "keygen"}, true},
+		{"two names of one curve", ecdsa, map[string][]SlotValue{slotCurve: append(lit(`"secp256r1"`), SlotValue{Text: "crypto//elliptic//P256"})}, "", assetFacts{Algorithm: "ECDSA", Parameter: "P-256", Operation: "keygen"}, true},
+		{"two curves give unknown", ecdsa, map[string][]SlotValue{slotCurve: {{Text: "crypto//elliptic//P256"}, {Text: "crypto//elliptic//P384"}}}, "", assetFacts{Algorithm: "ECDSA", Operation: "keygen"}, true},
+		{"an unknown curve name", ecdsa, map[string][]SlotValue{slotCurve: {{Text: "a.go//gen//curve"}}}, "", assetFacts{Algorithm: "ECDSA", Operation: "keygen"}, true},
+		{"a hash argument", hmac, map[string][]SlotValue{slotHash: {{Text: "hashlib//sha1"}}}, "", assetFacts{Algorithm: "HMAC", Hash: "SHA-1", Operation: "mac"}, true},
+		{"a JCA transformation", parse("jca-transformation"), map[string][]SlotValue{slotParse: lit(`"AES/ECB/PKCS5Padding"`)}, "", assetFacts{Algorithm: "AES", Mode: "ECB", Padding: "PKCS5", Operation: "encrypt"}, true},
+		{"a JCA transformation with a size", parse("jca-transformation"), map[string][]SlotValue{slotParse: lit(`"AES_256/GCM/NoPadding"`)}, "", assetFacts{Algorithm: "AES", Parameter: "256", KeyBits: 256, Mode: "GCM", Padding: "None", Operation: "encrypt"}, true},
+		{"SHA1withRSA", cryptoBlock{Operation: "sign", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-signature"}}, map[string][]SlotValue{slotParse: lit(`"SHA1withRSA"`)}, "", assetFacts{Algorithm: "RSA", Hash: "SHA-1", Operation: "sign"}, true},
+		{"an OpenSSL cipher name", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-256-gcm'`)}, "", assetFacts{Algorithm: "AES", Parameter: "256", KeyBits: 256, Mode: "GCM", Operation: "encrypt"}, true},
+		{"a hash name", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`"md5"`)}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
+		{"a parse with no value keeps the block algorithm", cryptoBlock{Algorithm: "AES", Operation: "encrypt", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-transformation"}}, nil, "", assetFacts{Algorithm: "AES", Operation: "encrypt"}, true},
+		{"a parse of a name is unknown", parse("jca-transformation"), map[string][]SlotValue{slotParse: {{Text: "A.java//A//f//t"}}}, "", assetFacts{}, false},
+		{"a parse with two strings is unknown", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-128-gcm'`, `'des-ede3-cbc'`)}, "", assetFacts{}, false},
+		{"not_security", md5, map[string][]SlotValue{slotNotSecurity: lit("False")}, "", assetFacts{Algorithm: "MD5", Operation: "hash", NotSecurity: true}, true},
+		{"not_security with another value", md5, map[string][]SlotValue{slotNotSecurity: lit("True")}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
+		{"not_security of a name", md5, map[string][]SlotValue{slotNotSecurity: {{Text: "a.py//f//flag"}}}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
+		{"a fixed mode and curve", cryptoBlock{Algorithm: "ECDH", Operation: "key-agree", Curve: "P-384"}, nil, "", assetFacts{Algorithm: "ECDH", Parameter: "P-384", Operation: "key-agree"}, true},
+		{"skip", cryptoBlock{Algorithm: "ECDSA", Skip: true}, nil, "", assetFacts{}, false},
+		{"a CA marker gives no asset", cryptoBlock{Algorithm: "RSA", CA: &slotValue{Slot: slot{Field: "IsCA"}, Value: "true"}}, nil, "", assetFacts{}, false},
+		{"a Go literal gives no asset", cryptoBlock{Algorithm: "RSA"}, nil, "literal", assetFacts{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := assetOf(Match{Slots: c.slots, Kind: c.kind}, c.block)
+			assert.Equal(t, c.ok, ok)
+			assert.Equal(t, c.want, got)
+		})
+	}
+}
+
+// groupBlocks are the blocks of the test signatures of group.
+var groupBlocks = cryptoBlocks{
+	{id: "crypto.rsa", condition: -1}:                           {Algorithm: "RSA"},
+	{id: "crypto.rsa", language: "python", condition: 0}:        {Operation: "keygen", KeySize: &slot{Index: idx(1)}},
+	{id: "crypto.rsa", language: "python", condition: 1}:        {Operation: "sign"},
+	{id: "crypto.md5", condition: -1}:                           {Algorithm: "MD5", Operation: "hash"},
+	{id: "crypto.ecdsa", language: "python", condition: 0}:      {Algorithm: "ECDSA", Skip: true},
+	{id: "crypto.ecdsa", language: "python", condition: 1}:      {Algorithm: "ECDSA", Operation: "sign"},
+	{id: "crypto.unused", language: "javascript", condition: 0}: {Algorithm: "AES"},
+}
+
+func cryptoMatch(id, file string, line, cond int, function string, slots map[string][]SlotValue) Match {
+	return Match{
+		Signature: Signature{ID: id, Product: id, Tags: []string{"cryptography"}}, FilePath: file, Line: line, Column: 1,
+		Language: "python", Callee: id + "//call", Function: function, Condition: cond, Slots: slots,
+	}
+}
+
+func TestGroupMakesOneAssetForEachKey(t *testing.T) {
+	ms := []Match{
+		cryptoMatch("crypto.rsa", "b.py", 9, 0, "gen", map[string][]SlotValue{slotKeySize: lit("2048")}),
+		cryptoMatch("crypto.rsa", "a.py", 3, 0, "", map[string][]SlotValue{slotKeySize: lit("2048")}),
+		cryptoMatch("crypto.rsa", "a.py", 5, 0, "", map[string][]SlotValue{slotKeySize: lit("4096")}),
+		cryptoMatch("crypto.rsa", "a.py", 7, 1, "Signer.sign", nil),
+		cryptoMatch("crypto.rsa", "a.py", 8, -1, "", nil),
+		cryptoMatch("crypto.ecdsa", "a.py", 2, 0, "", nil),
+		cryptoMatch("crypto.ecdsa", "a.py", 4, 1, "", nil),
+		cryptoMatch("crypto.md5", "a.py", 6, 0, "", nil),
+		{Signature: Signature{ID: "openai.client", Tags: []string{"ai"}}, FilePath: "a.py", Line: 1, Condition: -1},
+	}
+	caps := group(ms, groupBlocks)
+
+	rsa := caps["crypto.rsa"]
+	require.NotNil(t, rsa)
+	require.Len(t, rsa.CryptoAssets, 3)
+	var keys []string
+	for _, a := range rsa.CryptoAssets {
+		keys = append(keys, a.Key())
+		assert.Empty(t, a.Status, "with no profile an asset has no status")
+	}
+	assert.IsIncreasing(t, keys, "the assets are in key order")
+	assert.Equal(t, "RSA-2048", rsa.CryptoAssets[0].Label())
+	assert.Equal(t, "keygen", rsa.CryptoAssets[0].Operation)
+	occ := rsa.CryptoAssets[0].Occurrences
+	require.Len(t, occ, 2)
+	assert.Equal(t, "a.py", occ[0].File, "the occurrences are in file and line order")
+	assert.Equal(t, "b.py", occ[1].File)
+	assert.Equal(t, "gen", occ[1].Function)
+	assert.Equal(t, "RSA-4096", rsa.CryptoAssets[1].Label())
+	assert.Equal(t, "sign", rsa.CryptoAssets[2].Operation)
+	assert.Equal(t, "Signer.sign", rsa.CryptoAssets[2].Occurrences[0].Function)
+	assert.Len(t, rsa.Occurrences, 5, "the capability keeps each call, also the call with no block")
+
+	ecdsa := caps["crypto.ecdsa"]
+	require.Len(t, ecdsa.CryptoAssets, 1, "the skip condition gives no asset")
+	assert.Equal(t, 4, ecdsa.CryptoAssets[0].Occurrences[0].Line)
+
+	require.Len(t, caps["crypto.md5"].CryptoAssets, 1, "the signature block gives the asset")
+	assert.Empty(t, caps["openai.client"].CryptoAssets, "a signature with no block gives no asset")
+}
+
+func TestAssetOccurrencesHaveNoCap(t *testing.T) {
+	var ms []Match
+	for i := 1; i <= 30; i++ {
+		ms = append(ms, cryptoMatch("crypto.md5", "a.py", i, 0, "", nil))
+	}
+	c := group(ms, groupBlocks)["crypto.md5"]
+	require.NotNil(t, c)
+	assert.Len(t, c.Occurrences, maxOccurrences)
+	require.Len(t, c.CryptoAssets, 1)
+	assert.Len(t, c.CryptoAssets[0].Occurrences, 30)
+}
+
+func TestCapabilityOfTodayIsUnchanged(t *testing.T) {
+	var ms []Match
+	for i := 1; i <= 25; i++ {
+		ms = append(ms, cryptoMatch("crypto.rsa", fmt.Sprintf("f%d.py", i%3), i, i%2, "", map[string][]SlotValue{slotKeySize: lit("2048")}))
+	}
+	ms = append(ms, cryptoMatch("crypto.md5", "a.py", 1, 0, "", nil))
+	with, without := group(ms, groupBlocks), group(ms, nil)
+	require.Len(t, with, len(without))
+	for id, c := range with {
+		got := *c
+		got.CryptoAssets = nil
+		assert.Equal(t, *without[id], got, id)
+		assert.Empty(t, without[id].CryptoAssets)
+	}
+}

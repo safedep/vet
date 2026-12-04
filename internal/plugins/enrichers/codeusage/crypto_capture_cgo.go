@@ -80,16 +80,6 @@ func (s *signatureMatcher) capture(m *Match, ch choice, args []callgraph.CallArg
 	m.Slots = captureSlots(b, args)
 }
 
-// The slot names of Match.Slots.
-const (
-	slotKeySize     = "key_size"
-	slotCurve       = "curve_arg"
-	slotHash        = "hash_arg"
-	slotParse       = "parse"
-	slotNotSecurity = "not_security"
-	slotCA          = "ca"
-)
-
 // captureSlots reads the raw values of the arguments that a block names.
 // A slot with no known value is left out.
 func captureSlots(b cryptoBlock, args []callgraph.CallArgument) map[string][]SlotValue {

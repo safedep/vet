@@ -41,6 +41,15 @@ var loadSignatures = sync.OnceValues(func() (*signatureSet, error) {
 	return readSignatures(signatureFiles)
 })
 
+// signatureBlocks returns the crypto blocks of the embedded signatures.
+func signatureBlocks() (cryptoBlocks, error) {
+	set, err := loadSignatures()
+	if err != nil {
+		return nil, err
+	}
+	return set.blocks, nil
+}
+
 // signaturesHash is the SHA-256 of the signature files, in walk order. The
 // cached analysis of a file holds its matches, so a new signature must miss
 // every stored artifact.

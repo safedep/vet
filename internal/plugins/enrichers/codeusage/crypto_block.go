@@ -1,5 +1,3 @@
-//go:build cgo
-
 package codeusage
 
 import (
@@ -69,6 +67,16 @@ type slotValue struct {
 	Slot  slot   `yaml:"slot"`
 	Value string `yaml:"value"`
 }
+
+// The slot names of Match.Slots.
+const (
+	slotKeySize     = "key_size"
+	slotCurve       = "curve_arg"
+	slotHash        = "hash_arg"
+	slotParse       = "parse"
+	slotNotSecurity = "not_security"
+	slotCA          = "ca"
+)
 
 // blockKey names one crypto block: the signature level has no language
 // and the condition -1.

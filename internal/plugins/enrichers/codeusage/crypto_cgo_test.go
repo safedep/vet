@@ -3,15 +3,19 @@
 package codeusage
 
 import (
+	"bufio"
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/report"
 )
 
 // TestCryptoSignatures runs the crypto signatures on one program for each
@@ -94,4 +98,109 @@ func missing(want, got []string) []string {
 		}
 	}
 	return out
+}
+
+// wantLine is a comment of a crypto fixture that states the asset of the
+// call on its line: "want: <algorithm> <parameter or ?> <operation>", with
+// the word root at the end for a root key.
+var wantLine = regexp.MustCompile(`want: (\S+) (\S+) (\S+)(?: (root))?\s*$`)
+
+type wantAsset struct {
+	line                            int
+	algorithm, parameter, operation string
+	root                            bool
+}
+
+func (w wantAsset) String() string {
+	s := w.algorithm + " " + w.parameter + " " + w.operation
+	if w.root {
+		s += " root"
+	}
+	return s
+}
+
+// wantLines reads the want lines of a fixture.
+func wantLines(t *testing.T, path string) []wantAsset {
+	t.Helper()
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, f.Close()) }()
+	var out []wantAsset
+	sc := bufio.NewScanner(f)
+	for n := 1; sc.Scan(); n++ {
+		if m := wantLine.FindStringSubmatch(sc.Text()); m != nil {
+			out = append(out, wantAsset{line: n, algorithm: m[1], parameter: m[2], operation: m[3], root: m[4] != ""})
+		}
+	}
+	require.NoError(t, sc.Err())
+	return out
+}
+
+// fixtureAssets runs the embedded signatures on a fixture and returns the
+// facts of the crypto assets by line, in the form of a want line.
+func fixtureAssets(t *testing.T, path string) map[int][]wantAsset {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	root := t.TempDir()
+	write(t, root, filepath.Base(path), string(data))
+	a, err := newAnalyzer(Options{})(context.Background(), root)
+	require.NoError(t, err)
+	blocks, err := signatureBlocks()
+	require.NoError(t, err)
+	out := map[int][]wantAsset{}
+	for _, c := range group(a.Matches, blocks) {
+		for _, as := range c.CryptoAssets {
+			for _, o := range as.Occurrences {
+				out[o.Line] = append(out[o.Line], wantOf(o.Line, as))
+			}
+		}
+	}
+	return out
+}
+
+func wantOf(line int, a report.CryptoAsset) wantAsset {
+	p := a.Parameter
+	if p == "" {
+		p = "?"
+	}
+	return wantAsset{line: line, algorithm: a.Algorithm, parameter: p, operation: a.Operation, root: a.Root}
+}
+
+// TestCryptoWantLines compares each want line of the crypto fixtures with
+// the asset that vet builds for the call on that line.
+func TestCryptoWantLines(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "crypto", "*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, path := range files {
+		wants := wantLines(t, path)
+		if len(wants) == 0 {
+			continue
+		}
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			got := fixtureAssets(t, path)
+			for _, w := range wants {
+				assert.Contains(t, got[w.line], w, "%s:%d: want %s, got %v", path, w.line, w, got[w.line])
+			}
+		})
+	}
+}
+
+func TestWantLineSyntax(t *testing.T) {
+	cases := map[string][]string{
+		"rsa.generate_private_key(65537, 2048)  # want: RSA 2048 keygen": {"RSA", "2048", "keygen", ""},
+		"rsa.GenerateKey(rand.Reader, bits) // want: RSA ? keygen":       {"RSA", "?", "keygen", ""},
+		"x509 // want: RSA 2048 keygen root":                             {"RSA", "2048", "keygen", "root"},
+		"hashlib.md5(x)  # want: MD5":                                    nil,
+	}
+	for line, want := range cases {
+		m := wantLine.FindStringSubmatch(line)
+		if want == nil {
+			assert.Nil(t, m, line)
+			continue
+		}
+		require.NotNil(t, m, line)
+		assert.Equal(t, want, m[1:], line)
+	}
 }

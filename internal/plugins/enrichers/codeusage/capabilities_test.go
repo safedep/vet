@@ -132,7 +132,7 @@ func TestOneCallMatchesTwoSignatures(t *testing.T) {
 	call := Match{FilePath: "a.py", Line: 3, Callee: "openai//OpenAI"}
 	client, sync := call, call
 	client.Signature.ID, sync.Signature.ID = "openai.client", "openai.sync"
-	caps := group([]Match{client, sync, client})
+	caps := group([]Match{client, sync, client}, nil)
 	require.Len(t, caps, 2)
 	assert.Len(t, caps["openai.client"].Occurrences, 1)
 	assert.Len(t, caps["openai.sync"].Occurrences, 1, "each signature lists the call")
@@ -178,7 +178,7 @@ func TestGroupOrdersTheOccurrences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, group(tc.matches)["crypto.tls"].Occurrences)
+			assert.Equal(t, tc.want, group(tc.matches, nil)["crypto.tls"].Occurrences)
 		})
 	}
 }
