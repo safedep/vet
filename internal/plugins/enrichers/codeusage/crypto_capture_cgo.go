@@ -85,34 +85,37 @@ func (s *signatureMatcher) capture(m *Match, ch choice, args []callgraph.CallArg
 // captureSlots reads the raw values of the arguments that a block names.
 // A slot with no known value is left out.
 func captureSlots(b cryptoBlock, args []callgraph.CallArgument) map[string][]SlotValue {
-	slots := map[string]*slot{slotKeySize: b.KeySize, slotCurve: b.CurveArg, slotHash: b.HashArg, slotMode: b.ModeArg}
-	if b.Parse != nil {
-		slots[slotParse] = &b.Parse.Slot
-	}
-	if b.NotSecurity != nil {
-		slots[slotNotSecurity] = &b.NotSecurity.Slot
-	}
-	if b.CA != nil {
-		slots[slotCA] = &b.CA.Slot
-	}
-	if b.Checks != nil {
-		for i, c := range *b.Checks {
-			slots[argSlot(i)] = &slot{Index: &c.Index}
-		}
-	}
 	var out map[string][]SlotValue
-	for name, sl := range slots {
+	add := func(name string, sl *slot) {
 		if sl == nil {
-			continue
+			return
 		}
 		vs := sl.read(args)
 		if len(vs) == 0 {
-			continue
+			return
 		}
 		if out == nil {
 			out = map[string][]SlotValue{}
 		}
 		out[name] = vs
+	}
+	add(slotKeySize, b.KeySize)
+	add(slotCurve, b.CurveArg)
+	add(slotHash, b.HashArg)
+	add(slotMode, b.ModeArg)
+	if b.Parse != nil {
+		add(slotParse, &b.Parse.Slot)
+	}
+	if b.NotSecurity != nil {
+		add(slotNotSecurity, &b.NotSecurity.Slot)
+	}
+	if b.CA != nil {
+		add(slotCA, &b.CA.Slot)
+	}
+	if b.Checks != nil {
+		for i, c := range *b.Checks {
+			add(argSlot(i), &slot{Index: &c.Index})
+		}
 	}
 	return out
 }

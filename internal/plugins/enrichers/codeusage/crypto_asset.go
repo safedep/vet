@@ -234,55 +234,45 @@ func unquote(s string) string {
 }
 
 // cryptoAssets keeps the crypto assets of one capability while group runs.
-type cryptoAssets map[string]*assetCalls
+type cryptoAssets map[string]*report.CryptoAsset
 
-// assetCalls is one asset with the set of its call sites.
-type assetCalls struct {
-	asset report.CryptoAsset
-	sites map[callSite]bool
-}
-
-// callSite is the place of one call. Two conditions can give one call two
-// callees, as SecretKeySpec and javax//crypto//spec//SecretKeySpec, so an
-// asset keeps one occurrence for each call site.
+// callSite is the place of one call.
 type callSite struct {
 	file         string
 	line, column int
 }
 
 // add adds the occurrence o of a match with the facts f to the asset of
-// its facts.
-func (as cryptoAssets) add(m Match, f assetFacts, o report.Occurrence) {
+// its facts. test says that the file is a test file. callFacts gives each
+// call site once, so add does not look for it in the asset.
+func (as cryptoAssets) add(m Match, f assetFacts, o report.Occurrence, test bool) {
 	a := report.CryptoAsset{
 		Algorithm: f.Algorithm, Parameter: f.Parameter, KeyBits: f.KeyBits, Hash: f.Hash, Mode: f.Mode,
 		Padding: f.Padding, Operation: f.Operation, Root: f.Root,
 	}
 	key := a.Key()
-	ac := as[key]
-	if ac == nil {
+	if as[key] == nil {
 		a.Occurrences = []report.CryptoOccurrence{}
-		ac = &assetCalls{asset: a, sites: map[callSite]bool{}}
-		as[key] = ac
+		as[key] = &a
 	}
-	site := callSite{o.File, o.Line, o.Column}
-	if ac.sites[site] {
-		return
-	}
-	ac.sites[site] = true
-	ac.asset.Occurrences = append(ac.asset.Occurrences, report.CryptoOccurrence{
-		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: cryptoTestFile(o.File, o.Language),
+	as[key].Occurrences = append(as[key].Occurrences, report.CryptoOccurrence{
+		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: test,
 	})
 }
 
 // callFacts gives the crypto facts of each match with an asset, by its
-// index in ms. A call site that two or more signatures match is one asset:
+// index in ms. Each call site has one asset. Two conditions of one
+// signature can give one call two callees, as SecretKeySpec and
+// javax//crypto//spec//SecretKeySpec, and the first match holds the call.
+// A call site that two or more signatures match is one asset:
 // the first of the signatures in id order holds it, with the facts that
 // all the matches give. A name with several values, or a callee with
 // several targets, matches the signature of each one, so the algorithm of
 // the call is unknown.
 func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
-	out := map[int]assetFacts{}
-	bySite := map[callSite][]int{}
+	out := make(map[int]assetFacts, len(ms))
+	signatureAt := map[callSite]string{}
+	shared := map[callSite][]int{}
 	for i, m := range ms {
 		if m.Condition < 0 {
 			continue
@@ -295,25 +285,41 @@ func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
 		if !ok {
 			continue
 		}
-		out[i] = f
 		site := callSite{m.FilePath, m.Line, m.Column}
-		bySite[site] = append(bySite[site], i)
-	}
-	for _, idx := range bySite {
-		owner := ms[idx[0]].Signature.ID
-		for _, i := range idx[1:] {
-			owner = min(owner, ms[i].Signature.ID)
+		id, seen := signatureAt[site]
+		switch {
+		case !seen:
+			signatureAt[site] = m.Signature.ID
+		case id == m.Signature.ID:
+			continue
+		default:
+			shared[site] = nil
 		}
-		if owner == ms[idx[0]].Signature.ID && slices.IndexFunc(idx, func(i int) bool { return ms[i].Signature.ID != owner }) < 0 {
+		out[i] = f
+	}
+	if len(shared) == 0 {
+		return out
+	}
+	for i := range ms {
+		if _, ok := out[i]; !ok {
 			continue
 		}
-		shared := out[idx[0]]
-		for _, i := range idx[1:] {
-			shared = shared.common(out[i])
+		site := callSite{ms[i].FilePath, ms[i].Line, ms[i].Column}
+		if idx, ok := shared[site]; ok {
+			shared[site] = append(idx, i)
 		}
+	}
+	for _, idx := range shared {
+		owner := ms[idx[0]].Signature.ID
+		common := out[idx[0]]
+		for _, i := range idx[1:] {
+			owner = min(owner, ms[i].Signature.ID)
+			common = common.common(out[i])
+		}
+		held := false
 		for _, i := range idx {
-			if ms[i].Signature.ID == owner {
-				out[i] = shared
+			if ms[i].Signature.ID == owner && !held {
+				out[i], held = common, true
 			} else {
 				delete(out, i)
 			}
@@ -346,12 +352,11 @@ func (as cryptoAssets) sorted() []report.CryptoAsset {
 		return nil
 	}
 	out := make([]report.CryptoAsset, 0, len(as))
-	for _, ac := range as {
-		a := ac.asset
+	for _, a := range as {
 		slices.SortFunc(a.Occurrences, func(x, y report.CryptoOccurrence) int {
 			return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Line, y.Line), cmp.Compare(x.Column, y.Column), cmp.Compare(x.Callee, y.Callee))
 		})
-		out = append(out, a)
+		out = append(out, *a)
 	}
 	slices.SortFunc(out, func(x, y report.CryptoAsset) int { return cmp.Compare(x.Key(), y.Key()) })
 	return out
@@ -406,9 +411,11 @@ func visibleMatches(ms []Match, profile bool) []Match {
 		line, column int
 	}
 	other := map[site]bool{}
-	for _, m := range ms {
-		if !slices.Contains(m.Signature.Tags, profileOnlyTag) {
-			other[site{m.FilePath, m.Line, m.Column}] = true
+	if profile && slices.ContainsFunc(ms, func(m Match) bool { return slices.Contains(m.Signature.Tags, profileOnlyTag) }) {
+		for _, m := range ms {
+			if !slices.Contains(m.Signature.Tags, profileOnlyTag) {
+				other[site{m.FilePath, m.Line, m.Column}] = true
+			}
 		}
 	}
 	out := make([]Match, 0, len(ms))

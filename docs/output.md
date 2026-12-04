@@ -97,8 +97,9 @@ A capability of a crypto signature holds its crypto assets in `crypto_assets`. A
 `padding`, `operation`, `root`, `library` and its calls in `occurrences`. The `json` and `jsonl`
 reports list at most 1,000 calls of one asset, the first in file and line order, and
 `occurrence_count` holds the number of all its calls. A CBOM component lists the same 1,000 calls in
-its evidence, and the property `safedep:crypto:occurrences` holds the number when it cuts calls. The
-saved scan keeps every call, and each call still gives its finding. A field that vet does not
+its evidence, and the property `safedep:crypto:occurrences` holds the number when it cuts calls. A
+scan with a crypto profile keeps every call in the saved scan, so each call still gives its finding.
+A scan with no profile gives no crypto finding, so it keeps only these 1,000 calls. A field that vet does not
 know is absent, also `algorithm`, as for `crypto.createHash(options.hashAlgo || 'sha256')`. A call
 that takes the algorithm by name from a variable, as `hashlib.new(name)`, gives an asset only with a
 crypto profile. When the code can give two or more key sizes, `parameter` is the smallest of them.

@@ -42,7 +42,8 @@ type CryptoAsset struct {
 	// order.
 	Occurrences []CryptoOccurrence `json:"occurrences"`
 	// OccurrenceCount is the number of all the calls of the asset. A report
-	// file sets it.
+	// file sets it. A scan with no crypto profile keeps only the calls of a
+	// report file, and sets it when it cuts calls.
 	OccurrenceCount int `json:"occurrence_count,omitempty"`
 }
 
@@ -63,7 +64,7 @@ func (r *Record) ForReport() *Record {
 	c := *r.Capability
 	c.CryptoAssets = make([]CryptoAsset, len(r.Capability.CryptoAssets))
 	for i, a := range r.Capability.CryptoAssets {
-		a.OccurrenceCount = len(a.Occurrences)
+		a.OccurrenceCount = max(a.OccurrenceCount, len(a.Occurrences))
 		a.Occurrences = a.Occurrences[:min(len(a.Occurrences), MaxReportOccurrences)]
 		c.CryptoAssets[i] = a
 	}

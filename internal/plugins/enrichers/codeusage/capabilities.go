@@ -46,7 +46,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	e.setLibraries(head)
 	judge(head, e.o.Crypto)
 	if e.o.BaseRef == "" {
-		return sortedCapabilities(head), nil
+		return e.sortedCapabilities(head), nil
 	}
 	baseMatches, changedText, err := e.baseMatches(ctx)
 	if err != nil {
@@ -70,7 +70,26 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 			head[id] = c
 		}
 	}
-	return sortedCapabilities(head), nil
+	return e.sortedCapabilities(head), nil
+}
+
+// sortedCapabilities returns the capabilities in id order. With no crypto
+// profile, no finding needs each call, so an asset keeps the calls of a
+// report file and the number of all its calls. A target with many calls of
+// one algorithm then gives a scan of the size of origin/v2.
+func (e *Enricher) sortedCapabilities(m map[string]*report.Capability) []report.Capability {
+	if e.o.Crypto == nil {
+		for _, c := range m {
+			for i := range c.CryptoAssets {
+				a := &c.CryptoAssets[i]
+				if len(a.Occurrences) > report.MaxReportOccurrences {
+					a.OccurrenceCount = len(a.Occurrences)
+					a.Occurrences = a.Occurrences[:report.MaxReportOccurrences]
+				}
+			}
+		}
+	}
+	return sortedCapabilities(m)
 }
 
 // baseMatches returns the matches of the base commit, and the line text of
@@ -164,6 +183,18 @@ func group(matches []Match, blocks cryptoBlocks) map[string]*report.Capability {
 	out := map[string]*report.Capability{}
 	assets := map[string]cryptoAssets{}
 	facts := callFacts(matches, blocks)
+	// A file has many calls, and the test file globs are slow, so each
+	// file is checked one time.
+	type file struct{ path, language string }
+	tests := map[file]bool{}
+	isTest := func(path, language string) bool {
+		t, ok := tests[file{path, language}]
+		if !ok {
+			t = cryptoTestFile(path, language)
+			tests[file{path, language}] = t
+		}
+		return t
+	}
 	seen := map[key]bool{}
 	for i, m := range matches {
 		s := m.Signature
@@ -188,7 +219,7 @@ func group(matches []Match, blocks cryptoBlocks) map[string]*report.Capability {
 		if assets[s.ID] == nil {
 			assets[s.ID] = cryptoAssets{}
 		}
-		assets[s.ID].add(m, f, o)
+		assets[s.ID].add(m, f, o, isTest(o.File, o.Language))
 	}
 	for id, c := range out {
 		c.CryptoAssets = assets[id].sorted()

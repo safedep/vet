@@ -382,3 +382,12 @@ func TestEachFamilyIsInTheRegistry(t *testing.T) {
 		assert.True(t, algorithmFamilies[f], f)
 	}
 }
+
+func TestAssetComponentKeepsTheCountOfACutScan(t *testing.T) {
+	a := report.CryptoAsset{
+		Algorithm: "MD5", Operation: "hash", OccurrenceCount: 5000,
+		Occurrences: []report.CryptoOccurrence{{Occurrence: report.Occurrence{File: "a.py", Line: 1}}},
+	}
+	got := assetComponent(&report.Capability{ID: "crypto.md5"}, &a, "")
+	assert.Contains(t, *got.Properties, cdx.Property{Name: "safedep:crypto:occurrences", Value: "5000"})
+}

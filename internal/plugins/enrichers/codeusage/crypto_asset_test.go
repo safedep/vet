@@ -381,3 +381,14 @@ func TestGroupIsLinear(t *testing.T) {
 	assert.Len(t, c.CryptoAssets[0].Occurrences, n)
 	assert.Less(t, took, 5*time.Second, "group of %d calls of one asset", n)
 }
+
+func TestCallFactsJoinsEachMatchOfASharedSite(t *testing.T) {
+	des := cryptoMatch("crypto.des", "a.py", 3, 0, "", nil)
+	des2 := des
+	des2.Callee = "other//spelling"
+	aes := cryptoMatch("crypto.aes", "a.py", 3, 0, "", nil)
+	aes2 := aes
+	aes2.Callee = "other//spelling"
+	got := callFacts([]Match{des, aes, des2, aes2}, severalBlocks)
+	assert.Equal(t, map[int]assetFacts{1: {}}, got, "the first match of the first signature in id order holds the call, with no algorithm")
+}

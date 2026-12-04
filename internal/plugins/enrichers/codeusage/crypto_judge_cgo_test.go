@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -112,4 +113,36 @@ func TestJCASignatureWithAWeakHashIsNotOnlyQuantumVulnerable(t *testing.T) {
 		5: "not-approved classical/sha1-verify",
 		6: "not-approved classical/sha1-verify",
 	}, got)
+}
+
+// TestScanWithNoProfileKeepsAtMostTheReportCallsOfAnAsset holds the size
+// of a default scan with many calls of one algorithm. No finding needs the
+// calls, so the scan keeps the calls of the report and their number.
+func TestScanWithNoProfileKeepsAtMostTheReportCallsOfAnAsset(t *testing.T) {
+	dir := t.TempDir()
+	var b strings.Builder
+	b.WriteString("import hashlib\n\n\ndef f(x):\n")
+	n := report.MaxReportOccurrences + 5
+	for range n {
+		b.WriteString("    hashlib.md5(x)\n")
+	}
+	write(t, dir, "a.py", b.String())
+	count := func(o Options) (int, int) {
+		caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+		require.NoError(t, err)
+		for _, c := range caps {
+			for _, a := range c.CryptoAssets {
+				return len(a.Occurrences), a.OccurrenceCount
+			}
+		}
+		return 0, 0
+	}
+	got, total := count(Options{})
+	assert.Equal(t, report.MaxReportOccurrences, got)
+	assert.Equal(t, n, total)
+
+	p, err := rules.ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	got, _ = count(Options{Crypto: p})
+	assert.Equal(t, n, got, "with a profile each call gives a finding, so the scan keeps each one")
 }

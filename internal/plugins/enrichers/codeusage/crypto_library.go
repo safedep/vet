@@ -57,6 +57,16 @@ func (e *Enricher) setLibraries(caps map[string]*report.Capability) {
 	for _, c := range e.calls {
 		modules[site{c.FilePath, c.Line, c.Callee}] = c
 	}
+	type mod struct{ language, name string }
+	known := map[mod]string{}
+	libraryOf := func(language, name string) string {
+		lib, ok := known[mod{language, name}]
+		if !ok {
+			lib = e.libraryOf(language, name)
+			known[mod{language, name}] = lib
+		}
+		return lib
+	}
 	for _, c := range caps {
 		for i := range c.CryptoAssets {
 			a := &c.CryptoAssets[i]
@@ -66,7 +76,7 @@ func (e *Enricher) setLibraries(caps map[string]*report.Capability) {
 				if !ok {
 					continue
 				}
-				if lib := e.libraryOf(call.Language, call.Module); !slices.Contains(libs, lib) {
+				if lib := libraryOf(call.Language, call.Module); !slices.Contains(libs, lib) {
 					libs = append(libs, lib)
 				}
 			}
