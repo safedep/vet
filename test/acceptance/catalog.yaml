@@ -444,7 +444,13 @@
   title: "a crypto call that is not a security use gives an info finding"
   category: controls
   tier: P1
-  guarantee: "With a crypto profile, hashlib.md5(x, usedforsecurity=False) and an MD5 call in a test file give info findings with the reason in the evidence, so --fail-on low does not fail on them. A security use of MD5 gives a low finding and fails the gate."
+  guarantee: "With a crypto profile, hashlib.md5(x, usedforsecurity=False) and an MD5 call in a test file give info findings with the reason in the evidence, so --fail-on low and the example crypto policy do not fail on them. A security use of MD5 gives a low finding and fails the gate."
+  labels: [controls, crypto, policy]
+- id: controls/crypto/pr-policy
+  title: "the example crypto policy fails only on the crypto uses that a change adds"
+  category: controls
+  tier: P0
+  guarantee: "In pull request mode with a crypto profile and the example crypto policy, a change that adds a second MD5 call and an RSA key generation exits 1, and the gate fails on those two findings. The MD5 call of the base gives no finding. A scan of the base commit alone passes the gate."
   labels: [controls, crypto, policy]
 - id: controls/crypto/profile-switch
   title: "the crypto profile decides the status of a crypto use"

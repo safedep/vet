@@ -33,6 +33,10 @@ also names a `control`. vet reads a policy only with `--policy FILE` or the `pol
    An ecosystem with no version order, such as GitHub Actions, gives no answer to
    `package.version_cmp`. A condition that needs the answer does not match, but CEL still decides
    `a || b` when `b` is true.
+   A finding of the `crypto` family has `finding.crypto`: `algorithm`, `parameter`, `key_bits`,
+   `hash`, `mode`, `padding`, `operation`, `status`, `rule`, `profile`, `deprecated_after`,
+   `disallowed_after` and `use`. Test `finding.family == "crypto"` first, because the field is
+   absent for any other finding. A use that is not a security use has the severity `info`.
 2. Read the control ids and their default severities: `vet policy control list -o json`.
 3. Start from the starter file when the user has no policy: `vet policy init vet-policy.yml`.
 4. Write the rules. Keep one idea in each rule, and give it a `description`.
