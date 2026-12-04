@@ -30,6 +30,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/cloud/tenantpolicy"
 	"github.com/safedep/vet/v2/internal/plugins/controls"
 	"github.com/safedep/vet/v2/internal/plugins/controls/cooldown"
+	cryptoctl "github.com/safedep/vet/v2/internal/plugins/controls/crypto"
 	"github.com/safedep/vet/v2/internal/plugins/controls/workflow"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/actionrefs"
@@ -199,6 +200,35 @@ type hashed struct {
 	// the records of two bundles.
 	SymbolsBundle string `json:"symbols_bundle,omitempty"`
 	SymbolsPin    string `json:"symbols_pin,omitempty"`
+	// The crypto profile and the rules version change the status of each
+	// crypto asset.
+	CryptoProfile string `json:"crypto_profile,omitempty"`
+	CryptoRules   int    `json:"crypto_rules,omitempty"`
+}
+
+// withCrypto adds the crypto profile and the rules version, when the scan
+// has a profile.
+func (h hashed) withCrypto(info *report.CryptoInfo) hashed {
+	if info != nil {
+		h.CryptoProfile, h.CryptoRules = info.Profile, info.RulesVersion
+	}
+	return h
+}
+
+// CodeCryptoNoCode is the diagnostic code of a crypto profile in a scan
+// with no code analysis.
+const CodeCryptoNoCode = "crypto_no_code"
+
+// cryptoDiagnostics says that a crypto profile judged nothing, because
+// the scan has no code analysis.
+func cryptoDiagnostics(info *report.CryptoInfo, code bool) []*report.Diagnostic {
+	if info == nil || code {
+		return nil
+	}
+	return []*report.Diagnostic{{
+		Level: report.DiagnosticWarning, Code: CodeCryptoNoCode, Component: cryptoctl.Name,
+		Message: fmt.Sprintf("the crypto profile %s needs the code analysis, and this scan has none", info.Profile),
+	}}
 }
 
 // Scan runs a scan, writes the report to its destinations and returns the
@@ -274,6 +304,14 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if err != nil {
 		return err
 	}
+	cryptoProfile, err := cryptoctl.ProfileOf(plugin.MapConfig(cfg.PluginOptions(cryptoctl.Name)))
+	if err != nil {
+		return configError(err)
+	}
+	if !builtin.Enabled(cfg, cryptoctl.Name) {
+		cryptoProfile = nil
+	}
+	cryptoInfo := cryptoctl.Info(cryptoProfile)
 
 	dirs, err := state.PrepareDirs(state.DirRequest{Dirs: rt.Dirs, Ephemeral: ephemeral})
 	if err != nil {
@@ -286,6 +324,9 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		codeOpts, err := code.options(o, cache, dirs.Cache)
 		if err != nil {
 			return err
+		}
+		if codeOpts != nil {
+			codeOpts.Crypto = cryptoProfile
 		}
 		ttl, err := cfg.Cache.TTL.Value()
 		if err != nil {
@@ -316,7 +357,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Tenant: creds.TenantDomain(), Enrichers: enricherIDs(set), Packages: string(packages), TrustActionsLock: trustLock, Reach: code.reach.Level, Budget: code.budget,
 			Entrypoints: code.config.Entrypoints, EntrypointsOnly: code.config.EntrypointsOnly,
 			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin,
-		})
+		}.withCrypto(cryptoInfo))
 		if err != nil {
 			return err
 		}
@@ -337,8 +378,8 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Enrichers: enricherSpecs(set), Controls: engineControls(ctrls), Exclude: exclude,
 			Kind: kind, Mode: mode, BaseRef: o.BaseRef, OptionsHash: hash, VetVersion: version.Version(), TrustActionsLock: trustLock,
 			Resume: o.Resume, Fresh: o.Fresh, ContinueWithin: within, Strict: o.Strict || cfg.Scan.Strict,
-			Diagnostics: append(pol.diagnostics(), credDiags...),
-			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach,
+			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, code.on)...),
+			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
 				if err := syncInventory(ctx, cfg, creds, store, s); err != nil {
 					return report.Gate{}, err

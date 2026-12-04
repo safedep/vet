@@ -67,8 +67,11 @@ it gives the algorithm and the values that the callee fixes.
 vet cannot tell XChaCha20-Poly1305 from ChaCha20-Poly1305 for PyCryptodome, because the nonce size
 selects the algorithm. vet gives the algorithm unknown for `ChaCha20_Poly1305.new`.
 
-With no crypto profile, vet judges nothing: an asset has no status. [crypto-rules.md](crypto-rules.md)
-describes the crypto profiles. No finding does not mean that the code is quantum-safe.
+With no crypto profile, vet judges nothing: an asset has no status. Set
+`plugins.crypto.options.profile` to `nist-ir-8547` or `nsa-2026-12` to judge each asset and to get a
+finding for each call of a broken, not approved or quantum-vulnerable asset. See
+[controls.md](controls.md#crypto). [crypto-rules.md](crypto-rules.md) describes the crypto profiles.
+No finding does not mean that the code is quantum-safe.
 
 ## Read the capabilities
 

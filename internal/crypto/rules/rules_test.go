@@ -407,3 +407,16 @@ func TestRulesDocIsCurrent(t *testing.T) {
 	got := string(doc[:start+len(DocStart)]) + "\n\n" + Table() + "\n" + string(doc[end:])
 	golden.Assert(t, path, []byte(got))
 }
+
+func TestWhyOfARuleOfTheProfile(t *testing.T) {
+	nist, err := ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	nsa, err := ProfileNamed("nsa-2026-12")
+	require.NoError(t, err)
+	v := nsa.Judge(Use{Algorithm: "ECDSA", Parameter: "P-256", Operation: "sign"})
+	require.Equal(t, NotApproved, v.Status)
+	assert.Equal(t, v.Why, nsa.Why(v.Rule))
+	assert.Equal(t, nist.Judge(Use{Algorithm: "MD5"}).Why, nsa.Why("classical/md5"), "a profile has the rows of its base")
+	assert.Empty(t, nist.Why(v.Rule), "nist-ir-8547 does not have the rows of nsa-2026-12")
+	assert.Empty(t, nist.Why("no/such-rule"))
+}

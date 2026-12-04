@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -351,4 +352,21 @@ func TestOutputsGiveTheTableTheModeOfItsDestination(t *testing.T) {
 			assert.Equal(t, !tc.rich, strings.Contains(got, "+---"), got)
 		})
 	}
+}
+
+func TestCryptoProfileIsInTheOptionsHash(t *testing.T) {
+	hashOf := func(h hashed) string {
+		s, err := state.OptionsHash(h)
+		require.NoError(t, err)
+		return s
+	}
+	none := hashOf(hashed{API: "https://api.test"})
+	nist := hashOf(hashed{API: "https://api.test", CryptoProfile: "nist-ir-8547", CryptoRules: 4})
+	nsa := hashOf(hashed{API: "https://api.test", CryptoProfile: "nsa-2026-12", CryptoRules: 4})
+	newer := hashOf(hashed{API: "https://api.test", CryptoProfile: "nist-ir-8547", CryptoRules: 5})
+	assert.Len(t, map[string]bool{none: true, nist: true, nsa: true, newer: true}, 4)
+
+	b, err := json.Marshal(hashed{API: "https://api.test"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "crypto", "a scan with no profile keeps the hash of a scan before the crypto engine")
 }

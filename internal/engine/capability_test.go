@@ -107,3 +107,41 @@ func TestDiagnoserDiagnosticsReachTheReport(t *testing.T) {
 	assert.Equal(t, "source_file_failed", diags[0].Code)
 	assert.Equal(t, "code", diags[0].Component, "a diagnostic with no component names its enricher")
 }
+
+// pathControl reports one file finding for each path.
+type pathControl struct {
+	nameControl
+	paths []string
+}
+
+func (c pathControl) EvaluateApplication(context.Context, plugin.State) ([]finding.Finding, error) {
+	var out []finding.Finding
+	for _, p := range c.paths {
+		out = append(out, finding.ForFile(finding.Meta{
+			ControlID: "test-file", Family: finding.FamilyCrypto, Severity: finding.SeverityLow, Title: p,
+		}, finding.Locus{Path: p, StartLine: 1, EndLine: 1}, finding.Key{}))
+	}
+	return out, nil
+}
+
+func TestApplicationFindingUnderAnExcludedPathIsDropped(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil, Control{ID: "test-file", Plugin: pathControl{paths: []string{"app.py", "gen/out.py"}}})
+	o.Exclude = []string{"gen"}
+	res := runScan(t, o)
+
+	var paths []string
+	for fd, err := range res.Scan.Findings(context.Background(), plugin.FindingQuery{}) {
+		require.NoError(t, err)
+		paths = append(paths, fd.Locus.Path)
+	}
+	assert.Equal(t, []string{"app.py"}, paths)
+}
+
+func TestHeaderNamesTheCryptoProfile(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Crypto = &report.CryptoInfo{Profile: "nsa-2026-12", RulesVersion: 4}
+	res := runScan(t, o)
+	assert.Equal(t, o.Crypto, res.Scan.Header().Scan.Crypto)
+}

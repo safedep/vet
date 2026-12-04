@@ -434,6 +434,24 @@
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, each code signature that matches is a capability record in the JSON report and an xbom:<signature id> component with source code analysis evidence in the CycloneDX BOM."
   labels: [enrichers, config, sinks]
+- id: controls/crypto/default-off
+  title: "a scan with no crypto profile judges no crypto use"
+  category: controls
+  tier: P0
+  guarantee: "With no crypto profile, a scan of code with MD5 and RSA gives no finding of the crypto family. The header has no crypto profile and does not list crypto-broken or crypto-quantum-vulnerable, the table has no Crypto line, and a call that names its algorithm by a variable adds no capability."
+  labels: [controls, crypto]
+- id: controls/crypto/profile-switch
+  title: "the crypto profile decides the status of a crypto use"
+  category: controls
+  tier: P1
+  guarantee: "ECDSA P-256 is quantum-vulnerable from crypto-quantum-vulnerable under nist-ir-8547, and not-approved from crypto-broken under nsa-2026-12. The header names the profile and the rules version. With a profile, a call that names its algorithm by a variable is an asset with an unknown algorithm. With no profile, it adds nothing."
+  labels: [controls, crypto]
+- id: controls/crypto/unknown-profile
+  title: "an unknown or a reserved crypto profile is a config error"
+  category: controls
+  tier: P1
+  guarantee: "An unknown crypto profile and the reserved profile cnsa-2.0 make vet scan exit with code 2, from the environment and from the config file, and the message names the valid profiles."
+  labels: [controls, crypto, config]
 - id: enrichers/codeusage/crypto-assets
   title: "a scan with no crypto profile writes the crypto assets and judges nothing"
   category: enrichers

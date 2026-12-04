@@ -236,3 +236,14 @@ func (p *parameterMatch) holds(u Use) bool {
 	}
 	return !slices.Contains(p.NotIn, param)
 }
+
+// Why returns the reason of a row of the profile, or "" when the profile
+// has no row with the id.
+func (p *Profile) Why(rule string) string {
+	for _, i := range p.rows {
+		if r := &p.tab.rows[i]; r.ID == rule {
+			return r.Why
+		}
+	}
+	return ""
+}

@@ -43,6 +43,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	profile := e.o.Crypto != nil
 	head := group(visibleMatches(e.matches, profile), blocks)
 	e.setLibraries(head)
+	judge(head, e.o.Crypto)
 	if e.o.BaseRef == "" {
 		return sortedCapabilities(head), nil
 	}
@@ -58,6 +59,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 			c.Change = model.ChangeUnchanged
 		}
 	}
+	judge(base, e.o.Crypto)
 	for id, c := range base {
 		if head[id] == nil {
 			c.Change = model.ChangeRemoved
