@@ -1055,6 +1055,12 @@
   tier: P0
   guarantee: "A scan of pkg:golang/github.com/Masterminds/goutils@v1.1.0 against production reports GHSA-xg2h-wx96-xgxr."
   labels: [live, identity, enrichers]
+- id: ci/pr-comment/crypto-added
+  title: "the pull request comment names an added crypto use with its fix"
+  category: ci
+  tier: P2
+  guarantee: "In pull request mode with a crypto profile and the example crypto policy, the pull request comment of a change that adds an MD5 call names the file, the fix and the rule, and names no crypto use of the base."
+  labels: [ci, crypto, sinks]
 - id: ci/pr-comment/same-repo
   title: "A pull request gets one comment that vet edits"
   category: ci

@@ -2,6 +2,7 @@ package sinks_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -185,5 +186,28 @@ func TestJSONFormatsReadBack(t *testing.T) {
 			assert.Equal(t, r.Trailer().RecordCount, uint64(len(doc.Records)))
 			assert.Equal(t, report.GateFail, doc.Trailer.Gate.Outcome)
 		})
+	}
+}
+
+func TestSARIFHasTheCryptoFacts(t *testing.T) {
+	s, err := sinks.Builtin().New("sarif", nil)
+	require.NoError(t, err)
+	var doc struct {
+		Runs []struct {
+			Results []struct {
+				RuleID     string `json:"ruleId"`
+				Properties struct {
+					Crypto *finding.Crypto `json:"crypto"`
+				} `json:"properties"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	require.NoError(t, json.Unmarshal(plugintest.TestSink(t, s, plugintest.CryptoReport()), &doc))
+	require.Len(t, doc.Runs, 1)
+	require.NotEmpty(t, doc.Runs[0].Results)
+	for _, r := range doc.Runs[0].Results {
+		require.NotNil(t, r.Properties.Crypto, r.RuleID)
+		assert.Equal(t, "nist-ir-8547", r.Properties.Crypto.Profile)
+		assert.NotEmpty(t, r.Properties.Crypto.Rule)
 	}
 }

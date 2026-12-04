@@ -1,0 +1,42 @@
+# In pull request mode with a crypto profile and the example crypto
+# policy, the pull request comment of a change that adds an MD5 call names
+# the file, the rule and the fix. It names no crypto use of the base.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+[!git] skip 'needs git'
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+cd repo
+exec git -c user.email=t@example.com -c user.name=t init -q
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+cp $WORK/cache.py cache.py
+execexit 1 vet scan . --base-ref HEAD --policy $WORK/policy.yml --mode plain -o plain --report pr-comment=$WORK/comment.md
+grep 'MD5 \(hash\) is broken' $WORK/comment.md
+grep 'cache\.py' $WORK/comment.md
+grep '\*\*Fix:\*\* Use SHA-256' $WORK/comment.md
+grep 'Rule classical/md5 of profile nist-ir-8547' $WORK/comment.md
+! grep 'keys\.py' $WORK/comment.md
+! grep 'quantum-vulnerable' $WORK/comment.md
+
+-- policy.yml --
+version: 2
+rules:
+  - id: no-new-weak-crypto
+    when: >-
+      finding.family == "crypto" && finding.change == "ADDED" &&
+      finding.severity != "info" &&
+      finding.crypto.status in ["broken", "not-approved", "quantum-vulnerable"]
+    action: fail
+-- repo/keys.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make(data):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return hashlib.md5(data).hexdigest()
+-- cache.py --
+import hashlib
+
+
+def key(data):
+    return hashlib.md5(data).hexdigest()

@@ -64,7 +64,15 @@
             "tags": [
               "low",
               "crypto"
-            ]
+            ],
+            "crypto": {
+              "algorithm": "MD5",
+              "operation": "hash",
+              "status": "broken",
+              "rule": "classical/md5",
+              "profile": "nist-ir-8547",
+              "use": "security"
+            }
           }
         },
         {
@@ -94,7 +102,19 @@
             "tags": [
               "low",
               "crypto"
-            ]
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "parameter": "2048",
+              "key_bits": 2048,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
           }
         },
         {
@@ -124,7 +144,17 @@
             "tags": [
               "low",
               "crypto"
-            ]
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "operation": "sign",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
           }
         },
         {
@@ -154,7 +184,19 @@
             "tags": [
               "low",
               "crypto"
-            ]
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "parameter": "2048",
+              "key_bits": 2048,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
           }
         },
         {
@@ -184,7 +226,19 @@
             "tags": [
               "low",
               "crypto"
-            ]
+            ],
+            "crypto": {
+              "algorithm": "ECDSA",
+              "parameter": "P-256",
+              "key_bits": 256,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/ecdsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
           }
         }
       ]

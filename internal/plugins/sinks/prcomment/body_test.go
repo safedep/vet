@@ -500,3 +500,52 @@ func TestDetailsCountsTheCut(t *testing.T) {
 		})
 	}
 }
+
+// cryptoPullRequest is the crypto report in pull request mode: the change
+// adds the MD5 call, and the policy fails on it. The RSA calls of the base
+// are UNCHANGED and give no finding.
+func cryptoPullRequest() *plugintest.MemState {
+	s := plugintest.CryptoReport()
+	h := *s.Header()
+	h.Scan.Mode, h.Scan.BaseRef = report.ScanModeDelta, "origin/main"
+	h.Tool.Version = "2.0.0-alpha.20261005063951"
+	s.HeaderValue = &h
+	var added []*finding.Finding
+	for _, f := range s.FindingList {
+		if f.Crypto.Algorithm == "MD5" {
+			f.Change = model.ChangeAdded
+			f.Gate = &finding.GateRecord{Action: finding.GateActionFail, Rules: []string{"no-new-weak-crypto"}}
+			added = append(added, f)
+		}
+	}
+	s.FindingList = added
+	for _, c := range s.CapabilityList {
+		for i := range c.CryptoAssets {
+			for j := range c.CryptoAssets[i].Occurrences {
+				c.CryptoAssets[i].Occurrences[j].Change = model.ChangeUnchanged
+			}
+		}
+	}
+	tr := *s.Trailer()
+	tr.Gate = report.Gate{Outcome: report.GateFail, Rules: []string{"no-new-weak-crypto"}, FindingIDs: []string{added[0].ID}}
+	s.TrailerValue = &tr
+	return s
+}
+
+func TestCommentShowsAnAddedCryptoUseWithItsFix(t *testing.T) {
+	c := newInput(t, cryptoPullRequest())
+	c.dialect = dialect{}
+	body := c.body()
+	assert.Contains(t, body, "**MD5 (hash) is broken**")
+	assert.Contains(t, body, "**Fix:** Use SHA-256 for integrity.")
+	assert.Contains(t, body, "**Blocked by:** policy rule no-new-weak-crypto")
+}
+
+func TestCommentHasNoUnchangedCryptoUse(t *testing.T) {
+	c := newInput(t, cryptoPullRequest())
+	c.dialect = dialect{}
+	body := c.body()
+	for _, base := range []string{"is quantum-vulnerable", "src/keys.py", "src/sign.py", "src/digest.py"} {
+		assert.NotContains(t, body, base, "the comment names no use of the base")
+	}
+}

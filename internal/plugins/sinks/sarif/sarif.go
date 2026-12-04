@@ -62,6 +62,8 @@ type properties struct {
 	// Reach is the reach label of a vulnerability finding, as
 	// "called (2 hops)".
 	Reach string `json:"reach,omitempty"`
+	// Crypto holds the crypto facts of a finding of the crypto family.
+	Crypto *finding.Crypto `json:"crypto,omitempty"`
 }
 
 type result struct {
@@ -182,7 +184,7 @@ func toResult(f *finding.Finding) result {
 		PartialFingerprints: map[string]string{fingerprint: f.ID},
 		Properties: properties{
 			SecuritySeverity: securitySeverity(f.Severity), Tags: append([]string{string(f.Severity), string(f.Family)}, attackTags(f)...),
-			Reach: f.Reach.Label(),
+			Reach: f.Reach.Label(), Crypto: f.Crypto,
 		},
 	}
 	if loc := locationOf(f); loc != nil {
