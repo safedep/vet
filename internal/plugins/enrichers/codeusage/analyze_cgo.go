@@ -400,16 +400,23 @@ func (p *filePlugin) keep(r fileResult) {
 	p.matches = append(p.matches, r.Matches...)
 }
 
-// matches returns one match for each call that matches a signature
-// condition in the call graph of a file.
+// matches returns one match for each call that matches a signature in the
+// call graph of a file. Two conditions can match one call through two
+// receiver types. The call keeps one callee: the callee of the call graph
+// when a condition names it, else the smallest.
 func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Match, error) {
 	results, err := matcher.MatchSignatures(cg)
 	if err != nil || len(results) == 0 {
 		return nil, err
 	}
+	type call struct {
+		line, column    int
+		kind, namespace string
+	}
 	var out []Match
 	for _, r := range results {
 		sig := signatureOf(r.MatchedSignature)
+		seen := map[call]int{}
 		for _, c := range r.MatchedConditions {
 			for _, ev := range c.Evidences {
 				m := Match{
@@ -420,7 +427,20 @@ func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Ma
 				if ev.Kind == callgraph.CallLiteral {
 					m.Kind = string(ev.Kind)
 				}
-				out = append(out, m)
+				var namespace string
+				if ev.Callee != nil {
+					namespace = ev.Callee.Namespace
+				}
+				k := call{m.Line, m.Column, m.Kind, namespace}
+				i, ok := seen[k]
+				if !ok {
+					seen[k] = len(out)
+					out = append(out, m)
+					continue
+				}
+				if prev := out[i].Callee; prev != namespace && (m.Callee == namespace || m.Callee < prev) {
+					out[i].Callee = m.Callee
+				}
 			}
 		}
 	}
@@ -430,6 +450,7 @@ func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Ma
 // matchedCallee returns the callee of a matched call. A Java call on an
 // object of a declared type, as g.initialize(2048) after KeyPairGenerator g,
 // gives <type>//<method>, as java//security//KeyPairGenerator//initialize.
+// A callee that the condition names stays as it is.
 func matchedCallee(ev callgraph.MatchedEvidence, condition string) string {
 	if ev.Callee == nil {
 		return ""
@@ -438,16 +459,22 @@ func matchedCallee(ev callgraph.MatchedEvidence, condition string) string {
 		return ev.Callee.Namespace
 	}
 	const sep = "//"
+	want := strings.ReplaceAll(condition, ".", sep)
+	prefix, wildcard := strings.CutSuffix(want, sep+"*")
+	named := func(callee string) bool {
+		return callee == want || wildcard && strings.HasPrefix(callee, prefix+sep)
+	}
+	if named(ev.Callee.Namespace) {
+		return ev.Callee.Namespace
+	}
 	method := ev.Callee.Namespace
 	if i := strings.LastIndex(method, sep); i >= 0 {
 		method = method[i+len(sep):]
 	}
-	want := strings.ReplaceAll(condition, ".", sep)
-	prefix, wildcard := strings.CutSuffix(want, sep+"*")
-	// Of two or more types, the first that the condition names wins, else the first that the call graph lists.
+	// The first type that the condition names wins.
+	// If no type matches, the first type that the call graph lists wins.
 	for _, typ := range ev.ReceiverTypes {
-		callee := typ + sep + method
-		if callee == want || wildcard && strings.HasPrefix(callee, prefix+sep) {
+		if callee := typ + sep + method; named(callee) {
 			return callee
 		}
 	}
