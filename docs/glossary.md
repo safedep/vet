@@ -338,13 +338,14 @@ _Avoid_: pattern, rule (when you mean a signature)
 A behavior of the application that a signature finds, with each matched call as an **occurrence**.
 `report.Capability` and `report.Occurrence`. Its id is the signature id. Tags (`ai`, `cryptography`,
 `weak`) give it a capability kind: `ai`, `crypto` or `other`. The occurrence kind is `literal` for a Go
-composite literal, as `tls.Config{}`, and empty for a call.
+composite literal, as `tls.Config{}`, and empty for a call. A capability of a signature with a crypto
+block also holds its crypto assets (`Capability.CryptoAssets`).
 _Avoid_: feature, signature (when you mean the result)
 
 **xBOM**:
 All the capabilities of a scan. The **AI BOM** is the capabilities with the `ai` tag. The **CBOM** is
 the capabilities with the `cryptography` tag, which the CycloneDX format writes as cryptographic
-assets.
+assets. A capability with crypto assets gives one cryptographic asset for each crypto asset.
 _Avoid_: SBOM (an SBOM lists packages)
 
 ## Findings
@@ -364,7 +365,8 @@ Package docs cite it as "control catalog, phase N".
 **Family**:
 The group of a control id for the report summary: `malware`, `vulnerability`, `cooldown`,
 `workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `model`, `license`, `hygiene`,
-`reputation`, `policy`. The `policy` family holds the findings of package rules. The `model` family
+`reputation`, `policy`, `crypto`. The `policy` family holds the findings of package rules. The
+`crypto` family holds the findings of the crypto assets that a crypto profile judges. The `model` family
 holds the attacks in a model file. A CVE of a model loader stays in the `vulnerability` family.
 `finding.Family`. A family is not a control name. The `hygiene` control emits the `license` family,
 for example.
@@ -849,6 +851,13 @@ before the archive. `container.Anomaly`. The `evasive-model-archive` check repor
 
 ## Crypto
 
+**Crypto asset**:
+One algorithm with its parameter, hash, mode, padding and operation, with each call as a **crypto
+occurrence**. `report.CryptoAsset` and `report.CryptoOccurrence`. A crypto capability holds its
+crypto assets. `CryptoAsset.Key()` tells two assets of one capability apart. A scan with a crypto
+profile gives each asset a crypto status, a crypto rule and a fix.
+_Avoid_: crypto finding (a finding is the output of a control)
+
 **Crypto use**:
 One use of crypto that vet judges: an algorithm with its parameter, hash, mode, padding, operation
 and root mark. `rules.Use` is the input of `Profile.Judge`.
@@ -867,7 +876,8 @@ _Avoid_: profile alone (the SafeDep credential profile of `--profile`)
 
 **Crypto status**:
 The judgement of a crypto use under a crypto profile: `broken`, `not-approved`,
-`quantum-vulnerable`, `acceptable` or `unknown`. `rules.Status`.
+`quantum-vulnerable`, `acceptable` or `unknown`. `finding.CryptoStatus` in a report and a finding.
+`rules.Status` holds the same values, and `TestStatusesAgree` keeps the two lists equal.
 
 ## Tests
 

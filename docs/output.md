@@ -92,6 +92,14 @@ Each package in a report has a `purl`. It follows the purl-spec type definition 
 and it keeps the version as the manifest writes it. `name` and `version` hold the canonical form
 that vet compares.
 
+A capability of a crypto signature holds its crypto assets in `crypto_assets`. An asset has the
+`algorithm`, the `parameter` (a key size, a curve or a parameter set), `key_bits`, `hash`, `mode`,
+`padding`, `operation`, `library` and every call in `occurrences`. A field that vet does not know is
+absent. With a crypto profile, each asset also has `status`, `rule`, `rules`, `fix`,
+`deprecated_after`, `disallowed_after` and `sources`, and `header.scan.crypto` names the profile and
+the rules version. A finding of the `crypto` family has a `crypto` object with the facts, the status,
+the rule, the profile and the use. See [crypto-rules.md](crypto-rules.md).
+
 ## Debug log
 
 `--debug` writes the debug log of vet and of its libraries on stderr, with the rich view off.

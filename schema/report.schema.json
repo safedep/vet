@@ -110,6 +110,12 @@
             "$ref": "#/$defs/Occurrence"
           },
           "type": "array"
+        },
+        "crypto_assets": {
+          "items": {
+            "$ref": "#/$defs/CryptoAsset"
+          },
+          "type": "array"
         }
       },
       "type": "object",
@@ -131,6 +137,202 @@
       "required": [
         "id",
         "title"
+      ]
+    },
+    "Crypto": {
+      "properties": {
+        "algorithm": {
+          "type": "string"
+        },
+        "parameter": {
+          "type": "string"
+        },
+        "key_bits": {
+          "type": "integer"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "padding": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "broken",
+            "not-approved",
+            "quantum-vulnerable",
+            "acceptable",
+            "unknown"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "deprecated_after": {
+          "type": "integer"
+        },
+        "disallowed_after": {
+          "type": "integer"
+        },
+        "use": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "algorithm",
+        "status",
+        "rule",
+        "profile",
+        "use"
+      ]
+    },
+    "CryptoAsset": {
+      "properties": {
+        "algorithm": {
+          "type": "string"
+        },
+        "parameter": {
+          "type": "string"
+        },
+        "key_bits": {
+          "type": "integer"
+        },
+        "hash": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "padding": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "root": {
+          "type": "boolean"
+        },
+        "library": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "broken",
+            "not-approved",
+            "quantum-vulnerable",
+            "acceptable",
+            "unknown"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "rules": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "deprecated_after": {
+          "type": "integer"
+        },
+        "disallowed_after": {
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "occurrences": {
+          "items": {
+            "$ref": "#/$defs/CryptoOccurrence"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "algorithm",
+        "occurrences"
+      ]
+    },
+    "CryptoInfo": {
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "rules_version": {
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "required": [
+        "profile",
+        "rules_version"
+      ]
+    },
+    "CryptoOccurrence": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "column": {
+          "type": "integer"
+        },
+        "language": {
+          "type": "string"
+        },
+        "callee": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "function": {
+          "type": "string"
+        },
+        "change": {
+          "type": "string",
+          "enum": [
+            "",
+            "ADDED",
+            "UPGRADED",
+            "DOWNGRADED",
+            "MODIFIED",
+            "REMOVED",
+            "UNCHANGED"
+          ]
+        },
+        "not_security": {
+          "type": "boolean"
+        },
+        "test": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file"
       ]
     },
     "Declaration": {
@@ -317,7 +519,8 @@
             "license",
             "hygiene",
             "reputation",
-            "policy"
+            "policy",
+            "crypto"
           ]
         },
         "severity": {
@@ -391,6 +594,9 @@
         },
         "reach": {
           "$ref": "#/$defs/Reach"
+        },
+        "crypto": {
+          "$ref": "#/$defs/Crypto"
         }
       },
       "type": "object",
@@ -1489,6 +1695,12 @@
         },
         "reach": {
           "$ref": "#/$defs/ReachInfo"
+        },
+        "crypto": {
+          "$ref": "#/$defs/CryptoInfo"
+        },
+        "preset": {
+          "type": "string"
         }
       },
       "type": "object",

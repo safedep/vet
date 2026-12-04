@@ -1,0 +1,65 @@
+package report
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestCryptoAssetKey(t *testing.T) {
+	a := CryptoAsset{Algorithm: "RSA", Parameter: "2048", KeyBits: 2048, Operation: "keygen"}
+	same := a
+	same.Library = "stdlib"
+	same.Occurrences = []CryptoOccurrence{{Occurrence: Occurrence{File: "a.go", Line: 1}}}
+	same.Status = "broken"
+	assert.Equal(t, a.Key(), same.Key(), "the library, the occurrences and the verdict are not in the key")
+
+	parts := []func(c *CryptoAsset){
+		func(c *CryptoAsset) { c.Algorithm = "DSA" },
+		func(c *CryptoAsset) { c.Parameter = "4096" },
+		func(c *CryptoAsset) { c.Hash = "SHA-256" },
+		func(c *CryptoAsset) { c.Mode = "GCM" },
+		func(c *CryptoAsset) { c.Padding = "OAEP" },
+		func(c *CryptoAsset) { c.Operation = "sign" },
+		func(c *CryptoAsset) { c.Root = true },
+	}
+	seen := map[string]bool{a.Key(): true}
+	for i, f := range parts {
+		c := a
+		f(&c)
+		assert.False(t, seen[c.Key()], "part %d is not in the key", i)
+		seen[c.Key()] = true
+	}
+	x := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512/256"}
+	y := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512", Mode: "256"}
+	assert.NotEqual(t, x.Key(), y.Key(), "a slash in a name does not join two parts")
+}
+
+func TestCryptoAssetLabel(t *testing.T) {
+	cases := []struct {
+		asset CryptoAsset
+		want  string
+	}{
+		{CryptoAsset{Algorithm: "RSA", Parameter: "2048", KeyBits: 2048}, "RSA-2048"},
+		{CryptoAsset{Algorithm: "RSA"}, "RSA (size ?)"},
+		{CryptoAsset{Algorithm: "DH"}, "DH (size ?)"},
+		{CryptoAsset{Algorithm: "ECDSA", Parameter: "P-256"}, "ECDSA P-256"},
+		{CryptoAsset{Algorithm: "ECDSA"}, "ECDSA (curve ?)"},
+		{CryptoAsset{Algorithm: "AES", Parameter: "256", KeyBits: 256, Mode: "GCM"}, "AES-256-GCM"},
+		{CryptoAsset{Algorithm: "AES", Mode: "ECB"}, "AES-ECB"},
+		{CryptoAsset{Algorithm: "AES"}, "AES"},
+		{CryptoAsset{Algorithm: "MD5"}, "MD5"},
+		{CryptoAsset{Algorithm: "X25519"}, "X25519"},
+		{CryptoAsset{Algorithm: "ML-KEM", Parameter: "ML-KEM-768"}, "ML-KEM ML-KEM-768"},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, c.asset.Label(), "%+v", c.asset)
+	}
+}
+
+func TestSchemaListsTheCryptoStatus(t *testing.T) {
+	b, err := Schema()
+	assert.NoError(t, err)
+	assert.Contains(t, string(b), `"quantum-vulnerable"`)
+	assert.Contains(t, string(b), `"crypto_assets"`)
+}

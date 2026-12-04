@@ -36,6 +36,8 @@ type Finding struct {
 	// The engine sets Reach on a vulnerability finding of a scan with
 	// source code. A control cannot set it.
 	Reach *Reach `json:"reach,omitempty"`
+	// Crypto holds the crypto facts of a finding of the crypto family.
+	Crypto *Crypto `json:"crypto,omitempty"`
 }
 
 // ReachLevel says how far the code of the project reaches the package of a
@@ -443,6 +445,9 @@ func (f *Finding) Validate() error {
 	}
 	if f.Title == "" {
 		errs = append(errs, errors.New("title is empty"))
+	}
+	if f.Crypto != nil && !f.Crypto.Status.Valid() {
+		errs = append(errs, fmt.Errorf("unknown crypto status %q", f.Crypto.Status))
 	}
 	if f.Gate != nil && !f.Gate.Action.Valid() {
 		errs = append(errs, fmt.Errorf("unknown gate action %q", f.Gate.Action))

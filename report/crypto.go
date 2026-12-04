@@ -1,0 +1,107 @@
+package report
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/model"
+)
+
+// CryptoAsset is one algorithm with its parameter, hash, mode, padding and
+// operation, as the code of the target uses it.
+type CryptoAsset struct {
+	Algorithm string `json:"algorithm"`
+	// Parameter is the key size, the curve or the parameter set, as 2048,
+	// P-256 or ML-KEM-768. It is empty when vet does not know the value.
+	Parameter string `json:"parameter,omitempty"`
+	KeyBits   int    `json:"key_bits,omitempty"`
+	Hash      string `json:"hash,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	Padding   string `json:"padding,omitempty"`
+	Operation string `json:"operation,omitempty"`
+	// Root marks a key that the code makes for a root or CA certificate.
+	Root bool `json:"root,omitempty"`
+	// Library is the package that owns the callee with its version, as
+	// "cryptography 43.0.1", or "stdlib".
+	Library string `json:"library,omitempty"`
+
+	// The fields below are set only when the scan has a crypto profile.
+	Status          finding.CryptoStatus `json:"status,omitempty"`
+	Rule            string               `json:"rule,omitempty"`
+	Rules           []string             `json:"rules,omitempty"`
+	Fix             string               `json:"fix,omitempty"`
+	DeprecatedAfter int                  `json:"deprecated_after,omitempty"`
+	DisallowedAfter int                  `json:"disallowed_after,omitempty"`
+	Sources         []string             `json:"sources,omitempty"`
+
+	// Occurrences are all the calls of the asset. There is no cap.
+	Occurrences []CryptoOccurrence `json:"occurrences"`
+}
+
+// CryptoOccurrence is one call that uses a crypto asset.
+type CryptoOccurrence struct {
+	Occurrence
+	// Function is the function that holds the call, as Signer.sign.
+	Function string `json:"function,omitempty"`
+	// Change is set in pull request mode: ADDED or UNCHANGED.
+	Change model.Change `json:"change,omitempty"`
+	// NotSecurity is true when the call says that it is not a security
+	// use, as usedforsecurity=False.
+	NotSecurity bool `json:"not_security,omitempty"`
+	// Test is true for a call in a test file.
+	Test bool `json:"test,omitempty"`
+}
+
+// keySeparator joins the parts of an asset key. No canonical crypto name
+// holds it, so a name with a slash, as SHA-512/256, keeps its parts apart.
+const keySeparator = "|"
+
+// Key returns the asset key: algorithm, parameter, hash, mode, padding,
+// operation and root. Two assets of one capability never have one key.
+func (a *CryptoAsset) Key() string {
+	root := ""
+	if a.Root {
+		root = "root"
+	}
+	return strings.Join([]string{a.Algorithm, a.Parameter, a.Hash, a.Mode, a.Padding, a.Operation, root}, keySeparator)
+}
+
+// sizedAlgorithms take a key size and curvedAlgorithms a curve, so a label
+// can say that the value is unknown. report imports nothing from
+// internal, so this short list stays here and not in the crypto names.
+var (
+	sizedAlgorithms  = map[string]bool{"RSA": true, "DSA": true, "DH": true}
+	curvedAlgorithms = map[string]bool{"ECDSA": true, "ECDH": true}
+)
+
+// Label names the asset for a person, as "RSA-2048", "ECDSA P-256",
+// "AES-256-GCM" or "RSA (size ?)".
+func (a *CryptoAsset) Label() string {
+	label := a.Algorithm
+	switch {
+	case a.Parameter == "" && sizedAlgorithms[a.Algorithm]:
+		return label + " (size ?)"
+	case a.Parameter == "" && curvedAlgorithms[a.Algorithm]:
+		return label + " (curve ?)"
+	case a.Parameter != "" && isBits(a.Parameter):
+		label += "-" + a.Parameter
+	case a.Parameter != "":
+		label += " " + a.Parameter
+	}
+	if a.Mode != "" {
+		label += "-" + a.Mode
+	}
+	return label
+}
+
+func isBits(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n > 0
+}
+
+// CryptoInfo says which crypto profile and rules judged the scan.
+type CryptoInfo struct {
+	Profile      string `json:"profile"`
+	RulesVersion int    `json:"rules_version"`
+}
