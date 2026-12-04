@@ -6,18 +6,18 @@ import CryptoJS from 'crypto-js';
 import { SignJWT } from 'jose';
 
 export function digests(data, key) {
-  crypto.createHash('md5').update(data).digest('hex');
-  crypto.createHash("sha1").update(data);
-  crypto.createHash('sha256').update(data).digest();
-  crypto.createHash('sha512');
-  crypto.createHmac('sha256', key).update(data).digest('hex');
-  CryptoJS.SHA3(data);
+  crypto.createHash('md5').update(data).digest('hex'); // want: MD5 ? hash
+  crypto.createHash("sha1").update(data); // want: SHA-1 ? hash
+  crypto.createHash('sha256').update(data).digest(); // want: SHA-256 ? hash
+  crypto.createHash('sha512'); // want: SHA-512 ? hash
+  crypto.createHmac('sha256', key).update(data).digest('hex'); // want: HMAC ? mac
+  CryptoJS.SHA3(data); // want: ? ? hash
 }
 
 export async function ciphers(key, iv) {
-  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  crypto.createCipheriv('des-ede3-cbc', key, iv);
-  CryptoJS.RC4.encrypt('x', 'k');
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv); // want: AES 256 encrypt
+  crypto.createCipheriv('des-ede3-cbc', key, iv); // want: 3DES ? encrypt
+  CryptoJS.RC4.encrypt('x', 'k'); // want: RC4 ? encrypt
   crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   crypto.generateKeyPairSync('ed25519');

@@ -17,7 +17,12 @@ import (
 const cryptoKey = "crypto"
 
 // cryptoParsers are the parsers that a crypto block can name.
-var cryptoParsers = []string{"jca-transformation", "jca-signature", "openssl-cipher", "hash-name"}
+var cryptoParsers = []string{"jca-transformation", "jca-signature", "jca-mac", "openssl-cipher", "hash-name"}
+
+// unknownAlgorithm is the algorithm of a block that says that vet does not
+// know the algorithm of the call, as for keccak256 or crypto-js SHA3. The
+// call stays in the inventory as an asset with no algorithm.
+const unknownAlgorithm = "unknown"
 
 // cryptoBlock says what crypto a call of a signature uses. A block at the
 // signature level is the default of each condition, and a block of a
@@ -31,10 +36,12 @@ type cryptoBlock struct {
 	Mode    string `yaml:"mode"`
 	Padding string `yaml:"padding"`
 	Curve   string `yaml:"curve"`
-	// KeySize, CurveArg and HashArg name the argument that gives the value.
+	// KeySize, CurveArg, HashArg and ModeArg name the argument that gives
+	// the value.
 	KeySize  *slot `yaml:"key_size"`
 	CurveArg *slot `yaml:"curve_arg"`
 	HashArg  *slot `yaml:"hash_arg"`
+	ModeArg  *slot `yaml:"mode_arg"`
 	// Parse reads the algorithm, the mode or the padding from a string.
 	Parse *parseSlot `yaml:"parse"`
 	// NotSecurity is the argument value that says "not a security use",
@@ -73,6 +80,7 @@ const (
 	slotKeySize     = "key_size"
 	slotCurve       = "curve_arg"
 	slotHash        = "hash_arg"
+	slotMode        = "mode_arg"
 	slotParse       = "parse"
 	slotNotSecurity = "not_security"
 	slotCA          = "ca"
@@ -116,6 +124,7 @@ func (b cryptoBlock) with(o cryptoBlock) cryptoBlock {
 	b.KeySize = cmpOr(o.KeySize, b.KeySize)
 	b.CurveArg = cmpOr(o.CurveArg, b.CurveArg)
 	b.HashArg = cmpOr(o.HashArg, b.HashArg)
+	b.ModeArg = cmpOr(o.ModeArg, b.ModeArg)
 	b.Parse = cmpOr(o.Parse, b.Parse)
 	b.NotSecurity = cmpOr(o.NotSecurity, b.NotSecurity)
 	b.CA = cmpOr(o.CA, b.CA)
@@ -161,6 +170,9 @@ func (b cryptoBlock) validate() error {
 		{"curve", b.Curve, cryptonames.Curve},
 	}
 	for _, n := range checks {
+		if n.kind == "algorithm" && n.value == unknownAlgorithm {
+			continue
+		}
 		if got, ok := n.known(n.value); n.value != "" && (!ok || got != n.value) {
 			return fmt.Errorf("crypto block: the %s %q is not a canonical name", n.kind, n.value)
 		}
@@ -176,7 +188,7 @@ func (b cryptoBlock) validate() error {
 			return errors.New("crypto block: not_security and ca need a value")
 		}
 	}
-	slots := []*slot{b.KeySize, b.CurveArg, b.HashArg}
+	slots := []*slot{b.KeySize, b.CurveArg, b.HashArg, b.ModeArg}
 	if b.Parse != nil {
 		slots = append(slots, &b.Parse.Slot)
 	}
@@ -223,7 +235,7 @@ func (b cryptoBlock) validateEffective() error {
 // With the check, the call matches only for the strings of the algorithm,
 // so a string that the parser cannot read never gets the default.
 func (b cryptoBlock) checksParsedArgs(raw any) error {
-	if b.Parse == nil || b.Algorithm == "" {
+	if b.Parse == nil || b.Algorithm == "" || b.Algorithm == unknownAlgorithm {
 		return nil
 	}
 	cm, _ := raw.(map[string]any)

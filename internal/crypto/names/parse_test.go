@@ -113,3 +113,27 @@ func TestParseOpenSSLCipher(t *testing.T) {
 		assert.Equal(t, []string{c.algorithm, c.parameter, c.mode}, []string{a, p, m}, c.in)
 	}
 }
+
+func TestParseJCAMac(t *testing.T) {
+	cases := []struct {
+		in, hash string
+		ok       bool
+	}{
+		{"HmacSHA256", "SHA-256", true},
+		{"HmacSHA1", "SHA-1", true},
+		{"hmacsha256", "SHA-256", true},
+		{"HMACSHA512", "SHA-512", true},
+		{"HmacMD5", "MD5", true},
+		{"HmacSHA512/256", "SHA-512/256", true},
+		{"HmacSHA3-256", "SHA3-256", true},
+		{"HmacFOO", "", false},
+		{"SHA256", "", false},
+		{"Hmac", "", false},
+		{"", "", false},
+	}
+	for _, c := range cases {
+		h, ok := ParseJCAMac(c.in)
+		assert.Equal(t, c.ok, ok, c.in)
+		assert.Equal(t, c.hash, h, c.in)
+	}
+}

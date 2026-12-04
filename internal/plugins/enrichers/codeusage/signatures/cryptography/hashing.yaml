@@ -1,6 +1,8 @@
 version: 0.1
-# Generated from crypto_sigs.py. One id for each algorithm, with the call forms
-# of each language. The tags hold the CycloneDX crypto primitive.
+# This file is the source of these signatures. One id for each algorithm, with
+# the call forms of each language. The tags hold the CycloneDX crypto primitive.
+# A crypto block says what crypto a call uses. CONTRIBUTING-DETECTIONS.md
+# describes it.
 
 signatures:
   - id: crypto.md5
@@ -15,11 +17,13 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.md5"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.new"
             args:
               - index: 0
                 values: ["\"md5\"", "'md5'", "\"MD5\"", "'MD5'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.MD5.new"
           - type: call
@@ -34,11 +38,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"md5\"", "'md5'", "\"MD5\"", "'MD5'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"md5\"", "'md5'", "\"MD5\"", "'MD5'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/MD5"
           - type: call
@@ -55,11 +61,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"MD5\"", "\"md5\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"MD5\"", "\"md5\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.apache.commons.codec.digest.DigestUtils.md5Hex"
           - type: call
@@ -90,8 +98,10 @@ signatures:
             value: "System.Security.Cryptography.MD5CryptoServiceProvider"
           - type: call
             value: "HMACMD5"
+            crypto: {algorithm: HMAC, hash: MD5, operation: mac}
           - type: call
             value: "System.Security.Cryptography.HMACMD5"
+            crypto: {algorithm: HMAC, hash: MD5, operation: mac}
       rust:
         match: any
         conditions:
@@ -133,6 +143,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"md5\"", "'md5'", "\"MD5\"", "'MD5'"]
+    crypto: {algorithm: MD5, operation: hash}
 
   - id: crypto.sha1
     description: "SHA-1 message digest"
@@ -146,11 +157,13 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.sha1"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.new"
             args:
               - index: 0
                 values: ["\"sha1\"", "'sha1'", "\"SHA1\"", "'SHA1'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.SHA1.new"
           - type: call
@@ -165,11 +178,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha1\"", "'sha1'", "\"SHA1\"", "'SHA1'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"sha1\"", "'sha1'", "\"SHA1\"", "'SHA1'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/SHA1"
           - type: call
@@ -182,11 +197,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"SHA-1\"", "\"sha-1\"", "\"SHA1\"", "\"sha1\"", "\"SHA\"", "\"sha\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"SHA-1\"", "\"sha-1\"", "\"SHA1\"", "\"sha1\"", "\"SHA\"", "\"sha\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.apache.commons.codec.digest.DigestUtils.sha1Hex"
           - type: call
@@ -260,6 +277,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha1\"", "'sha1'", "\"SHA1\"", "'SHA1'"]
+    crypto: {algorithm: SHA-1, operation: hash}
 
   - id: crypto.sha256
     description: "SHA-256 message digest"
@@ -273,11 +291,13 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.sha256"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.new"
             args:
               - index: 0
                 values: ["\"sha256\"", "'sha256'", "\"SHA256\"", "'SHA256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.SHA256.new"
           - type: call
@@ -292,16 +312,19 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha256\"", "'sha256'", "\"SHA256\"", "'SHA256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"sha256\"", "'sha256'", "\"SHA256\"", "'SHA256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto/subtle/digest"
             args:
               - index: 0
                 values: ["\"SHA-256\"", "'SHA-256'", "\"sha-256\"", "'sha-256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/SHA256"
           - type: call
@@ -316,11 +339,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"SHA-256\"", "\"sha-256\"", "\"SHA256\"", "\"sha256\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"SHA-256\"", "\"sha-256\"", "\"SHA256\"", "\"sha256\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.apache.commons.codec.digest.DigestUtils.sha256Hex"
           - type: call
@@ -338,8 +363,10 @@ signatures:
             value: "crypto/sha256/Sum256"
           - type: call
             value: "crypto/sha256/New224"
+            crypto: {algorithm: SHA-224}
           - type: call
             value: "crypto/sha256/Sum224"
+            crypto: {algorithm: SHA-224}
       csharp:
         match: any
         conditions:
@@ -362,6 +389,7 @@ signatures:
             value: "sha2::Sha256::*"
           - type: call
             value: "sha2::Sha224::*"
+            crypto: {algorithm: SHA-224}
           - type: call
             value: "openssl::sha::sha256"
       php:
@@ -394,6 +422,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha256\"", "'sha256'", "\"SHA256\"", "'SHA256'", "\"SHA-256\"", "'SHA-256'", "\"sha-256\"", "'sha-256'"]
+    crypto: {algorithm: SHA-256, operation: hash}
 
   - id: crypto.sha384
     description: "SHA-384 message digest"
@@ -407,11 +436,13 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.sha384"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.new"
             args:
               - index: 0
                 values: ["\"sha384\"", "'sha384'", "\"SHA384\"", "'SHA384'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.SHA384.new"
           - type: call
@@ -426,16 +457,19 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha384\"", "'sha384'", "\"SHA384\"", "'SHA384'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"sha384\"", "'sha384'", "\"SHA384\"", "'SHA384'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto/subtle/digest"
             args:
               - index: 0
                 values: ["\"SHA-384\"", "'SHA-384'", "\"sha-384\"", "'sha-384'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/SHA384"
           - type: call
@@ -450,11 +484,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"SHA-384\"", "\"sha-384\"", "\"SHA384\"", "\"sha384\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"SHA-384\"", "\"sha-384\"", "\"SHA384\"", "\"sha384\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.apache.commons.codec.digest.DigestUtils.sha384Hex"
           - type: call
@@ -522,6 +558,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha384\"", "'sha384'", "\"SHA384\"", "'SHA384'", "\"SHA-384\"", "'SHA-384'", "\"sha-384\"", "'sha-384'"]
+    crypto: {algorithm: SHA-384, operation: hash}
 
   - id: crypto.sha512
     description: "SHA-512 message digest"
@@ -535,11 +572,13 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.sha512"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.new"
             args:
               - index: 0
                 values: ["\"sha512\"", "'sha512'", "\"SHA512\"", "'SHA512'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.SHA512.new"
           - type: call
@@ -554,16 +593,19 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha512\"", "'sha512'", "\"SHA512\"", "'SHA512'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"sha512\"", "'sha512'", "\"SHA512\"", "'SHA512'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto/subtle/digest"
             args:
               - index: 0
                 values: ["\"SHA-512\"", "'SHA-512'", "\"sha-512\"", "'sha-512'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/SHA512"
           - type: call
@@ -578,11 +620,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"SHA-512\"", "\"sha-512\"", "\"SHA512\"", "\"sha512\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"SHA-512\"", "\"sha-512\"", "\"SHA512\"", "\"sha512\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.apache.commons.codec.digest.DigestUtils.sha512Hex"
           - type: call
@@ -600,6 +644,7 @@ signatures:
             value: "crypto/sha512/Sum512"
           - type: call
             value: "crypto/sha512/New512_256"
+            crypto: {algorithm: SHA-512/256}
       csharp:
         match: any
         conditions:
@@ -652,6 +697,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha512\"", "'sha512'", "\"SHA512\"", "'SHA512'", "\"SHA-512\"", "'SHA-512'", "\"sha-512\"", "'sha-512'"]
+    crypto: {algorithm: SHA-512, operation: hash}
 
   - id: crypto.sha3
     description: "SHA-3 and SHAKE message digests"
@@ -665,24 +711,34 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.sha3_224"
+            crypto: {algorithm: SHA3-224, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.sha3_256"
+            crypto: {algorithm: SHA3-256, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.sha3_384"
+            crypto: {algorithm: SHA3-384, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.sha3_512"
+            crypto: {algorithm: SHA3-512, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.shake_128"
+            crypto: {algorithm: SHAKE128, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.shake_256"
+            crypto: {algorithm: SHAKE256, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "Crypto.Hash.SHA3_256.new"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "Crypto.Hash.SHA3_512.new"
+            crypto: {algorithm: SHA3-512}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA3_256"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA3_512"
+            crypto: {algorithm: SHA3-512}
       javascript:
         match: any
         conditions:
@@ -691,19 +747,23 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha3-256\"", "'sha3-256'", "\"SHA3-256\"", "'SHA3-256'", "\"sha3-512\"", "'sha3-512'", "\"SHA3-512\"", "'SHA3-512'", "\"sha3-384\"", "'sha3-384'", "\"SHA3-384\"", "'SHA3-384'", "\"sha3-224\"", "'sha3-224'", "\"SHA3-224\"", "'SHA3-224'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"sha3-256\"", "'sha3-256'", "\"SHA3-256\"", "'SHA3-256'", "\"sha3-512\"", "'sha3-512'", "\"SHA3-512\"", "'SHA3-512'", "\"sha3-384\"", "'sha3-384'", "\"SHA3-384\"", "'SHA3-384'", "\"sha3-224\"", "'sha3-224'", "\"SHA3-224\"", "'SHA3-224'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "crypto-js/SHA3"
           - type: call
             value: "js-sha3/sha3_256"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "js-sha3/keccak256"
           - type: call
             value: "@noble/hashes/sha3/sha3_256"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "@noble/hashes/sha3/keccak_256"
       java:
@@ -714,11 +774,13 @@ signatures:
             args:
               - index: 0
                 values: ["\"SHA3-256\"", "\"sha3-256\"", "\"SHA3-512\"", "\"sha3-512\"", "\"SHA3-384\"", "\"sha3-384\"", "\"SHA3-224\"", "\"sha3-224\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "MessageDigest.getInstance"
             args:
               - index: 0
                 values: ["\"SHA3-256\"", "\"sha3-256\"", "\"SHA3-512\"", "\"sha3-512\"", "\"SHA3-384\"", "\"sha3-384\"", "\"SHA3-224\"", "\"sha3-224\""]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA3Digest"
           - type: call
@@ -726,6 +788,78 @@ signatures:
       go:
         match: any
         conditions:
+          - type: call
+            value: "golang.org/x/crypto/sha3/New224"
+            crypto: {algorithm: SHA3-224}
+          - type: call
+            value: "golang.org/x/crypto/sha3/New256"
+            crypto: {algorithm: SHA3-256}
+          - type: call
+            value: "golang.org/x/crypto/sha3/New384"
+            crypto: {algorithm: SHA3-384}
+          - type: call
+            value: "golang.org/x/crypto/sha3/New512"
+            crypto: {algorithm: SHA3-512}
+          - type: call
+            value: "golang.org/x/crypto/sha3/Sum224"
+            crypto: {algorithm: SHA3-224}
+          - type: call
+            value: "golang.org/x/crypto/sha3/Sum256"
+            crypto: {algorithm: SHA3-256}
+          - type: call
+            value: "golang.org/x/crypto/sha3/Sum384"
+            crypto: {algorithm: SHA3-384}
+          - type: call
+            value: "golang.org/x/crypto/sha3/Sum512"
+            crypto: {algorithm: SHA3-512}
+          - type: call
+            value: "golang.org/x/crypto/sha3/NewShake128"
+            crypto: {algorithm: SHAKE128}
+          - type: call
+            value: "golang.org/x/crypto/sha3/NewShake256"
+            crypto: {algorithm: SHAKE256}
+          - type: call
+            value: "golang.org/x/crypto/sha3/ShakeSum128"
+            crypto: {algorithm: SHAKE128}
+          - type: call
+            value: "golang.org/x/crypto/sha3/ShakeSum256"
+            crypto: {algorithm: SHAKE256}
+          - type: call
+            value: "crypto/sha3/New224"
+            crypto: {algorithm: SHA3-224}
+          - type: call
+            value: "crypto/sha3/New256"
+            crypto: {algorithm: SHA3-256}
+          - type: call
+            value: "crypto/sha3/New384"
+            crypto: {algorithm: SHA3-384}
+          - type: call
+            value: "crypto/sha3/New512"
+            crypto: {algorithm: SHA3-512}
+          - type: call
+            value: "crypto/sha3/Sum224"
+            crypto: {algorithm: SHA3-224}
+          - type: call
+            value: "crypto/sha3/Sum256"
+            crypto: {algorithm: SHA3-256}
+          - type: call
+            value: "crypto/sha3/Sum384"
+            crypto: {algorithm: SHA3-384}
+          - type: call
+            value: "crypto/sha3/Sum512"
+            crypto: {algorithm: SHA3-512}
+          - type: call
+            value: "crypto/sha3/NewShake128"
+            crypto: {algorithm: SHAKE128}
+          - type: call
+            value: "crypto/sha3/NewShake256"
+            crypto: {algorithm: SHAKE256}
+          - type: call
+            value: "crypto/sha3/ShakeSum128"
+            crypto: {algorithm: SHAKE128}
+          - type: call
+            value: "crypto/sha3/ShakeSum256"
+            crypto: {algorithm: SHAKE256}
           - type: call
             value: "golang.org/x/crypto/sha3/*"
           - type: call
@@ -735,16 +869,22 @@ signatures:
         conditions:
           - type: call
             value: "SHA3_256.HashData"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "System.Security.Cryptography.SHA3_256.HashData"
+            crypto: {algorithm: SHA3-256}
           - type: call
             value: "SHA3_512.HashData"
+            crypto: {algorithm: SHA3-512}
           - type: call
             value: "System.Security.Cryptography.SHA3_512.HashData"
+            crypto: {algorithm: SHA3-512}
           - type: call
             value: "SHA3_384.HashData"
+            crypto: {algorithm: SHA3-384}
           - type: call
             value: "System.Security.Cryptography.SHA3_384.HashData"
+            crypto: {algorithm: SHA3-384}
       rust:
         match: any
         conditions:
@@ -760,16 +900,19 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha3-256\"", "'sha3-256'", "\"SHA3-256\"", "'SHA3-256'", "\"sha3-512\"", "'sha3-512'", "\"SHA3-512\"", "'SHA3-512'", "\"sha3-384\"", "'sha3-384'", "\"SHA3-384\"", "'SHA3-384'", "\"sha3-224\"", "'sha3-224'", "\"SHA3-224\"", "'SHA3-224'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "hash_file"
             args:
               - index: 0
                 values: ["\"sha3-256\"", "'sha3-256'", "\"SHA3-256\"", "'SHA3-256'", "\"sha3-512\"", "'sha3-512'", "\"SHA3-512\"", "'SHA3-512'", "\"sha3-384\"", "'sha3-384'", "\"SHA3-384\"", "'SHA3-384'", "\"sha3-224\"", "'sha3-224'", "\"SHA3-224\"", "'SHA3-224'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "hash_init"
             args:
               - index: 0
                 values: ["\"sha3-256\"", "'sha3-256'", "\"SHA3-256\"", "'SHA3-256'", "\"sha3-512\"", "'sha3-512'", "\"SHA3-512\"", "'SHA3-512'", "\"sha3-384\"", "'sha3-384'", "\"SHA3-384\"", "'SHA3-384'", "\"sha3-224\"", "'sha3-224'", "\"SHA3-224\"", "'SHA3-224'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
       ruby:
         match: any
         conditions:
@@ -777,6 +920,7 @@ signatures:
             value: "SHA3::Digest.*"
           - type: call
             value: "Digest::SHA3.*"
+    crypto: {algorithm: unknown, operation: hash}
 
   - id: crypto.blake2
     description: "BLAKE2 message digests"
@@ -790,14 +934,19 @@ signatures:
         conditions:
           - type: call
             value: "hashlib.blake2b"
+            crypto: {algorithm: BLAKE2b, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "hashlib.blake2s"
+            crypto: {algorithm: BLAKE2s, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.BLAKE2b"
+            crypto: {algorithm: BLAKE2b}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.BLAKE2s"
+            crypto: {algorithm: BLAKE2s}
           - type: call
             value: "nacl.hash.blake2b"
+            crypto: {algorithm: BLAKE2b}
       javascript:
         match: any
         conditions:
@@ -806,31 +955,40 @@ signatures:
             args:
               - index: 0
                 values: ["\"blake2b512\"", "'blake2b512'", "\"BLAKE2B512\"", "'BLAKE2B512'", "\"blake2s256\"", "'blake2s256'", "\"BLAKE2S256\"", "'BLAKE2S256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "node:crypto/createHash"
             args:
               - index: 0
                 values: ["\"blake2b512\"", "'blake2b512'", "\"BLAKE2B512\"", "'BLAKE2B512'", "\"blake2s256\"", "'blake2s256'", "\"BLAKE2S256\"", "'BLAKE2S256'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "@noble/hashes/blake2b/blake2b"
+            crypto: {algorithm: BLAKE2b}
           - type: call
             value: "@noble/hashes/blake2s/blake2s"
+            crypto: {algorithm: BLAKE2s}
           - type: call
             value: "blakejs/blake2b"
+            crypto: {algorithm: BLAKE2b}
       java:
         match: any
         conditions:
           - type: call
             value: "org.bouncycastle.crypto.digests.Blake2bDigest"
+            crypto: {algorithm: BLAKE2b}
           - type: call
             value: "org.bouncycastle.crypto.digests.Blake2sDigest"
+            crypto: {algorithm: BLAKE2s}
       go:
         match: any
         conditions:
           - type: call
             value: "golang.org/x/crypto/blake2b/*"
+            crypto: {algorithm: BLAKE2b}
           - type: call
             value: "golang.org/x/crypto/blake2s/*"
+            crypto: {algorithm: BLAKE2s}
       rust:
         match: any
         conditions:
@@ -846,21 +1004,26 @@ signatures:
             args:
               - index: 0
                 values: ["\"blake2b\"", "'blake2b'", "\"BLAKE2B\"", "'BLAKE2B'", "\"blake2s\"", "'blake2s'", "\"BLAKE2S\"", "'BLAKE2S'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "hash_file"
             args:
               - index: 0
                 values: ["\"blake2b\"", "'blake2b'", "\"BLAKE2B\"", "'BLAKE2B'", "\"blake2s\"", "'blake2s'", "\"BLAKE2S\"", "'BLAKE2S'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "hash_init"
             args:
               - index: 0
                 values: ["\"blake2b\"", "'blake2b'", "\"BLAKE2B\"", "'BLAKE2B'", "\"blake2s\"", "'blake2s'", "\"BLAKE2S\"", "'BLAKE2S'"]
+            crypto: {parse: {slot: {index: 0}, parser: hash-name}}
       ruby:
         match: any
         conditions:
           - type: call
             value: "RbNaCl::Hash::Blake2b.*"
+            crypto: {algorithm: BLAKE2b}
+    crypto: {algorithm: unknown, operation: hash}
 
   - id: crypto.blake3
     description: "BLAKE3 message digests"
@@ -901,3 +1064,4 @@ signatures:
         conditions:
           - type: call
             value: "Blake3.*"
+    crypto: {algorithm: BLAKE3, operation: hash}

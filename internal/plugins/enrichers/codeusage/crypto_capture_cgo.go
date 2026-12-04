@@ -85,7 +85,7 @@ func (s *signatureMatcher) capture(m *Match, ch choice, args []callgraph.CallArg
 // captureSlots reads the raw values of the arguments that a block names.
 // A slot with no known value is left out.
 func captureSlots(b cryptoBlock, args []callgraph.CallArgument) map[string][]SlotValue {
-	slots := map[string]*slot{slotKeySize: b.KeySize, slotCurve: b.CurveArg, slotHash: b.HashArg}
+	slots := map[string]*slot{slotKeySize: b.KeySize, slotCurve: b.CurveArg, slotHash: b.HashArg, slotMode: b.ModeArg}
 	if b.Parse != nil {
 		slots[slotParse] = &b.Parse.Slot
 	}

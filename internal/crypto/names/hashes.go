@@ -17,8 +17,9 @@ var hashSpellings = [][]string{
 	{"SHA3-512"},
 	{"SHAKE128"},
 	{"SHAKE256"},
-	{"BLAKE2b"},
-	{"BLAKE2s"},
+	// BLAKE2b512 and BLAKE2s256 are the OpenSSL names, as Node reads them.
+	{"BLAKE2b", "BLAKE2b512", "BLAKE2B-512"},
+	{"BLAKE2s", "BLAKE2s256", "BLAKE2S-256"},
 	{"BLAKE3"},
 }
 

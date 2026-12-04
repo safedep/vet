@@ -143,3 +143,12 @@ func ParseOpenSSLCipher(s string) (algorithm, parameter, mode string, ok bool) {
 	c, ok := openSSLCiphers[s]
 	return c.algorithm, c.parameter, c.mode, ok
 }
+
+// ParseJCAMac reads the hash of a JCA Mac algorithm, as "HmacSHA256". The
+// JCA names ignore the case.
+func ParseJCAMac(s string) (hash string, ok bool) {
+	if len(s) <= len("hmac") || !strings.EqualFold(s[:len("hmac")], "hmac") {
+		return "", false
+	}
+	return Hash(s[len("hmac"):])
+}

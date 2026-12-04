@@ -47,6 +47,14 @@ func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 			f.Parameter = c
 		}
 	}
+	if b.ModeArg != nil {
+		if mode, ok := oneName(m.Slots[slotMode], cryptonames.Mode); ok {
+			f.Mode = mode
+		}
+	}
+	if f.Algorithm == unknownAlgorithm {
+		f.Algorithm = ""
+	}
 	if b.HashArg != nil {
 		if h, ok := oneName(m.Slots[slotHash], cryptonames.Hash); ok {
 			f.Hash = h
@@ -93,6 +101,10 @@ func (f *assetFacts) parse(parser, s string) {
 			f.Algorithm = a
 			set(&f.Parameter, p)
 			set(&f.Mode, mode)
+		}
+	case "jca-mac":
+		if h, ok := cryptonames.ParseJCAMac(s); ok {
+			f.Algorithm, f.Hash = "HMAC", h
 		}
 	case "hash-name":
 		if h, ok := cryptonames.Hash(s); ok {

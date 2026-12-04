@@ -171,6 +171,16 @@ func TestCryptoBlockAcceptsEachField(t *testing.T) {
 	assert.Equal(t, 0, *b.CurveArg.Index)
 }
 
+func TestBlockCanSayThatTheAlgorithmIsUnknown(t *testing.T) {
+	yaml := strings.Replace(cryptoSig, "algorithm: RSA", "algorithm: unknown\n      mode_arg: {index: 1, keyword: mode}", 1)
+	set, err := readCrypto(t, yaml)
+	require.NoError(t, err)
+	b, ok := set.blocks.effective("crypto.rsa", "python", 1)
+	require.True(t, ok)
+	assert.Equal(t, unknownAlgorithm, b.Algorithm)
+	assert.Equal(t, "mode", b.ModeArg.Keyword)
+}
+
 func TestSkipBlockNeedsNoAlgorithm(t *testing.T) {
 	yaml := strings.Replace(cryptoSig, "    crypto:\n      algorithm: RSA\n", "", 1)
 	yaml = strings.Replace(yaml, "              operation: keygen\n              key_size: {index: 1, keyword: key_size}\n", "              skip: true\n", 1)

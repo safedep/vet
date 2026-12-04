@@ -1,6 +1,8 @@
 version: 0.1
-# Generated from crypto_sigs.py. One id for each algorithm, with the call forms
-# of each language. The tags hold the CycloneDX crypto primitive.
+# This file is the source of these signatures. One id for each algorithm, with
+# the call forms of each language. The tags hold the CycloneDX crypto primitive.
+# A crypto block says what crypto a call uses. CONTRIBUTING-DETECTIONS.md
+# describes it.
 
 signatures:
   - id: crypto.hmac
@@ -15,29 +17,40 @@ signatures:
         conditions:
           - type: call
             value: "hmac.new"
+            crypto: {hash_arg: {index: 2, keyword: digestmod}}
           - type: call
             value: "hmac.digest"
+            crypto: {hash_arg: {index: 2, keyword: digest}}
           - type: call
             value: "cryptography.hazmat.primitives.hmac.HMAC"
+            crypto: {hash_arg: {index: 1, keyword: algorithm}}
           - type: call
             value: "Crypto.Hash.HMAC.new"
+            crypto: {hash_arg: {index: 2, keyword: digestmod}}
       javascript:
         match: any
         conditions:
           - type: call
             value: "crypto/createHmac"
+            crypto: {hash_arg: {index: 0}}
           - type: call
             value: "node:crypto/createHmac"
+            crypto: {hash_arg: {index: 0}}
           - type: call
             value: "crypto-js/HmacSHA256"
+            crypto: {hash: SHA-256}
           - type: call
             value: "crypto-js/HmacSHA1"
+            crypto: {hash: SHA-1}
           - type: call
             value: "crypto-js/HmacSHA512"
+            crypto: {hash: SHA-512}
           - type: call
             value: "crypto-js/HmacMD5"
+            crypto: {hash: MD5}
           - type: call
             value: "@noble/hashes/hmac/hmac"
+            crypto: {hash_arg: {index: 0}}
       java:
         match: any
         conditions:
@@ -46,49 +59,68 @@ signatures:
             args:
               - index: 0
                 values: ["\"HmacSHA256\"", "\"hmacsha256\"", "\"HMACSHA256\"", "\"HmacSHA1\"", "\"hmacsha1\"", "\"HMACSHA1\"", "\"HmacSHA512\"", "\"hmacsha512\"", "\"HMACSHA512\"", "\"HmacSHA384\"", "\"hmacsha384\"", "\"HMACSHA384\"", "\"HmacMD5\"", "\"hmacmd5\"", "\"HMACMD5\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-mac}}
           - type: call
             value: "Mac.getInstance"
             args:
               - index: 0
                 values: ["\"HmacSHA256\"", "\"hmacsha256\"", "\"HMACSHA256\"", "\"HmacSHA1\"", "\"hmacsha1\"", "\"HMACSHA1\"", "\"HmacSHA512\"", "\"hmacsha512\"", "\"HMACSHA512\"", "\"HmacSHA384\"", "\"hmacsha384\"", "\"HMACSHA384\"", "\"HmacMD5\"", "\"hmacmd5\"", "\"HMACMD5\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-mac}}
           - type: call
             value: "org.apache.commons.codec.digest.HmacUtils"
           - type: call
             value: "org.bouncycastle.crypto.macs.HMac"
           - type: call
             value: "com.google.common.hash.Hashing.hmacSha256"
+            crypto: {hash: SHA-256}
       go:
         match: any
         conditions:
           - type: call
+            value: "crypto/hmac/New"
+            crypto: {hash_arg: {index: 0}}
+          - type: call
             value: "crypto/hmac/*"
+            crypto: {skip: true}
       csharp:
         match: any
         conditions:
           - type: call
             value: "HMACSHA256"
+            crypto: {hash: SHA-256}
           - type: call
             value: "System.Security.Cryptography.HMACSHA256"
+            crypto: {hash: SHA-256}
           - type: call
             value: "HMACSHA1"
+            crypto: {hash: SHA-1}
           - type: call
             value: "System.Security.Cryptography.HMACSHA1"
+            crypto: {hash: SHA-1}
           - type: call
             value: "HMACSHA512"
+            crypto: {hash: SHA-512}
           - type: call
             value: "System.Security.Cryptography.HMACSHA512"
+            crypto: {hash: SHA-512}
           - type: call
             value: "HMACSHA384"
+            crypto: {hash: SHA-384}
           - type: call
             value: "System.Security.Cryptography.HMACSHA384"
+            crypto: {hash: SHA-384}
           - type: call
             value: "HMACSHA256.HashData"
+            crypto: {hash: SHA-256}
           - type: call
             value: "System.Security.Cryptography.HMACSHA256.HashData"
+            crypto: {hash: SHA-256}
           - type: call
             value: "HMACSHA512.HashData"
+            crypto: {hash: SHA-512}
           - type: call
             value: "System.Security.Cryptography.HMACSHA512.HashData"
+            crypto: {hash: SHA-512}
       rust:
         match: any
         conditions:
@@ -101,12 +133,16 @@ signatures:
         conditions:
           - type: call
             value: "hash_hmac"
+            crypto: {hash_arg: {index: 0}}
           - type: call
             value: "hash_hmac_file"
+            crypto: {hash_arg: {index: 0}}
           - type: call
             value: "hash_hmac_algos"
+            crypto: {skip: true}
       ruby:
         match: any
         conditions:
           - type: call
             value: "OpenSSL::HMAC.*"
+    crypto: {algorithm: HMAC, operation: mac}
