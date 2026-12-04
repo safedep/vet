@@ -28,12 +28,22 @@ stdout '"status":"not-approved","rule":"nsa-2026-12/curves-signature","profile":
 stdout '"crypto":\{"algorithm":"RSA","parameter":"2048","key_bits":2048,"operation":"keygen","status":"not-approved","rule":"nsa-2026-12/root-rsa","profile":"nsa-2026-12"'
 ! stdout '"control_id":"crypto-quantum-vulnerable"'
 
+# A profile with no code analysis judges nothing and says so.
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+exec vet --config $WORK/nocode.yml scan . -o json --mode plain
+stderr 'the crypto profile nist-ir-8547 needs the code analysis, and this scan has none'
+! stdout '"family":"crypto"'
+
 # With no profile, the call by name adds nothing.
 env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=
 exec vet scan . -o json --mode plain
 ! stdout 'crypto.by-name'
 ! stdout '"family":"crypto"'
 
+-- nocode.yml --
+plugins:
+  codeusage:
+    enabled: false
 -- proj/keys.go --
 package keys
 

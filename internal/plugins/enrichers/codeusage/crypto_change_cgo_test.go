@@ -41,11 +41,33 @@ func TestOccurrenceThatMovesIsUnchanged(t *testing.T) {
 	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeUnchanged}}, got)
 }
 
+// The new call is above the old call, so the line text tells them apart.
 func TestSecondCallOfOneAssetIsAdded(t *testing.T) {
 	dir := gitbasetest.Repo(t, map[string]string{"a.py": md5Once})
 	gitbasetest.Write(t, dir, "a.py", "import hashlib\n\n\ndef f(data):\n    hashlib.md5(data)\n    return hashlib.md5(data)\n")
 	got := occurrenceChanges(t, dir, Options{BaseRef: "HEAD"})
-	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeUnchanged, model.ChangeAdded}}, got)
+	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeAdded, model.ChangeUnchanged}}, got)
+}
+
+func TestSecondCallBelowTheOldCallIsAdded(t *testing.T) {
+	dir := gitbasetest.Repo(t, map[string]string{"a.py": md5Once})
+	gitbasetest.Write(t, dir, "a.py", "import hashlib\n\n\ndef f(data):\n    x = hashlib.md5(data)\n    return hashlib.md5(x)\n")
+	got := occurrenceChanges(t, dir, Options{BaseRef: "HEAD"})
+	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeUnchanged, model.ChangeAdded}}, got, "with no equal line text, the calls match in line order")
+}
+
+func TestEditedCallIsUnchanged(t *testing.T) {
+	dir := gitbasetest.Repo(t, map[string]string{"a.py": md5Once})
+	gitbasetest.Write(t, dir, "a.py", "import hashlib\n\n\ndef f(data):\n    return hashlib.md5(data + b'salt')\n")
+	got := occurrenceChanges(t, dir, Options{BaseRef: "HEAD"})
+	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeUnchanged}}, got)
+}
+
+func TestCallThatMovesToAnotherFunctionIsAdded(t *testing.T) {
+	dir := gitbasetest.Repo(t, map[string]string{"a.py": md5Once})
+	gitbasetest.Write(t, dir, "a.py", "import hashlib\n\n\ndef g(data):\n    return hashlib.md5(data)\n")
+	got := occurrenceChanges(t, dir, Options{BaseRef: "HEAD"})
+	assert.Equal(t, map[string][]model.Change{"MD5": {model.ChangeAdded}}, got)
 }
 
 func TestNewKeySizeIsAdded(t *testing.T) {

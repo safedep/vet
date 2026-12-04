@@ -6,7 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/safedep/code/fileindex"
+
 	cryptonames "github.com/safedep/vet/v2/internal/crypto/names"
+	"github.com/safedep/vet/v2/internal/pathglob"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -244,7 +247,7 @@ func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 		}
 	}
 	as[key].Occurrences = append(as[key].Occurrences, report.CryptoOccurrence{
-		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: testFile(o.File),
+		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: cryptoTestFile(o.File, o.Language),
 	})
 }
 
@@ -334,4 +337,20 @@ func visibleMatches(ms []Match, profile bool) []Match {
 		out = append(out, m)
 	}
 	return out
+}
+
+// specLanguages are the languages whose tests live in a spec directory.
+// A Java or Kotlin spec directory is a usual package, as javax.crypto.spec.
+var specLanguages = []string{"javascript", "typescript", "ruby"}
+
+// cryptoTestFile reports a test file for the crypto use checks. A test
+// file lowers a crypto finding, so the rule is stricter than testFile: the
+// glob spec counts only for the languages of specLanguages.
+func cryptoTestFile(file, language string) bool {
+	return slices.ContainsFunc(fileindex.DefaultTestPaths, func(g string) bool {
+		if g == "spec" && !slices.Contains(specLanguages, language) {
+			return false
+		}
+		return pathglob.Match(g, file)
+	})
 }

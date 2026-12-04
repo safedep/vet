@@ -393,7 +393,7 @@ type Enricher struct {
 	// pkgs are the packages of the scan, from Enrich, for the library of
 	// a crypto asset.
 	pkgs []*model.Package
-	err      error
+	err  error
 
 	// graphNotes are the go.mod files with no module graph, and graphOpen
 	// the open modules of the module graphs.

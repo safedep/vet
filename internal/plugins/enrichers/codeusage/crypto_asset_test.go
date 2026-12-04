@@ -264,3 +264,24 @@ func TestOccurrenceInATestFileIsMarked(t *testing.T) {
 	}
 	assert.Equal(t, map[string]bool{"src/Main.java": false, "src/test/java/MainTest.java": true}, got)
 }
+
+func TestCryptoTestFile(t *testing.T) {
+	cases := []struct {
+		file, language string
+		want           bool
+	}{
+		{"src/test/java/MainTest.java", "java", true},
+		{"tests/test_sign.py", "python", true},
+		{"spec/sign.js", "javascript", true},
+		{"spec/helpers/sign.rb", "ruby", true},
+		{"spec/sign.ts", "typescript", true},
+		// spec is a usual package name in Java and Kotlin, as javax.crypto.spec.
+		{"src/main/java/com/acme/crypto/spec/KeyMaker.java", "java", false},
+		{"src/main/kotlin/acme/spec/Keys.kt", "kotlin", false},
+		{"app/spec/sign.py", "python", false},
+		{"app/sign.py", "python", false},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, cryptoTestFile(tc.file, tc.language), tc.file)
+	}
+}

@@ -24,8 +24,9 @@ func controlOf(s finding.CryptoStatus) string {
 	return ""
 }
 
-// findings returns the findings of the occurrences of one asset.
-func (c *Control) findings(a *report.CryptoAsset) []finding.Finding {
+// findings returns the findings of the occurrences of one asset of a
+// capability.
+func (c *Control) findings(capability string, a *report.CryptoAsset) []finding.Finding {
 	id := controlOf(a.Status)
 	if id == "" {
 		return nil
@@ -38,7 +39,7 @@ func (c *Control) findings(a *report.CryptoAsset) []finding.Finding {
 	var out []finding.Finding
 	order := map[string]int{}
 	for _, o := range a.Occurrences {
-		disc := a.Key() + "\x00" + o.Function + "\x00" + o.Callee
+		disc := capability + "\x00" + a.Key() + "\x00" + o.Function + "\x00" + o.Callee
 		n := order[o.File+"\x00"+disc]
 		order[o.File+"\x00"+disc]++
 		if o.Change != "" && o.Change != model.ChangeAdded {

@@ -29,12 +29,13 @@ func stdlibModule(language, mod string) bool {
 }
 
 // libraryOf returns the library of a module: the raw name and version of
-// the package of the scan that provides it, "stdlib", or the module name.
+// the package of the scan that provides it, or the name alone for a
+// package with no version, "stdlib", or the module name.
 func (e *Enricher) libraryOf(language, mod string) string {
 	m := module{Language: language, Hint: e.hints[module{Language: language, Name: mod}], Name: mod}
 	for _, p := range e.pkgs {
 		if e.provider.provides(p.ID, m) {
-			return p.ID.RawName() + " " + p.ID.RawVersion()
+			return strings.TrimSpace(p.ID.RawName() + " " + p.ID.RawVersion())
 		}
 	}
 	if stdlibModule(language, mod) {

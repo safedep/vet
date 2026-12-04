@@ -248,3 +248,28 @@ func TestCryptoFindingsShipLow(t *testing.T) {
 		}
 	}
 }
+
+func TestOneAssetOfTwoCapabilitiesGivesTwoFindings(t *testing.T) {
+	a := judged(t, "nist-ir-8547", rules.Use{Algorithm: "MD5", Operation: "hash"}, 5)
+	b := judged(t, "nist-ir-8547", rules.Use{Algorithm: "MD5", Operation: "hash"}, 7)
+	s := plugintest.NewMemState()
+	s.CapabilityList = []*report.Capability{
+		{ID: "crypto.by-name.hash", CryptoAssets: []report.CryptoAsset{a}},
+		{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{b}},
+	}
+	fs := evaluate(t, control(t, "nist-ir-8547"), s)
+	require.Len(t, fs, 2)
+	assert.NotEqual(t, fs[0].ID, fs[1].ID)
+}
+
+func TestAddedUseHasTheIDOfAFullScan(t *testing.T) {
+	c := control(t, "nist-ir-8547")
+	full := evaluate(t, c, state(judged(t, "nist-ir-8547", rules.Use{Algorithm: "MD5", Operation: "hash"}, 4, 9)))
+	require.Len(t, full, 2)
+	pr := judged(t, "nist-ir-8547", rules.Use{Algorithm: "MD5", Operation: "hash"}, 4, 9)
+	pr.Occurrences[0].Change = model.ChangeUnchanged
+	pr.Occurrences[1].Change = model.ChangeAdded
+	added := evaluate(t, c, state(pr))
+	require.Len(t, added, 1)
+	assert.Equal(t, full[1].ID, added[0].ID)
+}

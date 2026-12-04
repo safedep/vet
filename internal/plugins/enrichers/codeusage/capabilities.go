@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -47,12 +48,15 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if e.o.BaseRef == "" {
 		return sortedCapabilities(head), nil
 	}
-	baseMatches, err := e.baseMatches(ctx)
+	baseMatches, changedText, err := e.baseMatches(ctx)
 	if err != nil {
 		return nil, err
 	}
 	base := group(visibleMatches(markRoots(baseMatches, blocks), profile), blocks)
-	markOccurrenceChanges(head, base)
+	headText := lineTexts(e.dir, e.matches)
+	baseText := maps.Clone(headText)
+	maps.Copy(baseText, changedText)
+	markOccurrenceChanges(head, base, headText, baseText)
 	for id, c := range head {
 		c.Change = model.ChangeAdded
 		if base[id] != nil {
@@ -69,17 +73,18 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	return sortedCapabilities(head), nil
 }
 
-// baseMatches returns the matches of the base commit. A head file with the
-// content of its base blob has the matches of the head, so only the base
-// version of each changed file needs an analysis.
-func (e *Enricher) baseMatches(ctx context.Context) (out []Match, err error) {
+// baseMatches returns the matches of the base commit, and the line text of
+// the crypto calls of the changed files. A head file with the content of
+// its base blob has the matches and the lines of the head, so only the
+// base version of each changed file needs an analysis.
+func (e *Enricher) baseMatches(ctx context.Context) (out []Match, text map[fileLine]string, err error) {
 	tree, err := gitbase.Open(e.dir, e.o.BaseRef)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tmp, err := os.MkdirTemp("", "vet-code-base-")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
 
@@ -101,7 +106,7 @@ func (e *Enricher) baseMatches(ctx context.Context) (out []Match, err error) {
 		return gitbase.WriteBlob(f, filepath.Join(tmp, filepath.FromSlash(rel)))
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	for _, m := range e.matches {
@@ -110,13 +115,14 @@ func (e *Enricher) baseMatches(ctx context.Context) (out []Match, err error) {
 		}
 	}
 	if changed == 0 {
-		return out, nil
+		return out, nil, nil
 	}
 	a, err := e.analyze(ctx, tmp)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return append(out, e.external(a.Matches)...), nil
+	ms := e.external(a.Matches)
+	return append(out, ms...), lineTexts(tmp, ms), nil
 }
 
 // sameAsHead reports whether the head file has the content of the base

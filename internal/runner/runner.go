@@ -286,7 +286,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		return err
 	}
 	configError := func(err error) error {
-		return app.UsageError(err.Error(), "Fix the option in the config file. vet config validate checks it.")
+		return app.UsageError(err.Error(), "Fix the option in the config file.")
 	}
 	trustLock, err := TrustsActionsLock(rt, os.Getenv)
 	if err != nil {

@@ -1,6 +1,7 @@
 # With no crypto profile, a scan of code with MD5 and RSA judges nothing:
 # no finding has the crypto family, the header has no crypto profile and
 # does not list the crypto control ids, and the table has no Crypto line.
+# plugins.crypto.enabled: false turns off a profile.
 [!cgo] skip 'code analysis needs a vet built with CGO'
 cd proj
 exec vet scan . -o json --mode plain
@@ -15,6 +16,17 @@ exec vet scan . -o table --mode plain
 ! stdout '(?m)^Crypto '
 ! stdout 'quantum-vulnerable'
 
+exec vet --config $WORK/off.yml scan . -o json --mode plain
+! stdout '"family":"crypto"'
+! stdout '"rules_version"'
+! stdout '"status":"broken"'
+
+-- off.yml --
+plugins:
+  crypto:
+    enabled: false
+    options:
+      profile: nist-ir-8547
 -- proj/keys.py --
 import hashlib
 from cryptography.hazmat.primitives.asymmetric import rsa

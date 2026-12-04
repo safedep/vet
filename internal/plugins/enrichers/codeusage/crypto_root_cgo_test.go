@@ -31,13 +31,15 @@ def make_other():
 const goCA = `package ca
 
 import (
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 )
 
-func MakeCA() *x509.Certificate {
+func MakeCA(priv *rsa.PrivateKey, digest []byte) *x509.Certificate {
 	rsa.GenerateKey(rand.Reader, 2048)
+	rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA256, digest)
 	return &x509.Certificate{IsCA: true, BasicConstraintsValid: true}
 }
 
@@ -74,6 +76,12 @@ func TestRootKeyInTheFunctionOfACACertificate(t *testing.T) {
 		got := rootLabels(t, name, code)
 		assert.True(t, got["RSA-2048"], "%s: the key of the CA function is a root key", name)
 	}
+}
+
+func TestOnlyAKeygenIsARootKey(t *testing.T) {
+	got := rootLabels(t, "ca.go", goCA)
+	require.Contains(t, got, "RSA (size ?)")
+	assert.False(t, got["RSA (size ?)"], "a sign call in the CA function is not a root key")
 }
 
 func TestKeyInAnotherFunctionIsNotARootKey(t *testing.T) {

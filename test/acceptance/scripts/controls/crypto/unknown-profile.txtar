@@ -1,7 +1,11 @@
 # An unknown crypto profile and the reserved profile cnsa-2.0 stop the scan
-# with exit code 2 and a message that names the valid profiles.
+# with exit code 2 and a message that names the valid profiles. The hint
+# does not send the user to vet config validate, which does not check the
+# options of a plugin.
 execexit 2 vet --config $WORK/config.yml scan . --mode plain
 stderr 'the crypto profile cnsa-2.0 is not available in this version of vet. Use nist-ir-8547 or nsa-2026-12'
+stderr 'Fix the option in the config file'
+! stderr 'vet config validate'
 
 env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=fips
 execexit 2 vet scan . --mode plain

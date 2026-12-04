@@ -4,6 +4,8 @@ package codeusage
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/crypto/rules"
+	"github.com/safedep/vet/v2/internal/gitbase/gitbasetest"
+	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -68,4 +72,18 @@ func TestNoProfileGivesNoStatus(t *testing.T) {
 		assert.Empty(t, a.Sources, label)
 		assert.Zero(t, a.DisallowedAfter, label)
 	}
+}
+
+func TestRemovedCapabilityKeepsItsVerdict(t *testing.T) {
+	p, err := rules.ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	dir := gitbasetest.Repo(t, map[string]string{"a.py": "import hashlib\n\nhashlib.md5(b'x')\n", "b.py": "x = 1\n"})
+	require.NoError(t, os.Remove(filepath.Join(dir, "a.py")))
+	o := Options{Crypto: p, BaseRef: "HEAD"}
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	require.NoError(t, err)
+	require.Len(t, caps, 1)
+	assert.Equal(t, model.ChangeRemoved, caps[0].Change)
+	require.Len(t, caps[0].CryptoAssets, 1)
+	assert.Equal(t, finding.CryptoBroken, caps[0].CryptoAssets[0].Status, "a removed use keeps its status, so a report can say what the change removes")
 }

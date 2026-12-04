@@ -99,17 +99,21 @@ know is absent, also `algorithm`, as for `crypto.createHash(options.hashAlgo || 
 that takes the algorithm by name from a variable, as `hashlib.new(name)`, gives an asset only with a
 crypto profile. When the code can give two or more key sizes, `parameter` is the smallest of them.
 `root` marks a key that the code makes for a root or CA certificate. `library` names the package of
-the scan that provides the callee, with its version, as `cryptography 43.0.1`. A module of the
-standard library gives `stdlib`, and a module that no package of the scan provides gives its own
-name. An asset with two libraries lists both. Each occurrence has the `function` that holds the
-call, and `not_security` when the call says that it is not a security use, as
-`usedforsecurity=False`. In pull request mode each occurrence has `change`: `UNCHANGED` when the
-base has a call of the same asset and callee in the same file and function, and `ADDED` when it does
-not. A second call of one asset in one function is `ADDED`. vet does not follow a renamed file, so
-its calls are `ADDED`. With a crypto profile, each asset also has `status`, `rule`, `rules`, `fix`,
-`deprecated_after`, `disallowed_after` and `sources`, and `header.scan.crypto` names the profile and
-the rules version. A finding of the `crypto` family has a `crypto` object with the facts, the
-status, the rule, the profile and the use. See [crypto-rules.md](crypto-rules.md).
+the scan that provides the callee, with its version, as `cryptography 43.0.1`, or with its name
+alone when the manifest gives no version. A module of the standard library gives `stdlib`, and a
+module that no package of the scan provides gives its own name. A call with no import, as PHP
+`md5()` or Ruby `OpenSSL::Digest.new`, has no `library`. An asset with two libraries lists both.
+Each occurrence has the `function` that holds the call, `not_security` when the call says that it is
+not a security use, as `usedforsecurity=False`, and `test` when the call is in a test file. In pull
+request mode each occurrence has `change`: `UNCHANGED` when the base has a call of the same asset
+and callee in the same file and function, and `ADDED` when it does not. A second call of one asset
+in one function is `ADDED`. vet first pairs a head call with a base call that has the same line
+text, then pairs the calls that are left in line order. So a new call above an old call is the
+`ADDED` one, and a call whose arguments change stays `UNCHANGED`. vet does not follow a renamed
+file, so its calls are `ADDED`. With a crypto profile, each asset also has `status`, `rule`,
+`rules`, `fix`, `deprecated_after`, `disallowed_after` and `sources`, and `header.scan.crypto` names
+the profile and the rules version. A finding of the `crypto` family has a `crypto` object with the
+facts, the status, the rule, the profile and the use. See [crypto-rules.md](crypto-rules.md).
 
 ## Debug log
 

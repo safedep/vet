@@ -15,6 +15,7 @@ import (
 func TestLibraryOfAnAsset(t *testing.T) {
 	cryptography := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "cryptography", "43.0.1")}
 	pycryptodome := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "pycryptodome", "3.20.0")}
+	unpinned := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "cryptography", "")}
 	xcrypto := &model.Package{ID: model.MustPackageVersion(model.EcosystemGo, "golang.org/x/crypto", "v0.31.0")}
 	rsaKey := "from cryptography.hazmat.primitives.asymmetric import rsa\n\nrsa.generate_private_key(65537, 2048)\n"
 	cases := []struct {
@@ -32,6 +33,8 @@ func TestLibraryOfAnAsset(t *testing.T) {
 		{"node: stdlib", "a.js", "const crypto = require('node:crypto');\ncrypto.createHash('md5');\n", nil, "MD5", "stdlib"},
 		{"a package with a version", "a.py", rsaKey, []*model.Package{cryptography}, "RSA-2048", "cryptography 43.0.1"},
 		{"a go module with a version", "a.go", "package a\n\nimport \"golang.org/x/crypto/chacha20poly1305\"\n\nfunc F(k []byte) { chacha20poly1305.New(k) }\n", []*model.Package{xcrypto}, "ChaCha20-Poly1305", "golang.org/x/crypto v0.31.0"},
+		{"a package with no version", "a.py", rsaKey, []*model.Package{unpinned}, "RSA-2048", "cryptography"},
+		{"a package with no version and stdlib", "a.py", "import hashlib\nfrom cryptography.hazmat.primitives import hashes\n\nhashlib.md5(b'x')\nhashes.MD5()\n", []*model.Package{unpinned}, "MD5", "cryptography, stdlib"},
 		{"an unknown module", "a.py", rsaKey, nil, "RSA-2048", "cryptography.hazmat.primitives.asymmetric"},
 		{"two libraries", "a.py", "import hashlib\nfrom Crypto.Hash import MD5\n\nhashlib.md5(b'x')\nMD5.new(b'x')\n", []*model.Package{pycryptodome}, "MD5", "pycryptodome 3.20.0, stdlib"},
 	}

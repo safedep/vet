@@ -114,7 +114,7 @@ func (c *Control) EvaluateApplication(ctx context.Context, s plugin.State) ([]fi
 			continue
 		}
 		for i := range capability.CryptoAssets {
-			out = append(out, c.findings(&capability.CryptoAssets[i])...)
+			out = append(out, c.findings(capability.ID, &capability.CryptoAssets[i])...)
 		}
 	}
 	return out, nil

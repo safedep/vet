@@ -173,9 +173,10 @@ func (p *Profile) Judge(u Use) Verdict {
 		return v
 	}
 	v.Status, v.Rule, v.Why = win.Status, win.ID, win.Why
-	// A date says when a use stops being allowed. A broken use is not
-	// allowed now, so a date of a less severe row does not apply.
-	if v.Status == Broken {
+	// A date says when a use stops being allowed. A broken or a not
+	// approved use is not allowed now, so a date of a less severe row does
+	// not apply.
+	if v.Status == Broken || v.Status == NotApproved {
 		v.DeprecatedAfter, v.DisallowedAfter = 0, 0
 	}
 	fix := win.Fix

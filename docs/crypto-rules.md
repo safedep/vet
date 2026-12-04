@@ -28,8 +28,9 @@ The report names the rules version in `header.scan.crypto.rules_version`.
 - The fix is the fix of the rule for the operation of the use, else its default fix. A profile can
   replace the fix of a rule of its base. Under `nsa-2026-12`, the fixes name ML-KEM-1024 and
   ML-DSA-87, the parameter sets of CNSA 2.0 on page 6 of the advisory.
-- The dates are the earliest dates of the rules that match. A `broken` use has no date, because it is
-  not allowed now.
+- The dates are the earliest dates of the rules that match. A `broken` or `not-approved` use has no
+  date, because it is not allowed now. So a use that `nsa-2026-12` does not approve shows no date of
+  NIST IR 8547.
 - A condition on the parameter does not hold when vet does not know the parameter. So RSA with an
   unknown key size is `quantum-vulnerable`, not `broken`.
 - A condition on a curve holds only for a curve. A key size, as 384, is not a curve.
@@ -48,9 +49,18 @@ The report names the rules version in `header.scan.crypto.rules_version`.
   `nsa-2026-12` by the rules of its base, `nist-ir-8547`. The CNSA 2.0 table of the advisory asks
   for AES-256 and for SHA-384 or SHA-512.
 - The rule `nsa-2026-12/root-rsa` needs a root or CA key. vet marks a key as a root key when the
-  same function of a Go or Python file also makes a CA certificate. vet does not mark a root key in
-  Java or JavaScript. A footnote of the advisory says that 2K may be required for legacy support in
-  certain instances.
+  same function of a Go or Python file also makes a CA certificate: the Go literal
+  `x509.Certificate{IsCA: true}` or the Python call `x509.BasicConstraints(ca=True)`. A footnote of
+  the advisory says that 2K may be required for legacy support in certain instances. The rule has
+  these limits:
+  - Each key that the function makes is a root key, also a leaf key. A leaf RSA-2048 key in such a
+    function gets `nsa-2026-12/root-rsa`.
+  - vet does not see `tpl.IsCA = true` after the literal, `IsCA: isCA` with a variable, or a key that
+    a helper function makes, as in mkcert. vet does not mark a root key in Java or JavaScript.
+  - `root` is part of the asset key. A root key and a leaf key of one size are two assets, also in a
+    scan with no profile.
+  - In pull request mode, a change that adds a CA certificate to a function makes the key of that
+    function a new asset, so its call is `ADDED`.
 - `cnsa-2.0` is a reserved name. This version of vet does not ship it, and the config value
   `cnsa-2.0` is a configuration error. A team that wants the strict CNSA reading of RSA writes a
   policy rule on the key size:

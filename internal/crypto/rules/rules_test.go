@@ -53,7 +53,7 @@ var judgeCases = []judgeCase{
 	{name: "RSA with no parameter", use: Use{Algorithm: "RSA", Operation: "sign"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/rsa"},
 	{name: "RSA key bits from the parameter", use: Use{Algorithm: "RSA", Parameter: "1024"}, profile: nist, status: Broken, rule: "classical/rsa-short"},
 	{name: "ECDSA P-256 nist", use: Use{Algorithm: "ECDSA", Parameter: "P-256", Operation: "sign"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/ecdsa", deprecated: 2030, disallowed: 2035},
-	{name: "ECDSA P-256 nsa", use: Use{Algorithm: "ECDSA", Parameter: "P-256", Operation: "sign"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-signature", fix: "Use ML-DSA-87. Until then, use ECDSA with P-384.", deprecated: 2030, disallowed: 2035},
+	{name: "ECDSA P-256 nsa", use: Use{Algorithm: "ECDSA", Parameter: "P-256", Operation: "sign"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-signature", fix: "Use ML-DSA-87. Until then, use ECDSA with P-384."},
 	{name: "ECDH P-256 nsa fix", use: Use{Algorithm: "ECDH", Parameter: "P-256", Operation: "key-agree"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-key-agree", fix: "Use ML-KEM-1024. For a hybrid key exchange in TLS 1.3, follow RFC 10024."},
 	{name: "ECDH P-256 keygen nsa fix", use: Use{Algorithm: "ECDH", Parameter: "P-256", Operation: "keygen"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-key-agree", fix: "Use ML-KEM-1024. For a hybrid key exchange in TLS 1.3, follow RFC 10024."},
 	{name: "ECDH Curve25519 nsa", use: Use{Algorithm: "ECDH", Parameter: "Curve25519", Operation: "key-agree"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-key-agree"},
@@ -419,4 +419,30 @@ func TestWhyOfARuleOfTheProfile(t *testing.T) {
 	assert.Equal(t, nist.Judge(Use{Algorithm: "MD5"}).Why, nsa.Why("classical/md5"), "a profile has the rows of its base")
 	assert.Empty(t, nist.Why(v.Rule), "nist-ir-8547 does not have the rows of nsa-2026-12")
 	assert.Empty(t, nist.Why("no/such-rule"))
+}
+
+func TestOnlyAQuantumVulnerableOrAcceptableUseHasDates(t *testing.T) {
+	cases := []struct {
+		profile  string
+		use      Use
+		status   Status
+		dep, dis int
+	}{
+		{"nsa-2026-12", Use{Algorithm: "ECDSA", Parameter: "P-256", Operation: "sign"}, NotApproved, 0, 0},
+		{"nsa-2026-12", Use{Algorithm: "Ed25519", Operation: "sign"}, NotApproved, 0, 0},
+		{"nist-ir-8547", Use{Algorithm: "RSA", Parameter: "2048", Hash: "SHA-1", Operation: "verify"}, NotApproved, 0, 0},
+		{"nsa-2026-12", Use{Algorithm: "RSA", Parameter: "2048", Hash: "SHA-1", Operation: "verify"}, NotApproved, 0, 0},
+		{"nist-ir-8547", Use{Algorithm: "MD5", Operation: "hash"}, Broken, 0, 0},
+		{"nist-ir-8547", Use{Algorithm: "RSA", Parameter: "2048", Operation: "sign"}, QuantumVulnerable, 2030, 2035},
+		{"nsa-2026-12", Use{Algorithm: "ECDSA", Parameter: "P-384", Operation: "sign"}, QuantumVulnerable, 2030, 2035},
+		{"nist-ir-8547", Use{Algorithm: "SHA-224", Operation: "hash"}, Acceptable, 0, 2030},
+	}
+	for _, tc := range cases {
+		p, err := ProfileNamed(tc.profile)
+		require.NoError(t, err)
+		v := p.Judge(tc.use)
+		assert.Equal(t, tc.status, v.Status, "%s %+v", tc.profile, tc.use)
+		assert.Equal(t, tc.dep, v.DeprecatedAfter, "%s %+v", tc.profile, tc.use)
+		assert.Equal(t, tc.dis, v.DisallowedAfter, "%s %+v", tc.profile, tc.use)
+	}
 }
