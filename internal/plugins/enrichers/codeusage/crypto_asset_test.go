@@ -97,6 +97,7 @@ func TestAssetOf(t *testing.T) {
 		{"an algorithm that the block says is unknown", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "hash"}, nil, "", assetFacts{Operation: "hash"}, true},
 		{"a JCA Mac name", cryptoBlock{Algorithm: "HMAC", Operation: "mac", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-mac"}}, map[string][]SlotValue{slotParse: lit(`"HmacSHA1"`)}, "", assetFacts{Algorithm: "HMAC", Hash: "SHA-1", Operation: "mac"}, true},
 		{"an algorithm name", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"Ed25519"`)}, "", assetFacts{Algorithm: "Ed25519", Operation: "keygen"}, true},
+		{"a JCA KeyGenerator name of an HMAC key", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"HmacSHA256"`)}, "", assetFacts{Algorithm: "HMAC", Hash: "SHA-256", Operation: "keygen"}, true},
 		{"an algorithm name that names does not know", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"ECC"`)}, "", assetFacts{Operation: "keygen"}, true},
 		{"skip", cryptoBlock{Algorithm: "ECDSA", Skip: true}, nil, "", assetFacts{}, false},
 		{"a CA marker gives no asset", cryptoBlock{Algorithm: "RSA", CA: &slotValue{Slot: slot{Field: "IsCA"}, Value: "true"}}, nil, "", assetFacts{}, false},

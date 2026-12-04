@@ -1,0 +1,1109 @@
+# Hand labels of 120 crypto sites of the corpus, 30 for each language. The
+# pick rule of README.md chose the sites. A person wrote the facts from the
+# code, not from the output of vet. "?" is a fact that the file does not
+# give. The status of each profile is the rule table of
+# internal/crypto/rules applied to the facts.
+- file: go/certificates/authority/provisioner/nebula_test.go
+  line: 38
+  algorithm: Ed25519
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: go/cfssl/ubiquity/ubiquity_crypto.go
+  line: 81
+  algorithm: RSA
+  parameter: '?'
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: type assertion of a public key
+- file: go/cfssl/scan/crypto/tls/ticket.go
+  line: 154
+  algorithm: HMAC
+  hash: SHA-256
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: go/certificates/authority/ssh_test.go
+  line: 139
+  algorithm: ECDSA
+  parameter: P-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: go/lego/e2e/tls_challenge_test.go
+  line: 161
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/lego/certcrypto/crypto_go127.go
+  line: 69
+  algorithm: RSA
+  parameter: "3072"
+  operation: keygen
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/minio/internal/kms/secret-key.go
+  line: 144
+  algorithm: AES
+  parameter: "256"
+  mode: GCM
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: the key is an HMAC-SHA256 sum, so 32 bytes
+- file: go/dex/server/signer/vault.go
+  line: 272
+  algorithm: Ed25519
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: type conversion of a public key
+- file: go/lego/providers/dns/dnsmadeeasy/internal/client.go
+  line: 176
+  algorithm: HMAC
+  hash: SHA-1
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: go/cfssl/helpers/derhelpers/ed25519.go
+  line: 66
+  algorithm: Ed25519
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: type conversion of a public key
+- file: go/minio/internal/etag/etag.go
+  line: 342
+  algorithm: HMAC
+  hash: SHA-256
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: go/cfssl/scan/crypto/tls/prf.go
+  line: 261
+  algorithm: MD5
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: md5 is a hash.Hash parameter, and each caller passes an MD5 hash
+- file: go/certificates/authority/provisioner/utils_test.go
+  line: 562
+  algorithm: SHA-256
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: go/lego/acme/api/order_test.go
+  line: 22
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/cfssl/scan/crypto/tls/prf.go
+  line: 341
+  algorithm: MD5
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/cfssl/scan/crypto/tls/cipher_suites.go
+  line: 160
+  algorithm: AES
+  parameter: '?'
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: the key is a parameter
+- file: go/dex/server/signer/utils_test.go
+  line: 18
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/certificates/authority/provisioner/aws_test.go
+  line: 582
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/lego/acme/api/internal/secure/signer_go126_test.go
+  line: 28
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/certificates/acme/challenge_test.go
+  line: 2338
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/cfssl/scan/crypto/tls/prf.go
+  line: 264
+  algorithm: MD5
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: md5 is a hash.Hash parameter, and each caller passes an MD5 hash
+- file: go/lego/providers/dns/dynadot/internal/signer.go
+  line: 22
+  algorithm: HMAC
+  hash: SHA-256
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: go/cfssl/signer/signer_test.go
+  line: 312
+  algorithm: ECDSA
+  parameter: P-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: go/minio/cmd/object-handlers_test.go
+  line: 852
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/minio/cmd/object-api-listobjects_test.go
+  line: 68
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/cfssl/scan/crypto/tls/handshake_server.go
+  line: 517
+  algorithm: ECDSA
+  parameter: '?'
+  operation: verify
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/certificates/ca/ca_test.go
+  line: 70
+  algorithm: SHA-1
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/dex/connector/oidc/oidc_test.go
+  line: 1444
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: go/certificates/authority/provisioner/scep_test.go
+  line: 522
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: go/certificates/authority/authorize_test.go
+  line: 1410
+  algorithm: Ed25519
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: python/paramiko/paramiko/hostkeys.py
+  line: 294
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: only the digest size
+- file: python/community.crypto/tests/create-certificates.py
+  line: 270
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  root: true
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: key of a self-signed root certificate
+- file: python/mitmproxy/mitmproxy/utils/htpasswd.py
+  line: 77
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: Apache {SHA} password hash
+- file: python/authlib/authlib/jose/rfc7518/jwe_algs.py
+  line: 325
+  algorithm: RSA
+  padding: PKCS1v15
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: JWE RSA1_5 padding object
+- file: python/community.crypto/tests/create-certificates.py
+  line: 203
+  algorithm: EC
+  parameter: P-384
+  operation: keygen
+  root: true
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: key of a self-signed root certificate
+- file: python/community.crypto/plugins/module_utils/_crypto/module_backends/privatekey.py
+  line: 267
+  algorithm: X25519
+  operation: keygen
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: python/certbot/certbot/src/certbot/_internal/tests/renewal_test.py
+  line: 28
+  algorithm: EC
+  parameter: P-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: python/authlib/authlib/jose/drafts/_jwe_enc_cryptodome.py
+  line: 50
+  algorithm: XChaCha20-Poly1305
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: the class is XC20P with a 192-bit IV, so the PyCryptodome call is XChaCha20-Poly1305
+- file: python/django/tests/utils_tests/test_crypto.py
+  line: 219
+  algorithm: SHA-256
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: hashlib.sha256(). The line also has hashlib.pbkdf2_hmac, which has no crypto block in phase 1
+- file: python/certbot/acme/src/acme/challenges.py
+  line: 265
+  algorithm: SHA-256
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: python/community.crypto/tests/create-certificates.py
+  line: 162
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  root: true
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: key of a self-signed root certificate
+- file: python/authlib/authlib/jose/drafts/_jwe_enc_cryptography.py
+  line: 34
+  algorithm: ChaCha20-Poly1305
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+- file: python/community.crypto/tests/create-certificates.py
+  line: 336
+  algorithm: EC
+  parameter: P-256
+  operation: keygen
+  root: true
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: key of an intermediate CA certificate
+- file: python/authlib/authlib/jose/rfc7518/jws_algs.py
+  line: 67
+  algorithm: HMAC
+  hash: '?'
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: the hash is self.hash_alg
+- file: python/community.crypto/plugins/modules/certificate_complete_chain.py
+  line: 201
+  algorithm: ECDSA
+  parameter: '?'
+  hash: '?'
+  operation: verify
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: argument of public_key.verify
+- file: python/community.crypto/plugins/module_utils/_crypto/module_backends/privatekey_info.py
+  line: 165
+  algorithm: ECDSA
+  parameter: '?'
+  hash: SHA-256
+  operation: sign
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: argument of key.sign
+- file: python/paramiko/paramiko/kex_ecdh_nist.py
+  line: 117
+  algorithm: ECDH
+  parameter: '?'
+  operation: key-agree
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: the curve is a class attribute
+- file: python/certbot/certbot/src/certbot/_internal/tests/ocsp_test.py
+  line: 230
+  algorithm: SHA-1
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: python/authlib/authlib/oauth1/rfc5849/client_auth.py
+  line: 148
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: OAuth body hash
+- file: python/pyjwt/jwt/algorithms.py
+  line: 766
+  algorithm: ECDSA
+  parameter: '?'
+  hash: '?'
+  operation: sign
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: argument of key.sign
+- file: python/django/django/core/cache/backends/filebased.py
+  line: 134
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: usedforsecurity=False
+- file: python/pyjwt/jwt/algorithms.py
+  line: 494
+  algorithm: HMAC
+  hash: '?'
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: the hash is self.hash_alg
+- file: python/paramiko/paramiko/rsakey.py
+  line: 171
+  algorithm: RSA
+  parameter: '?'
+  hash: '?'
+  padding: PKCS1v15
+  operation: verify
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: padding argument of key.verify
+- file: python/community.crypto/plugins/module_utils/_crypto/module_backends/privatekey.py
+  line: 254
+  algorithm: RSA
+  parameter: '?'
+  operation: keygen
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: key_size=self.size
+- file: python/mitmproxy/test/mitmproxy/test_certs.py
+  line: 248
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  root: true
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: key of a CA certificate in the test
+- file: python/python-jose/jose/backends/cryptography_backend.py
+  line: 486
+  algorithm: AES
+  parameter: '?'
+  mode: GCM
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: AESGCM of a key in self._key
+- file: python/certbot/certbot-compatibility-test/src/certbot_compatibility_test/util.py
+  line: 102
+  algorithm: SHA-256
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: hash of a certificate signature
+- file: python/certbot/certbot/src/certbot/_internal/tests/san_test.py
+  line: 89
+  algorithm: EC
+  parameter: P-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+- file: python/certbot/certbot-ci/src/certbot_integration_tests/utils/pebble_ocsp_server.py
+  line: 71
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: hash of an OCSP response
+- file: python/pyjwt/tests/test_algorithms.py
+  line: 1807
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/nodemailer/test/dkim/dkim-test.ts
+  line: 299
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/node-jsonwebtoken/test/jwt.hs.tests.js
+  line: 12
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/parse-server/spec/AuthenticationAdapters.spec.js
+  line: 1215
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/nodemailer/src/smtp-connection/index.ts
+  line: 2556
+  algorithm: HMAC
+  hash: MD5
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: not-approved
+    nsa-2026-12: not-approved
+  note: CRAM-MD5
+- file: js/feathers/packages/authentication-oauth/test/apple.test.ts
+  line: 9
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/node-jsonwebtoken/test/rsa-public-key.tests.js
+  line: 19
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/next-auth/packages/utils/adapter.ts
+  line: 624
+  algorithm: SHA-256
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: js/parse-server/src/Adapters/Files/GridFSBucketAdapter.js
+  line: 114
+  algorithm: AES
+  parameter: "256"
+  mode: GCM
+  operation: encrypt
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: this._algorithm is aes-256-gcm in the constructor
+- file: js/session/index.js
+  line: 663
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/parse-server/src/Adapters/Files/GridFSBucketAdapter.js
+  line: 32
+  algorithm: SHA-256
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: hash of the encryption key
+- file: js/node-jsonwebtoken/test/jwt.malicious.tests.js
+  line: 19
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/nodemailer/test/dkim/dkim-test.ts
+  line: 395
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/nodemailer/test/dkim/dkim-test.ts
+  line: 235
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/nodemailer/test/smtp-connection/smtp-connection-auth-test.ts
+  line: 394
+  algorithm: HMAC
+  hash: MD5
+  operation: mac
+  use: not-security
+  status:
+    nist-ir-8547: not-approved
+    nsa-2026-12: not-approved
+- file: js/jose/test/jwe/compact.encrypt.test.ts
+  line: 14
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/parse-server/spec/AuthenticationAdapters.spec.js
+  line: 1133
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/uptime-kuma/server/modules/axios-ntlm/lib/hash.js
+  line: 58
+  algorithm: DES
+  mode: ECB
+  operation: encrypt
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: NTLM response
+- file: js/node-jsonwebtoken/test/async_sign.tests.js
+  line: 73
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/jose/test/jwe/zip.test.ts
+  line: 189
+  algorithm: AES
+  parameter: "256"
+  mode: GCM
+  operation: encrypt
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: js/feathers/packages/authentication-oauth/test/apple.test.ts
+  line: 10
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/parse-server/src/Adapters/Auth/facebook.js
+  line: 74
+  algorithm: HMAC
+  hash: SHA-256
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: js/feathers/packages/authentication-oauth/test/service.test.ts
+  line: 440
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/nodemailer/test/package/cjs-smoke.cjs
+  line: 32
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: js/uptime-kuma/server/notification-providers/aliyun-sms.js
+  line: 126
+  algorithm: HMAC
+  hash: SHA-1
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: js/jose/test/jwe/zip.test.ts
+  line: 193
+  algorithm: RSA
+  parameter: '?'
+  hash: SHA-256
+  padding: OAEP
+  operation: encrypt
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: publicEncrypt with oaepHash sha256
+- file: js/nodemailer/test/dkim/relaxed-body-test.ts
+  line: 31
+  algorithm: SHA-256
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: js/nodemailer/test/qp/qp-test.ts
+  line: 104
+  algorithm: MD5
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/nodemailer/test/mime-node/stream-lifecycle-test.ts
+  line: 16
+  algorithm: RSA
+  parameter: "1024"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+- file: js/jose/src/lib/buffer_utils.ts
+  line: 110
+  algorithm: '?'
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: SHA-256, SHA-384 or SHA-512 by a parameter
+- file: js/nodemailer/test/xoauth2/xoauth2-test.ts
+  line: 480
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+- file: java/spring-security/crypto/src/main/java/org/springframework/security/crypto/encrypt/RsaKeyHelper.java
+  line: 249
+  algorithm: RSA
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: KeyFactory
+- file: java/netty/handler/src/test/java/io/netty/handler/ssl/MockAlternativeKeyProvider.java
+  line: 123
+  algorithm: '?'
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: Signature.getInstance of a parameter
+- file: java/spring-security/config/src/test/java/org/springframework/security/config/web/server/OAuth2ResourceServerSpecTests.java
+  line: 736
+  algorithm: RSA
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: KeyFactory
+- file: java/spring-security/core/src/main/java/org/springframework/security/core/token/Sha512DigestUtils.java
+  line: 45
+  algorithm: SHA-512
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/spring-security/oauth2/oauth2-jose/src/test/java/org/springframework/security/oauth2/jwt/NimbusJwtEncoderDecoderTests.java
+  line: 57
+  algorithm: HMAC
+  hash: SHA-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/netty/handler/src/test/java/io/netty/handler/ssl/OpenSslPrivateKeyMethodTest.java
+  line: 214
+  algorithm: RSA
+  padding: PSS
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: RSASSA-PSS
+- file: java/spring-security/oauth2/oauth2-jose/src/test/java/org/springframework/security/oauth2/jwt/NimbusJwtEncoderTests.java
+  line: 435
+  algorithm: AES
+  parameter: '?'
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: SecretKeySpec of a 36-byte string
+- file: java/netty/pkitesting/src/test/java/io/netty/pkitesting/CertificateBuilderTest.java
+  line: 235
+  algorithm: '?'
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: Signature.getInstance of getSigAlgName()
+- file: java/netty/handler/src/test/java/io/netty/handler/ssl/AmazonCorrettoSslEngineTest.java
+  line: 66
+  algorithm: AES
+  parameter: '?'
+  mode: GCM
+  padding: None
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/netty/codec-classes-quic/src/main/java/io/netty/handler/codec/quic/Hmac.java
+  line: 61
+  algorithm: HMAC
+  hash: SHA-256
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+  note: ALGORITHM is HmacSHA256
+- file: java/spring-security/config/src/test/java/org/springframework/security/config/annotation/web/configurers/oauth2/server/authorization/OAuth2RefreshTokenGrantTests.java
+  line: 433
+  algorithm: SHA-256
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/netty/example/src/main/java/io/netty/example/ocsp/Digester.java
+  line: 40
+  algorithm: SHA-1
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: example code; BouncyCastle SHA1Digest
+- file: java/netty/handler/src/main/java/io/netty/handler/ssl/SslContext.java
+  line: 1303
+  algorithm: RSA
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: KeyFactory
+- file: java/jjwt/impl/src/main/java/io/jsonwebtoken/impl/security/JcaTemplate.java
+  line: 528
+  algorithm: '?'
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: Mac.getInstance of a parameter
+- file: java/netty/codec-compression/src/test/java/io/netty/handler/codec/compression/AbstractIntegrationTest.java
+  line: 200
+  algorithm: SHA-256
+  operation: hash
+  use: not-security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/spring-security/web/src/main/java/org/springframework/security/web/authentication/password/HaveIBeenPwnedRestApiPasswordChecker.java
+  line: 107
+  algorithm: SHA-1
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: broken
+    nsa-2026-12: broken
+  note: k-anonymity prefix of a password hash
+- file: java/jjwt/impl/src/main/java/io/jsonwebtoken/impl/security/JcaTemplate.java
+  line: 473
+  algorithm: '?'
+  operation: keygen
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: KeyGenerator.getInstance of a parameter
+- file: java/spring-security/oauth2/oauth2-jose/src/test/java/org/springframework/security/oauth2/jose/TestKeys.java
+  line: 47
+  algorithm: RSA
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: KeyFactory
+- file: java/java-jwt/lib/src/main/java/com/auth0/jwt/algorithms/CryptoHelper.java
+  line: 255
+  algorithm: '?'
+  operation: mac
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: Mac.getInstance of a parameter
+- file: java/netty/handler/src/main/java/io/netty/handler/ssl/util/FingerprintTrustManagerFactory.java
+  line: 226
+  algorithm: '?'
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: MessageDigest.getInstance of a parameter
+- file: java/spring-security/core/src/main/java/org/springframework/security/converter/RsaKeyConverters.java
+  line: 154
+  algorithm: RSA
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: KeyFactory
+- file: java/netty/pkitesting/src/main/java/io/netty/pkitesting/Algorithms.java
+  line: 107
+  algorithm: '?'
+  operation: keygen
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: KeyPairGenerator.getInstance of a parameter
+- file: java/spring-security/crypto/src/main/java/org/springframework/security/crypto/encrypt/RsaSecretEncryptor.java
+  line: 184
+  algorithm: RSA
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: Cipher.getInstance of an RSA transformation of an enum
+- file: java/netty/handler/src/test/java/io/netty/handler/ssl/util/OpenJdkSelfSignedCertGeneratorTest.java
+  line: 37
+  algorithm: RSA
+  parameter: "2048"
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: initialize(2048) on the next line
+- file: java/jjwt/impl/src/main/java/io/jsonwebtoken/impl/security/JcaTemplate.java
+  line: 440
+  algorithm: '?'
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: Cipher.getInstance of a parameter
+- file: java/spring-security/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/authentication/OAuth2AuthorizationCodeAuthenticationProvider.java
+  line: 361
+  algorithm: SHA-256
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: acceptable
+    nsa-2026-12: acceptable
+- file: java/jjwt/impl/src/main/java/io/jsonwebtoken/impl/security/JcaTemplate.java
+  line: 506
+  algorithm: '?'
+  operation: hash
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: MessageDigest.getInstance of a parameter
+- file: java/spring-security/oauth2/oauth2-jose/src/test/java/org/springframework/security/oauth2/jwt/NimbusJwtEncoderDecoderTests.java
+  line: 90
+  algorithm: EC
+  parameter: P-256
+  operation: keygen
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: not-approved
+  note: initialize(secp256r1) on the next line
+- file: java/tomcat/java/org/apache/tomcat/util/net/jsse/PEMFile.java
+  line: 470
+  algorithm: '?'
+  operation: '?'
+  use: security
+  status:
+    nist-ir-8547: unknown
+    nsa-2026-12: unknown
+  note: SecretKeySpec of a parameter
+- file: java/netty/codec-native-quic/src/test/java/io/netty/handler/codec/quic/QuicChannelConnectTest.java
+  line: 1847
+  algorithm: RSA
+  padding: PSS
+  operation: '?'
+  use: not-security
+  status:
+    nist-ir-8547: quantum-vulnerable
+    nsa-2026-12: quantum-vulnerable
+  note: RSASSA-PSS

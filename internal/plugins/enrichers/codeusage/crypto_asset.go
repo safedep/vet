@@ -118,8 +118,11 @@ func (f *assetFacts) parse(parser, s string) {
 			f.Algorithm, f.Hash = "HMAC", h
 		}
 	case "algorithm-name":
+		// A JCA KeyGenerator names an HMAC key as HmacSHA256.
 		if a, ok := cryptonames.Algorithm(s); ok {
 			f.Algorithm = a
+		} else if h, ok := cryptonames.ParseJCAMac(s); ok {
+			f.Algorithm, f.Hash = "HMAC", h
 		}
 	case "forge-cipher":
 		if a, mode, ok := cryptonames.ParseForgeCipher(s); ok {
