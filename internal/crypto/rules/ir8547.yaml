@@ -1,0 +1,91 @@
+# Crypto rules of the transition to post-quantum crypto in NIST IR 8547
+# (October 2026), and the NIST status of the symmetric algorithms. Change
+# Version in version.go with each change to this file.
+rules:
+  - id: ir8547/rsa
+    match: {algorithm: [RSA]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break RSA. NIST IR 8547 deprecates RSA after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-KEM-768 for key establishment, or ML-DSA-65 for signatures."
+      encrypt: "Use ML-KEM-768."
+      decrypt: "Use ML-KEM-768."
+      sign: "Use ML-DSA-65."
+      verify: "Use ML-DSA-65."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/ecdsa
+    match: {algorithm: [ECDSA]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break ECDSA. NIST IR 8547 deprecates ECDSA after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-DSA-65."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/ecdh
+    match: {algorithm: [ECDH]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break elliptic curve Diffie-Hellman. NIST IR 8547 deprecates it after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-KEM-768."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/eddsa
+    match: {algorithm: [EdDSA, Ed25519, Ed448]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break EdDSA. NIST IR 8547 deprecates EdDSA after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-DSA-65."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/x25519
+    match: {algorithm: [X25519, X448]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break elliptic curve Diffie-Hellman. NIST IR 8547 deprecates it after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-KEM-768, or a hybrid key exchange with ML-KEM-768."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/dh
+    match: {algorithm: [DH]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "A quantum computer can break finite field Diffie-Hellman. NIST IR 8547 deprecates it after 2030 and disallows it after 2035."
+    fix:
+      default: "Use ML-KEM-768."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/sha2
+    match: {algorithm: [SHA-256, SHA-384, SHA-512, SHA-512/256]}
+    status: acceptable
+    why: "NIST IR 8547 gives this hash 128 bits or more of classical collision security and a post-quantum security category."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/sha3
+    match: {algorithm: [SHA3-256, SHA3-384, SHA3-512, SHAKE128, SHAKE256]}
+    status: acceptable
+    why: "NIST IR 8547 gives this hash 128 bits or more of classical collision security and a post-quantum security category."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/aes
+    match: {algorithm: [AES]}
+    status: acceptable
+    why: "NIST IR 8547 puts AES-128, AES-192 and AES-256 in the post-quantum security categories 1, 3 and 5."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: ir8547/hmac
+    match: {algorithm: [HMAC]}
+    status: acceptable
+    why: "NIST SP 800-131A Rev. 2 accepts HMAC with a key of 112 bits or more, also with SHA-1."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf

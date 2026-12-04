@@ -1,0 +1,13 @@
+package rules
+
+// Version is the version of the rule data. Raise it with each change to a
+// YAML file of this package. The report names it, so a reader knows which
+// rules judged a scan.
+const Version = 1
+
+// Hashes holds the hash of the rule data at each version.
+// TestRulesVersionMatchesTheData fails when the data does not give the
+// hash of Version, and prints the row to add. Never edit an old row.
+var Hashes = map[int]string{
+	1: "22358f832430d0f9b83d52201322df57c072724b00c2be5ccfca62730602fb4c",
+}

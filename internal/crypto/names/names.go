@@ -6,6 +6,7 @@
 package names
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -176,3 +177,11 @@ func Padding(s string) (string, bool) {
 
 // Paddings returns every canonical padding name.
 func Paddings() []string { return append([]string(nil), paddings.canonical...) }
+
+var operations = []string{"keygen", "sign", "verify", "encrypt", "decrypt", "key-agree", "hash", "mac", "kdf"}
+
+// Operations returns every crypto operation that a crypto asset can name.
+func Operations() []string { return append([]string(nil), operations...) }
+
+// IsOperation reports whether s is a crypto operation.
+func IsOperation(s string) bool { return slices.Contains(operations, s) }

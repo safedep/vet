@@ -1,0 +1,92 @@
+# Crypto rules for classical weaknesses. Each row holds for every crypto
+# profile. Each source is the primary page that states the rule. Change
+# Version in version.go with each change to this file.
+rules:
+  - id: classical/md5
+    match: {algorithm: [MD5]}
+    status: broken
+    why: "MD5 has practical collision attacks. RFC 6151 says that MD5 is no longer acceptable where collision resistance is required."
+    fix:
+      default: "Use SHA-256."
+      hash: "Use SHA-256 for integrity. Use Argon2id or scrypt for passwords."
+    source: https://www.rfc-editor.org/rfc/rfc6151
+
+  - id: classical/md5-signature
+    match: {hash: [MD5], operation: [sign, verify]}
+    status: broken
+    why: "RFC 6151 says that MD5 must not be used for digital signatures."
+    fix:
+      default: "Sign with SHA-256 or a stronger hash."
+    source: https://www.rfc-editor.org/rfc/rfc6151
+
+  - id: classical/sha1
+    match: {algorithm: [SHA-1]}
+    status: broken
+    why: "SHA-1 gives less than 80 bits of collision security. NIST IR 8547 deprecates SHA-1 for all remaining applications."
+    fix:
+      default: "Use SHA-256."
+    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+
+  - id: classical/sha1-signature
+    match: {hash: [SHA-1], operation: [sign, verify]}
+    status: broken
+    why: "NIST SP 800-131A Rev. 2 disallows SHA-1 for digital signature generation."
+    fix:
+      default: "Sign with SHA-256 or a stronger hash."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+
+  - id: classical/des
+    match: {algorithm: [DES]}
+    status: broken
+    why: "NIST withdrew DES (FIPS 46-3) in 2005. NIST SP 800-67 Rev. 2 permits DES only as a part of TDEA."
+    fix:
+      default: "Use AES-256 in GCM mode."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-67r2.pdf
+
+  - id: classical/3des
+    match: {algorithm: [3DES]}
+    status: broken
+    why: "NIST SP 800-131A Rev. 2 disallows TDEA for encryption after 2023."
+    fix:
+      default: "Use AES-256 in GCM mode."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+
+  - id: classical/rc4
+    match: {algorithm: [RC4]}
+    status: broken
+    why: "Biases in the RC4 keystream let an attacker recover plaintext. RFC 7465 prohibits RC4 in TLS."
+    fix:
+      default: "Use AES-256 in GCM mode, or ChaCha20-Poly1305."
+    source: https://www.rfc-editor.org/rfc/rfc7465
+
+  - id: classical/blowfish
+    match: {algorithm: [Blowfish]}
+    status: broken
+    why: "Blowfish has a 64-bit block. The Sweet32 attack recovers plaintext from Blowfish in CBC mode after about 2^32 blocks."
+    fix:
+      default: "Use AES-256 in GCM mode."
+    source: https://sweet32.info/SWEET32_CCS16.pdf
+
+  - id: classical/dsa
+    match: {algorithm: [DSA]}
+    status: not-approved
+    why: "FIPS 186-5 no longer approves DSA for digital signature generation."
+    fix:
+      default: "Use ML-DSA-65."
+    source: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf
+
+  - id: classical/rsa-short
+    match: {algorithm: [RSA], parameter: {below: 2048}}
+    status: broken
+    why: "An RSA key of less than 2048 bits gives less than 112 bits of security. NIST SP 800-131A Rev. 2 disallows it."
+    fix:
+      default: "Use a key of 3072 bits or more, and plan the move to ML-KEM or ML-DSA."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+
+  - id: classical/ecb
+    match: {mode: [ECB]}
+    status: broken
+    why: "ECB encrypts equal plaintext blocks to equal ciphertext blocks. The draft NIST SP 800-131A Rev. 3 disallows ECB for data encryption."
+    fix:
+      default: "Use GCM."
+    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar3.ipd.pdf

@@ -214,3 +214,12 @@ func TestCanonicalNamesMapToThemselves(t *testing.T) {
 		}
 	}
 }
+
+func TestIsOperation(t *testing.T) {
+	for _, op := range Operations() {
+		assert.True(t, IsOperation(op), op)
+	}
+	for _, op := range []string{"", "sign-verify", "Sign", "digest"} {
+		assert.False(t, IsOperation(op), op)
+	}
+}

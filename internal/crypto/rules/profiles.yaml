@@ -1,0 +1,13 @@
+# The crypto profiles. A profile holds the rows of its base, then its own
+# rows. A pattern "prefix/*" names each row whose id starts with
+# "prefix/". A reserved name is a profile that a later version of vet can
+# ship. Change Version in version.go with each change to this file.
+profiles:
+  - name: nist-ir-8547
+    title: "NIST IR 8547"
+    rules: ["classical/*", "ir8547/*"]
+  - name: nsa-2026-12
+    title: "NSA advisory of December 2026"
+    base: nist-ir-8547
+    rules: ["nsa-2026-12/*"]
+reserved: [cnsa-2.0]
