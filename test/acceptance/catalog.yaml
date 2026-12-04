@@ -476,6 +476,12 @@
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, a Go struct literal of an imported type, as &tls.Config{}, matches a code signature. In the JSON report, the occurrence of a literal has the kind literal, and the occurrence of a call has no kind. The calls come before the literals in the occurrences of a capability."
   labels: [enrichers, config, sinks]
+- id: report/capability/crypto-status
+  title: "report capability list shows and filters the crypto status"
+  category: report
+  tier: P1
+  guarantee: "With no crypto profile, vet report capability list ends with the hint to set plugins.crypto.options.profile, and -o json has no hint. With a profile, the table has the asset and the status of each call, and --tag quantum-vulnerable lists only those uses."
+  labels: [report, crypto]
 - id: report/capability/list
   title: "the scan view and report capability list show the AI and crypto capabilities"
   category: report
