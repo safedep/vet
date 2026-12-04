@@ -40,7 +40,8 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if err != nil {
 		return nil, err
 	}
-	head := group(e.matches, blocks)
+	profile := e.o.Crypto != nil
+	head := group(visibleMatches(e.matches, profile), blocks)
 	if e.o.BaseRef == "" {
 		return sortedCapabilities(head), nil
 	}
@@ -48,7 +49,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if err != nil {
 		return nil, err
 	}
-	base := group(baseMatches, blocks)
+	base := group(visibleMatches(baseMatches, profile), blocks)
 	for id, c := range head {
 		c.Change = model.ChangeAdded
 		if base[id] != nil {

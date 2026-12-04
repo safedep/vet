@@ -137,3 +137,28 @@ func TestParseJCAMac(t *testing.T) {
 		assert.Equal(t, c.hash, h, c.in)
 	}
 }
+
+func TestParseForgeCipher(t *testing.T) {
+	cases := []struct {
+		in              string
+		algorithm, mode string
+		ok              bool
+	}{
+		{"AES-CBC", "AES", "CBC", true},
+		{"AES-GCM", "AES", "GCM", true},
+		{"aes-ecb", "AES", "ECB", true},
+		{"3DES-CBC", "3DES", "CBC", true},
+		{"DES-ECB", "DES", "ECB", true},
+		{"DES-CTR", "DES", "CTR", true},
+		{"3DES-GCM", "", "", false},
+		{"AES-XTS", "", "", false},
+		{"RC2-CBC", "", "", false},
+		{"AES", "", "", false},
+		{"", "", "", false},
+	}
+	for _, c := range cases {
+		a, m, ok := ParseForgeCipher(c.in)
+		assert.Equal(t, c.ok, ok, c.in)
+		assert.Equal(t, []string{c.algorithm, c.mode}, []string{a, m}, c.in)
+	}
+}

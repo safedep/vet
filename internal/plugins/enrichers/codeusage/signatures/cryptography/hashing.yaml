@@ -849,16 +849,16 @@ signatures:
             value: "crypto/sha3/Sum512"
             crypto: {algorithm: SHA3-512}
           - type: call
-            value: "crypto/sha3/NewShake128"
+            value: "crypto/sha3/NewSHAKE128"
             crypto: {algorithm: SHAKE128}
           - type: call
-            value: "crypto/sha3/NewShake256"
+            value: "crypto/sha3/NewSHAKE256"
             crypto: {algorithm: SHAKE256}
           - type: call
-            value: "crypto/sha3/ShakeSum128"
+            value: "crypto/sha3/SumSHAKE128"
             crypto: {algorithm: SHAKE128}
           - type: call
-            value: "crypto/sha3/ShakeSum256"
+            value: "crypto/sha3/SumSHAKE256"
             crypto: {algorithm: SHAKE256}
           - type: call
             value: "golang.org/x/crypto/sha3/*"

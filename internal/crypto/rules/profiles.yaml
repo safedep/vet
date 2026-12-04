@@ -31,6 +31,10 @@ profiles:
         fix: {default: "Use ML-DSA-87."}
         quote: ["ML-DSA-87 for all classification levels"]
         page: 6
+      ir8547/ec:
+        fix: {default: "Use ML-KEM-1024 for key establishment, or ML-DSA-87 for signatures."}
+        quote: ["ML-KEM-1024 for all classification levels", "ML-DSA-87 for all classification levels"]
+        page: 6
       ir8547/ecdh:
         fix: {default: "Use ML-KEM-1024."}
         quote: ["ML-KEM-1024 for all classification levels"]

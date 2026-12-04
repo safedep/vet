@@ -39,8 +39,19 @@ AES-256-GCM encrypt, with every call that uses it. vet reads each value from the
   `createCipheriv('aes-256-gcm', ...)` or `hashlib.new("md5")`.
 
 A value that vet does not know is absent, and the label of the asset says so, as `RSA (size ?)` or
-`unknown algorithm`. When the code can give two or more key sizes, vet keeps the smallest. vet does
-not know:
+`unknown algorithm`. When the code can give two or more key sizes, vet keeps the smallest. When a
+value can be a literal or an unknown value, as `options.hashAlgo || 'sha256'`, vet does not know it.
+
+A call that takes the algorithm by name from a variable, as `hashlib.new(name)`,
+`MessageDigest.getInstance(alg)` or `crypto.createCipheriv(alg, key, iv)`, gives an asset with an
+unknown algorithm only when the scan has a crypto profile. A name that vet cannot read, as
+`"SM4/CBC/PKCS5Padding"`, is the same. With no profile, these calls add nothing to the report.
+
+A key of a generic elliptic curve API, as `ec.generate_private_key(ec.SECP256R1())` or Java
+`KeyPairGenerator.getInstance("EC")`, has the algorithm `EC` and its curve. The key can serve ECDSA or
+ECDH, so vet does not state one. A signing call states ECDSA.
+
+vet does not know:
 
 - a value from a function parameter, from another file or from a field,
 - a value that a second call sets, as the key size of `KeyPairGenerator.initialize(2048)` in Java,
@@ -48,8 +59,13 @@ not know:
 - the crypto inside a dependency, TLS settings, and certificates and keys in files.
 
 A call that names its use, as `hashlib.md5(data, usedforsecurity=False)`, has `not_security` on its
-occurrence. vet reads the parameters for Python, Go, JavaScript, TypeScript and Java. For C#, Rust,
-PHP and Ruby it gives the algorithm and the values that the callee fixes.
+occurrence. vet reads the parameters for Python, Go, JavaScript, TypeScript and Java. For PHP and
+Ruby it also reads a string that names the algorithm, as `hash_hmac('sha256', ...)`,
+`openssl_encrypt($data, 'aes-256-gcm', ...)` or `OpenSSL::Cipher.new('aes-128-cbc')`. For C# and Rust
+it gives the algorithm and the values that the callee fixes.
+
+vet cannot tell XChaCha20-Poly1305 from ChaCha20-Poly1305 for PyCryptodome, because the nonce size
+selects the algorithm. vet gives the algorithm unknown for `ChaCha20_Poly1305.new`.
 
 With no crypto profile, vet judges nothing: an asset has no status. [crypto-rules.md](crypto-rules.md)
 describes the crypto profiles. No finding does not mean that the code is quantum-safe.

@@ -18,12 +18,12 @@ class Crypto {
     MessageDigest.getInstance("SHA-1"); // want: SHA-1 ? hash
     MessageDigest.getInstance("SHA-256"); // want: SHA-256 ? hash
     MessageDigest.getInstance("SHA-512"); // want: SHA-512 ? hash
-    Mac.getInstance("HmacSHA256"); // want: HMAC ? mac
-    Cipher.getInstance("AES/GCM/NoPadding"); // want: AES ? ?
-    Cipher.getInstance("DESede/CBC/PKCS5Padding"); // want: 3DES ? ?
+    Mac.getInstance("HmacSHA256"); // want: HMAC ? mac hash=SHA-256
+    Cipher.getInstance("AES/GCM/NoPadding"); // want: AES ? ? mode=GCM padding=None
+    Cipher.getInstance("DESede/CBC/PKCS5Padding"); // want: 3DES ? ? mode=CBC padding=PKCS5
     new SecretKeySpec(key, "DES"); // want: DES ? ?
     KeyPairGenerator.getInstance("RSA"); // want: RSA ? keygen
-    KeyPairGenerator.getInstance("EC"); // want: ? ? keygen
+    KeyPairGenerator.getInstance("EC"); // want: EC ? keygen
     Signature.getInstance("Ed25519"); // want: Ed25519 ? ?
     KeyAgreement.getInstance("ECDH"); // want: ECDH ? key-agree
     SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");

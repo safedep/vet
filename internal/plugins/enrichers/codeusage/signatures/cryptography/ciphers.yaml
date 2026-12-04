@@ -81,6 +81,7 @@ signatures:
             crypto: {mode: GCM}
           - type: call
             value: "node-forge/cipher/createCipher"
+            crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: forge-cipher}}
       java:
         match: any
         conditions:
@@ -130,10 +131,10 @@ signatures:
             value: "crypto/aes/*"
           - type: call
             value: "crypto/cipher/NewGCM"
-            crypto: {mode: GCM}
+            crypto: {algorithm: unknown, mode: GCM}
           - type: call
             value: "crypto/cipher/NewGCMWithNonceSize"
-            crypto: {mode: GCM}
+            crypto: {algorithm: unknown, mode: GCM}
       csharp:
         match: any
         conditions:
@@ -691,8 +692,10 @@ signatures:
             value: "cryptography.hazmat.primitives.ciphers.aead.ChaCha20Poly1305"
           - type: call
             value: "Crypto.Cipher.ChaCha20_Poly1305.new"
+            crypto: {algorithm: unknown}
           - type: call
             value: "Cryptodome.Cipher.ChaCha20_Poly1305.new"
+            crypto: {algorithm: unknown}
       javascript:
         match: any
         conditions:
@@ -712,7 +715,7 @@ signatures:
             value: "@noble/ciphers/chacha/chacha20poly1305"
           - type: call
             value: "@noble/ciphers/chacha/xchacha20poly1305"
-            crypto: {algorithm: unknown}
+            crypto: {algorithm: XChaCha20-Poly1305}
       java:
         match: any
         conditions:
@@ -732,6 +735,9 @@ signatures:
         match: any
         conditions:
           - type: call
+            value: "golang.org/x/crypto/chacha20poly1305/NewX"
+            crypto: {algorithm: XChaCha20-Poly1305}
+          - type: call
             value: "golang.org/x/crypto/chacha20poly1305/*"
       csharp:
         match: any
@@ -744,7 +750,14 @@ signatures:
         match: any
         conditions:
           - type: call
+            value: "chacha20poly1305::ChaCha20Poly1305::*"
+            crypto: {algorithm: ChaCha20-Poly1305}
+          - type: call
+            value: "chacha20poly1305::XChaCha20Poly1305::*"
+            crypto: {algorithm: XChaCha20-Poly1305}
+          - type: call
             value: "chacha20poly1305::*"
+            crypto: {algorithm: unknown}
       php:
         match: any
         conditions:
@@ -759,7 +772,7 @@ signatures:
             crypto: {operation: encrypt}
           - type: call
             value: "sodium_crypto_aead_xchacha20poly1305_ietf_encrypt"
-            crypto: {algorithm: unknown, operation: encrypt}
+            crypto: {algorithm: XChaCha20-Poly1305, operation: encrypt}
           - type: call
             value: "sodium_crypto_aead_chacha20poly1305_encrypt"
             crypto: {operation: encrypt}
@@ -776,5 +789,5 @@ signatures:
             value: "RbNaCl::AEAD::ChaCha20Poly1305IETF.*"
           - type: call
             value: "RbNaCl::AEAD::XChaCha20Poly1305IETF.*"
-            crypto: {algorithm: unknown}
+            crypto: {algorithm: XChaCha20-Poly1305}
     crypto: {algorithm: ChaCha20-Poly1305}

@@ -245,15 +245,16 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ec.generate_private_key"
-            crypto: {operation: keygen, curve_arg: {index: 0, keyword: curve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 0, keyword: curve}}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ec.ECDSA"
             crypto: {hash_arg: {index: 0, keyword: algorithm}}
           - type: call
             value: "Crypto.PublicKey.ECC.generate"
-            crypto: {operation: keygen, curve_arg: {keyword: curve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {keyword: curve}}
           - type: call
             value: "Crypto.Signature.DSS.new"
+            crypto: {algorithm: unknown}
           - type: call
             value: "ecdsa.SigningKey.generate"
             crypto: {operation: keygen, curve_arg: {index: 0, keyword: curve}}
@@ -261,7 +262,7 @@ signatures:
             value: "ecdsa.SigningKey.from_pem"
           - type: call
             value: "coincurve.PrivateKey"
-            crypto: {curve: secp256k1}
+            crypto: {algorithm: EC, curve: secp256k1}
       javascript:
         match: any
         conditions:
@@ -270,34 +271,34 @@ signatures:
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
-            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
-            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "node:crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
-            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "node:crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
-            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "elliptic/ec"
-            crypto: {curve_arg: {index: 0}}
+            crypto: {algorithm: EC, curve_arg: {index: 0}}
           - type: call
             value: "@noble/curves/secp256k1/secp256k1"
-            crypto: {curve: secp256k1}
+            crypto: {algorithm: EC, curve: secp256k1}
           - type: call
             value: "@noble/curves/p256/p256"
-            crypto: {curve: P-256}
+            crypto: {algorithm: EC, curve: P-256}
           - type: call
             value: "@noble/secp256k1/sign"
             crypto: {operation: sign, curve: secp256k1}
@@ -349,11 +350,38 @@ signatures:
           - type: call
             value: "crypto/ecdsa/*"
           - type: call
+            value: "crypto/elliptic/GenerateKey"
+            crypto: {algorithm: EC, operation: keygen, curve_arg: {index: 0}}
+          - type: call
+            value: "crypto/elliptic/P224/ScalarMult"
+            crypto: {algorithm: EC, curve: P-224}
+          - type: call
+            value: "crypto/elliptic/P224/ScalarBaseMult"
+            crypto: {algorithm: EC, curve: P-224}
+          - type: call
+            value: "crypto/elliptic/P256/ScalarMult"
+            crypto: {algorithm: EC, curve: P-256}
+          - type: call
+            value: "crypto/elliptic/P256/ScalarBaseMult"
+            crypto: {algorithm: EC, curve: P-256}
+          - type: call
+            value: "crypto/elliptic/P384/ScalarMult"
+            crypto: {algorithm: EC, curve: P-384}
+          - type: call
+            value: "crypto/elliptic/P384/ScalarBaseMult"
+            crypto: {algorithm: EC, curve: P-384}
+          - type: call
+            value: "crypto/elliptic/P521/ScalarMult"
+            crypto: {algorithm: EC, curve: P-521}
+          - type: call
+            value: "crypto/elliptic/P521/ScalarBaseMult"
+            crypto: {algorithm: EC, curve: P-521}
+          - type: call
             value: "crypto/elliptic/*"
             crypto: {skip: true}
           - type: call
             value: "github.com/decred/dcrd/dcrec/secp256k1/v4/*"
-            crypto: {curve: secp256k1}
+            crypto: {algorithm: EC, curve: secp256k1}
       csharp:
         match: any
         conditions:
@@ -387,22 +415,25 @@ signatures:
             value: "ring::signature::EcdsaKeyPair::*"
           - type: call
             value: "secp256k1::*"
-            crypto: {curve: secp256k1}
+            crypto: {algorithm: EC, curve: secp256k1}
       php:
         match: any
         conditions:
           - type: call
             value: "phpseclib3\\Crypt\\EC::*"
+            crypto: {algorithm: EC}
           - type: call
             value: "Mdanter\\Ecc\\*"
+            crypto: {algorithm: EC}
       ruby:
         match: any
         conditions:
           - type: call
             value: "OpenSSL::PKey::EC.*"
+            crypto: {algorithm: EC}
           - type: call
             value: "Secp256k1::*"
-            crypto: {curve: secp256k1}
+            crypto: {algorithm: EC, curve: secp256k1}
     crypto: {algorithm: ECDSA}
 
   - id: crypto.ed25519

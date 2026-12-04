@@ -8,24 +8,26 @@ import (
 
 func TestPrimitive(t *testing.T) {
 	cases := map[string]string{
-		"MD5":               "hash",
-		"SHA-256":           "hash",
-		"SHAKE256":          "xof",
-		"HMAC":              "mac",
-		"AES":               "block-cipher",
-		"3DES":              "block-cipher",
-		"RC4":               "stream-cipher",
-		"ChaCha20":          "stream-cipher",
-		"ChaCha20-Poly1305": "ae",
-		"ECDSA":             "signature",
-		"Ed25519":           "signature",
-		"ML-DSA":            "signature",
-		"ECDH":              "key-agree",
-		"X25519":            "key-agree",
-		"ML-KEM":            "kem",
-		"PBKDF2":            "kdf",
-		"RSA":               "",
-		"nope":              "",
+		"MD5":                "hash",
+		"SHA-256":            "hash",
+		"SHAKE256":           "xof",
+		"HMAC":               "mac",
+		"AES":                "block-cipher",
+		"3DES":               "block-cipher",
+		"RC4":                "stream-cipher",
+		"ChaCha20":           "stream-cipher",
+		"ChaCha20-Poly1305":  "ae",
+		"ECDSA":              "signature",
+		"Ed25519":            "signature",
+		"ML-DSA":             "signature",
+		"ECDH":               "key-agree",
+		"X25519":             "key-agree",
+		"ML-KEM":             "kem",
+		"PBKDF2":             "kdf",
+		"RSA":                "",
+		"EC":                 "",
+		"XChaCha20-Poly1305": "ae",
+		"nope":               "",
 	}
 	for a, want := range cases {
 		assert.Equal(t, want, Primitive(a), a)
@@ -34,7 +36,7 @@ func TestPrimitive(t *testing.T) {
 
 func TestEachKnownAlgorithmHasAPrimitiveOrIsRSA(t *testing.T) {
 	for _, a := range Known() {
-		if a == "RSA" {
+		if a == "RSA" || a == "EC" {
 			continue
 		}
 		assert.NotEmpty(t, Primitive(a), a)
@@ -61,6 +63,7 @@ func TestClassicalLevel(t *testing.T) {
 		{"ECDH", "P-384", 192, true},
 		{"ECDSA", "P-521", 256, true},
 		{"ECDSA", "P-224", 112, true},
+		{"EC", "P-256", 128, true},
 		{"ECDSA", "secp256k1", 0, false},
 		{"Ed25519", "", 0, false},
 		{"ML-KEM", "ML-KEM-768", 192, true},
@@ -93,6 +96,7 @@ func TestQuantumLevel(t *testing.T) {
 		{"RSA", "2048", 0, true},
 		{"RSA", "", 0, true},
 		{"ECDSA", "P-384", 0, true},
+		{"EC", "P-256", 0, true},
 		{"X25519", "", 0, true},
 		{"Ed25519", "", 0, true},
 		{"DH", "", 0, true},

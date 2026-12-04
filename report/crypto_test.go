@@ -55,7 +55,10 @@ func TestCryptoAssetLabel(t *testing.T) {
 		{CryptoAsset{Algorithm: "X25519"}, "X25519"},
 		{CryptoAsset{Algorithm: "ML-KEM", Parameter: "ML-KEM-768"}, "ML-KEM ML-KEM-768"},
 		{CryptoAsset{}, "unknown algorithm"},
-		{CryptoAsset{Mode: "CBC"}, "unknown algorithm"},
+		{CryptoAsset{Mode: "GCM"}, "unknown algorithm"},
+		{CryptoAsset{Operation: "keygen"}, "unknown algorithm (keygen)"},
+		{CryptoAsset{Algorithm: "EC", Parameter: "P-256"}, "EC P-256"},
+		{CryptoAsset{Algorithm: "EC"}, "EC (curve ?)"},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, c.asset.Label(), "%+v", c.asset)

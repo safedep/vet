@@ -36,9 +36,9 @@ func All(key []byte) {
 	sha256.Sum256(key)                              // want: SHA-256 ? hash
 	sha512.Sum512(key)                              // want: SHA-512 ? hash
 	sha3.New256()                                   // want: SHA3-256 ? hash
-	hmac.New(sha256.New, key)                       // want: HMAC ? mac
+	hmac.New(sha256.New, key)                       // want: HMAC ? mac hash=SHA-256
 	block, _ := aes.NewCipher(key)                  // want: AES ? ?
-	cipher.NewGCM(block)                            // want: AES ? ?
+	cipher.NewGCM(block)                            // want: ? ? ? mode=GCM
 	des.NewTripleDESCipher(key)                     // want: 3DES ? ?
 	des.NewCipher(key)                              // want: DES ? ?
 	rc4.NewCipher(key)                              // want: RC4 ? ?

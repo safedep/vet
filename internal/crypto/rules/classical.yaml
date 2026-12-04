@@ -100,7 +100,7 @@ rules:
     source: https://doi.org/10.6028/NIST.SP.800-131Ar2
 
   - id: classical/ec-short
-    match: {algorithm: [ECDSA, ECDH], parameter: {in: [P-192]}}
+    match: {algorithm: [ECDSA, ECDH, EC], parameter: {in: [P-192]}}
     status: broken
     why: "A curve with an order of less than 224 bits gives less than 112 bits of security. NIST SP 800-131A Rev. 2 disallows it for ECDSA and for elliptic curve key agreement."
     fix:

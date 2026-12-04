@@ -25,12 +25,23 @@ var hashSpellings = [][]string{
 
 // hashModules hold the hash names of hashlib, pyca, PyCryptodome and the
 // crypto.Hash constants of Go, as hashlib.sha256 and crypto.SHA256.
-var hashModules = []string{
+var hashModules = append([]string{
 	"hashlib",
 	"hashes",
 	"cryptography.hazmat.primitives.hashes",
 	"Crypto.Hash",
 	"crypto",
+}, nobleHashModules()...)
+
+// nobleHashModules are the modules of @noble/hashes that export a hash
+// function, as sha256 of @noble/hashes/sha256. Version 2 imports them with
+// the .js suffix.
+func nobleHashModules() []string {
+	var out []string
+	for _, m := range []string{"sha1", "sha2", "sha256", "sha512", "sha3", "legacy", "blake2b", "blake2s", "blake3"} {
+		out = append(out, "@noble.hashes."+m, "@noble.hashes."+m+".js")
+	}
+	return out
 }
 
 // goHashFuncs are the constructors of the Go hash packages, by package.

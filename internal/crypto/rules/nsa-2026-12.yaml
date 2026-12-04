@@ -28,6 +28,18 @@ rules:
     quote: "algorithms not approved in CNSA 2.0 or CNSA 1.0 (e.g., DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA, deprecated Diffie-Hellman groups, pairing-based cryptography)"
     page: 1
 
+  - id: nsa-2026-12/curves-ec
+    match:
+      algorithm: [EC]
+      parameter: {not_in: [P-384, P-521]}
+    status: not-approved
+    why: "The NSA advisory of December 2026 lists this curve as not approved in CNSA 2.0 or CNSA 1.0."
+    fix:
+      default: "Use ML-KEM-1024 for key establishment, or ML-DSA-87 for signatures. Until then, use P-384."
+    source: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+    quote: "algorithms not approved in CNSA 2.0 or CNSA 1.0 (e.g., DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA, deprecated Diffie-Hellman groups, pairing-based cryptography)"
+    page: 1
+
   - id: nsa-2026-12/eddsa
     match: {algorithm: [EdDSA, Ed25519, Ed448]}
     status: not-approved

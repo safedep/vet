@@ -36,6 +36,16 @@ rules:
       default: "Use ML-KEM-768."
     source: https://doi.org/10.6028/NIST.IR.8547
 
+  - id: ir8547/ec
+    match: {algorithm: [EC]}
+    status: quantum-vulnerable
+    deprecated_after: 2030
+    disallowed_after: 2035
+    why: "An EC key serves ECDSA or elliptic curve Diffie-Hellman, and a quantum computer can break both. NIST IR 8547 deprecates both after 2030 and disallows them after 2035."
+    fix:
+      default: "Use ML-KEM-768 for key establishment, or ML-DSA-65 for signatures."
+    source: https://doi.org/10.6028/NIST.IR.8547
+
   - id: ir8547/eddsa
     match: {algorithm: [EdDSA, Ed25519, Ed448]}
     status: quantum-vulnerable

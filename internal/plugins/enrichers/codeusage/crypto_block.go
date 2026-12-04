@@ -17,7 +17,7 @@ import (
 const cryptoKey = "crypto"
 
 // cryptoParsers are the parsers that a crypto block can name.
-var cryptoParsers = []string{"jca-transformation", "jca-signature", "jca-mac", "openssl-cipher", "hash-name", "algorithm-name"}
+var cryptoParsers = []string{"jca-transformation", "jca-signature", "jca-mac", "openssl-cipher", "hash-name", "algorithm-name", "forge-cipher"}
 
 // unknownAlgorithm is the algorithm of a block that says that vet does not
 // know the algorithm of the call, as for keccak256 or crypto-js SHA3. The

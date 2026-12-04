@@ -88,6 +88,11 @@ var judgeCases = []judgeCase{
 	{name: "3DES CBC", use: Use{Algorithm: "3DES", Mode: "CBC", Operation: "encrypt"}, profile: nist, status: Broken, rule: "classical/3des"},
 	{name: "RC4", use: Use{Algorithm: "RC4", Operation: "encrypt"}, profile: nist, status: Broken, rule: "classical/rc4"},
 	{name: "Blowfish", use: Use{Algorithm: "Blowfish", Operation: "encrypt"}, profile: nist, status: Broken, rule: "classical/blowfish"},
+	{name: "EC P-256 nist", use: Use{Algorithm: "EC", Parameter: "P-256", Operation: "keygen"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/ec", fix: "Use ML-KEM-768 for key establishment, or ML-DSA-65 for signatures.", deprecated: 2030, disallowed: 2035},
+	{name: "EC P-256 nsa", use: Use{Algorithm: "EC", Parameter: "P-256", Operation: "keygen"}, profile: nsa, status: NotApproved, rule: "nsa-2026-12/curves-ec", fix: "Use ML-KEM-1024 for key establishment, or ML-DSA-87 for signatures. Until then, use P-384."},
+	{name: "EC P-384 nsa", use: Use{Algorithm: "EC", Parameter: "P-384", Operation: "keygen"}, profile: nsa, status: QuantumVulnerable, rule: "ir8547/ec", fix: "Use ML-KEM-1024 for key establishment, or ML-DSA-87 for signatures."},
+	{name: "EC P-192", use: Use{Algorithm: "EC", Parameter: "P-192", Operation: "keygen"}, profile: nist, status: Broken, rule: "classical/ec-short", noDates: true},
+	{name: "EC with no curve", use: Use{Algorithm: "EC", Operation: "keygen"}, profile: nsa, status: QuantumVulnerable, rule: "ir8547/ec"},
 	{name: "algorithm with no row", use: Use{Algorithm: "PBKDF2", Operation: "kdf"}, profile: nist, status: Unknown},
 	{name: "empty use", use: Use{}, profile: nsa, status: Unknown},
 }

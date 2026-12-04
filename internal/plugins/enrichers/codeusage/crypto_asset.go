@@ -28,12 +28,18 @@ type assetFacts struct {
 // asset. A value that vet does not know leaves its field empty, also the
 // algorithm: a call with an unknown algorithm stays in the inventory.
 func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
-	if b.Skip || b.CA != nil || m.Kind != "" {
+	if b.Skip || b.CA != nil || m.Kind != "" || strings.HasSuffix(m.Callee, "*") {
 		return assetFacts{}, false
 	}
 	f := assetFacts{Algorithm: b.Algorithm, Operation: b.Operation, Hash: b.Hash, Mode: b.Mode, Padding: b.Padding, Parameter: b.Curve}
 	if b.Parse != nil {
-		if s, ok := oneString(m.Slots[slotParse]); ok {
+		// The default algorithm of a block holds only for a literal that
+		// the args list of the condition names. A value that is not one
+		// literal, as options.hashAlgo || 'sha256', is unknown.
+		s, ok := oneString(m.Slots[slotParse])
+		if !ok {
+			f.Algorithm = ""
+		} else {
 			f.parse(b.Parse.Parser, s)
 		}
 	}
@@ -109,6 +115,11 @@ func (f *assetFacts) parse(parser, s string) {
 	case "algorithm-name":
 		if a, ok := cryptonames.Algorithm(s); ok {
 			f.Algorithm = a
+		}
+	case "forge-cipher":
+		if a, mode, ok := cryptonames.ParseForgeCipher(s); ok {
+			f.Algorithm = a
+			set(&f.Mode, mode)
 		}
 	case "hash-name":
 		if h, ok := cryptonames.Hash(s); ok {
@@ -195,6 +206,14 @@ func unquote(s string) string {
 // cryptoAssets keeps the crypto assets of one capability while group runs.
 type cryptoAssets map[string]*report.CryptoAsset
 
+// callSite is the place of one call. Two conditions can give one call two
+// callees, as SecretKeySpec and javax//crypto//spec//SecretKeySpec, so an
+// asset keeps one occurrence for each call site.
+type callSite struct {
+	file         string
+	line, column int
+}
+
 // add adds the occurrence o of a match to the asset of its facts.
 func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 	if m.Condition < 0 {
@@ -217,6 +236,11 @@ func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 		a.Occurrences = []report.CryptoOccurrence{}
 		as[key] = &a
 	}
+	for _, o2 := range as[key].Occurrences {
+		if (callSite{o2.File, o2.Line, o2.Column}) == (callSite{o.File, o.Line, o.Column}) {
+			return
+		}
+	}
 	as[key].Occurrences = append(as[key].Occurrences, report.CryptoOccurrence{
 		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity,
 	})
@@ -236,5 +260,40 @@ func (as cryptoAssets) sorted() []report.CryptoAsset {
 		out = append(out, *a)
 	}
 	slices.SortFunc(out, func(x, y report.CryptoAsset) int { return cmp.Compare(x.Key(), y.Key()) })
+	return out
+}
+
+// profileOnlyTag marks a signature whose matches count only in a scan with
+// a crypto profile, as a call that names its algorithm by a variable. A
+// default scan then stays as it was before the crypto engine.
+const profileOnlyTag = "profile-only"
+
+// visibleMatches returns the matches that a scan reports. With no crypto
+// profile, a match of a profile-only signature goes. With a profile, it
+// goes when another signature matches the same call, so one call gives
+// one asset. The profile-only tag is not a capability tag.
+func visibleMatches(ms []Match, profile bool) []Match {
+	type site struct {
+		file         string
+		line, column int
+	}
+	other := map[site]bool{}
+	for _, m := range ms {
+		if !slices.Contains(m.Signature.Tags, profileOnlyTag) {
+			other[site{m.FilePath, m.Line, m.Column}] = true
+		}
+	}
+	out := make([]Match, 0, len(ms))
+	for _, m := range ms {
+		if !slices.Contains(m.Signature.Tags, profileOnlyTag) {
+			out = append(out, m)
+			continue
+		}
+		if !profile || other[site{m.FilePath, m.Line, m.Column}] {
+			continue
+		}
+		m.Signature.Tags = slices.DeleteFunc(slices.Clone(m.Signature.Tags), func(t string) bool { return t == profileOnlyTag })
+		out = append(out, m)
+	}
 	return out
 }

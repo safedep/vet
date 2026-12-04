@@ -95,7 +95,9 @@ that vet compares.
 A capability of a crypto signature holds its crypto assets in `crypto_assets`. An asset has the
 `algorithm`, the `parameter` (a key size, a curve or a parameter set), `key_bits`, `hash`, `mode`,
 `padding`, `operation`, `root`, `library` and every call in `occurrences`. A field that vet does not
-know is absent, also `algorithm`, as for `hashlib.new(name)`. When the code can give two or more key
+know is absent, also `algorithm`, as for `crypto.createHash(options.hashAlgo || 'sha256')`. A call
+that takes the algorithm by name from a variable, as `hashlib.new(name)`, gives an asset only with a
+crypto profile. When the code can give two or more key
 sizes, `parameter` is the smallest of them. `root` marks a key that the code makes for a root or CA
 certificate. Each occurrence has the `function` that holds the call, and `not_security` when the call
 says that it is not a security use, as `usedforsecurity=False`. With a crypto profile, each asset also has `status`, `rule`, `rules`, `fix`,

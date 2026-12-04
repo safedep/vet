@@ -864,6 +864,11 @@ key size, the curve or the hash of a call. `cryptoBlock` in the `codeusage` enri
 signature level is the default of each condition, and a block of a condition overrides its fields.
 The call graph schema has no such key, so the enricher takes it out before it decodes the entry.
 
+**Profile-only signature**:
+A crypto signature with the tag `profile-only`, as the signatures of `byname.yaml`. Its matches count
+only when the scan has a crypto profile. `visibleMatches` in the `codeusage` enricher drops them from
+a scan with no profile, so these signatures do not change a default scan.
+
 **Crypto use**:
 One use of crypto that vet judges: an algorithm with its parameter, hash, mode, padding, operation
 and root mark. `rules.Use` is the input of `Profile.Judge`.

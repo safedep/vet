@@ -38,6 +38,8 @@ func TestAlgorithmSpellings(t *testing.T) {
 		{"hashlib.sha256", "SHA-256"},
 		{"HMAC", "HMAC"},
 		{"ML-KEM", "ML-KEM"},
+		{"EC", "EC"},
+		{"XChaCha20-Poly1305", "XChaCha20-Poly1305"},
 	})
 }
 
@@ -91,6 +93,10 @@ func TestHashSpellings(t *testing.T) {
 		{"crypto//SHA256", "SHA-256"},
 		{"cryptography//hazmat//primitives//hashes//SHA256", "SHA-256"},
 		{"hashes.SHA1()", "SHA-1"},
+		{"@noble//hashes//sha256//sha256", "SHA-256"},
+		{"@noble//hashes//sha2.js//sha384", "SHA-384"},
+		{"@noble//hashes//sha3//sha3_256", "SHA3-256"},
+		{"@noble//hashes//legacy//md5", "MD5"},
 	})
 }
 
@@ -131,7 +137,7 @@ func TestUnknownNameIsNotGuessed(t *testing.T) {
 		in   string
 	}{
 		{"algorithm", Algorithm, "rsa2048"},
-		{"algorithm", Algorithm, "EC"},
+		{"algorithm", Algorithm, "ECC"},
 		{"algorithm", Algorithm, "RSA-PSS"},
 		{"algorithm", Algorithm, ""},
 		{"algorithm", Algorithm, "a.py//make//algorithm"},

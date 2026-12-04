@@ -2,7 +2,7 @@ package names
 
 // primitives are the CycloneDX 1.7 primitives of the algorithms that have
 // one primitive. RSA has none: it signs or it encrypts, so its primitive
-// comes from the operation.
+// comes from the operation. EC has none for the same reason.
 var primitives = map[string]string{
 	"DSA": "signature", "ECDSA": "signature", "EdDSA": "signature", "Ed25519": "signature", "Ed448": "signature",
 	"ML-DSA": "signature", "SLH-DSA": "signature", "LMS": "signature", "XMSS": "signature",
@@ -10,8 +10,8 @@ var primitives = map[string]string{
 	"ML-KEM": "kem", "X25519MLKEM768": "kem",
 	"AES": "block-cipher", "DES": "block-cipher", "3DES": "block-cipher", "Blowfish": "block-cipher",
 	"RC4": "stream-cipher", "ChaCha20": "stream-cipher",
-	"ChaCha20-Poly1305": "ae",
-	"HMAC":              "mac", "CMAC": "mac", "Poly1305": "mac",
+	"ChaCha20-Poly1305": "ae", "XChaCha20-Poly1305": "ae",
+	"HMAC": "mac", "CMAC": "mac", "Poly1305": "mac",
 	"PBKDF2": "kdf", "HKDF": "kdf", "scrypt": "kdf", "bcrypt": "kdf", "Argon2": "kdf",
 	"SHAKE128": "xof", "SHAKE256": "xof",
 }
@@ -51,7 +51,7 @@ var nistCurves = map[string]int{"P-224": 112, "P-256": 128, "P-384": 192, "P-521
 // breaks, as NIST IR 8547 says of quantum-vulnerable public-key
 // cryptography. They meet no security category.
 var quantumVulnerable = map[string]bool{
-	"RSA": true, "DSA": true, "DH": true, "ECDSA": true, "ECDH": true, "EdDSA": true,
+	"RSA": true, "DSA": true, "DH": true, "ECDSA": true, "ECDH": true, "EC": true, "EdDSA": true,
 	"Ed25519": true, "Ed448": true, "X25519": true, "X448": true,
 }
 
@@ -62,7 +62,7 @@ func ClassicalLevel(algorithm, parameter string) (int, bool) {
 	case "RSA", "DSA", "DH":
 		n, ok := finiteField[parameter]
 		return n, ok
-	case "ECDSA", "ECDH":
+	case "ECDSA", "ECDH", "EC":
 		n, ok := nistCurves[parameter]
 		return n, ok
 	}

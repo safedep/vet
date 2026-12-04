@@ -70,6 +70,9 @@ var algorithmSpellings = [][]string{
 	{"DH", "DiffieHellman", "FFDH"},
 	{"ECDSA"},
 	{"ECDH"},
+	// EC is an elliptic curve key that serves ECDSA or ECDH, as the key of
+	// JCA KeyPairGenerator "EC" or of pyca ec.generate_private_key.
+	{"EC"},
 	{"EdDSA"},
 	{"Ed25519"},
 	{"Ed448"},
@@ -88,6 +91,7 @@ var algorithmSpellings = [][]string{
 	{"Blowfish"},
 	{"ChaCha20"},
 	{"ChaCha20-Poly1305"},
+	{"XChaCha20-Poly1305"},
 	{"HMAC"},
 	{"CMAC"},
 	{"Poly1305"},

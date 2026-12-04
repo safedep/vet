@@ -42,8 +42,8 @@ The report names the rules version in `header.scan.crypto.rules_version`.
   `nsa-2026-12/dh-modulus` match no use of this version of vet.
 - The NSA advisory also names pairing-based cryptography. No rule judges it, because vet has no
   signature for it.
-- NIST does not approve ChaCha20, ChaCha20-Poly1305, BLAKE2 or BLAKE3, and no rule of the two
-  profiles judges them. vet gives them the status `unknown`.
+- NIST does not approve ChaCha20, ChaCha20-Poly1305, XChaCha20-Poly1305, BLAKE2 or BLAKE3, and no
+  rule of the two profiles judges them. vet gives them the status `unknown`.
 - `nsa-2026-12` does not judge symmetric crypto. AES-128 and SHA-256 are `acceptable` under
   `nsa-2026-12` by the rules of its base, `nist-ir-8547`. The CNSA 2.0 table of the advisory asks
   for AES-256 and for SHA-384 or SHA-512.
@@ -72,12 +72,12 @@ The tables come from the code. `make golden` writes them.
 
 <!-- crypto-rules:table:start -->
 
-Rules version: 3
+Rules version: 4
 
 | Profile | Title | Base | Rules |
 | --- | --- | --- | --- |
-| `nist-ir-8547` | NIST IR 8547 |  | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1` |
-| `nsa-2026-12` | NSA advisory of December 2026 | `nist-ir-8547` | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1`, `nsa-2026-12/curves-key-agree`, `nsa-2026-12/curves-signature`, `nsa-2026-12/eddsa`, `nsa-2026-12/dsa`, `nsa-2026-12/dh-modulus`, `nsa-2026-12/root-rsa` |
+| `nist-ir-8547` | NIST IR 8547 |  | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1` |
+| `nsa-2026-12` | NSA advisory of December 2026 | `nist-ir-8547` | `classical/md5`, `classical/md5-signature`, `classical/hmac-md5`, `classical/sha1`, `classical/sha1-signature`, `classical/sha1-verify`, `classical/des`, `classical/3des`, `classical/rc4`, `classical/blowfish`, `classical/dsa`, `classical/rsa-short`, `classical/ec-short`, `classical/dh-short`, `classical/ecb`, `ir8547/rsa`, `ir8547/ecdsa`, `ir8547/ecdh`, `ir8547/ec`, `ir8547/eddsa`, `ir8547/x25519`, `ir8547/dh`, `ir8547/sha2`, `ir8547/sha3`, `ir8547/hash-224`, `ir8547/aes`, `ir8547/hmac`, `ir8547/hmac-sha1`, `nsa-2026-12/curves-key-agree`, `nsa-2026-12/curves-signature`, `nsa-2026-12/curves-ec`, `nsa-2026-12/eddsa`, `nsa-2026-12/dsa`, `nsa-2026-12/dh-modulus`, `nsa-2026-12/root-rsa` |
 | `cnsa-2.0` | Reserved. This version of vet does not ship it. | | |
 
 | Rule | Match | Status | Deprecated after | Disallowed after | Source |
@@ -94,12 +94,13 @@ Rules version: 3
 | `classical/blowfish` | algorithm in (Blowfish) | broken |  |  | [source](https://sweet32.info/SWEET32_CCS16.pdf) |
 | `classical/dsa` | algorithm in (DSA) | not-approved |  |  | [source](https://doi.org/10.6028/NIST.FIPS.186-5) |
 | `classical/rsa-short` | algorithm in (RSA) and parameter below 2048 bits | broken |  |  | [source](https://doi.org/10.6028/NIST.SP.800-131Ar2) |
-| `classical/ec-short` | algorithm in (ECDSA, ECDH) and parameter in (P-192) | broken |  |  | [source](https://doi.org/10.6028/NIST.SP.800-131Ar2) |
+| `classical/ec-short` | algorithm in (ECDSA, ECDH, EC) and parameter in (P-192) | broken |  |  | [source](https://doi.org/10.6028/NIST.SP.800-131Ar2) |
 | `classical/dh-short` | algorithm in (DH) and parameter below 2048 bits | broken |  |  | [source](https://doi.org/10.6028/NIST.SP.800-131Ar2) |
 | `classical/ecb` | mode in (ECB) | broken |  |  | [source](https://doi.org/10.6028/NIST.IR.8459) |
 | `ir8547/rsa` | algorithm in (RSA) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `ir8547/ecdsa` | algorithm in (ECDSA) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `ir8547/ecdh` | algorithm in (ECDH) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
+| `ir8547/ec` | algorithm in (EC) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `ir8547/eddsa` | algorithm in (EdDSA, Ed25519, Ed448) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `ir8547/x25519` | algorithm in (X25519, X448) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `ir8547/dh` | algorithm in (DH) | quantum-vulnerable | 2030 | 2035 | [source](https://doi.org/10.6028/NIST.IR.8547) |
@@ -111,6 +112,7 @@ Rules version: 3
 | `ir8547/hmac-sha1` | algorithm in (HMAC) and hash in (SHA-1) | acceptable |  | 2030 | [source](https://doi.org/10.6028/NIST.IR.8547) |
 | `nsa-2026-12/curves-key-agree` | algorithm in (ECDH, X25519, X448) and parameter not in (P-384, P-521) | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 1 |
 | `nsa-2026-12/curves-signature` | algorithm in (ECDSA) and parameter not in (P-384, P-521) | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 1 |
+| `nsa-2026-12/curves-ec` | algorithm in (EC) and parameter not in (P-384, P-521) | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 1 |
 | `nsa-2026-12/eddsa` | algorithm in (EdDSA, Ed25519, Ed448) | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 1 |
 | `nsa-2026-12/dsa` | algorithm in (DSA) | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 1 |
 | `nsa-2026-12/dh-modulus` | algorithm in (DH) and parameter below 3072 bits | not-approved |  |  | [source](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), page 7 |

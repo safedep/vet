@@ -29,6 +29,7 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/app"
+	"github.com/safedep/vet/v2/internal/crypto/rules"
 	"github.com/safedep/vet/v2/internal/pathglob"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/internal/symbols"
@@ -341,6 +342,10 @@ type Options struct {
 	Entrypoints []string
 	// EntrypointsOnly starts the search from Entrypoints alone.
 	EntrypointsOnly bool
+	// Crypto is the crypto profile of the scan, or nil. With nil, the
+	// crypto assets have no status, and a profile-only signature adds no
+	// capability.
+	Crypto *rules.Profile
 }
 
 // Enricher sets model.Package.Usage from the imports of the target, and

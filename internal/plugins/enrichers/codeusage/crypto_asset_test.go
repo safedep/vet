@@ -74,7 +74,10 @@ func TestAssetOf(t *testing.T) {
 		{"SHA1withRSA", cryptoBlock{Operation: "sign", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-signature"}}, map[string][]SlotValue{slotParse: lit(`"SHA1withRSA"`)}, "", assetFacts{Algorithm: "RSA", Hash: "SHA-1", Operation: "sign"}, true},
 		{"an OpenSSL cipher name", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-256-gcm'`)}, "", assetFacts{Algorithm: "AES", Parameter: "256", KeyBits: 256, Mode: "GCM", Operation: "encrypt"}, true},
 		{"a hash name", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`"md5"`)}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
-		{"a parse with no value keeps the block algorithm", cryptoBlock{Algorithm: "AES", Operation: "encrypt", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-transformation"}}, nil, "", assetFacts{Algorithm: "AES", Operation: "encrypt"}, true},
+		{"a parse with no value does not keep the block algorithm", cryptoBlock{Algorithm: "AES", Operation: "encrypt", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-transformation"}}, nil, "", assetFacts{Operation: "encrypt"}, true},
+		{"a choice of a name and a literal is not the literal", cryptoBlock{Algorithm: "SHA-256", Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: {{Text: "a.ts//R//constructor//options//hashAlgo"}, {Text: "'sha256'", Literal: true}}}, "", assetFacts{Operation: "hash"}, true},
+		{"a literal that the parser does not read keeps the block algorithm", cryptoBlock{Algorithm: "DSA", Operation: "sign", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-signature"}}, map[string][]SlotValue{slotParse: lit(`"DSA"`)}, "", assetFacts{Algorithm: "DSA", Operation: "sign"}, true},
+		{"a node-forge cipher name", cryptoBlock{Algorithm: unknownAlgorithm, Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "forge-cipher"}}, map[string][]SlotValue{slotParse: lit(`'3DES-CBC'`)}, "", assetFacts{Algorithm: "3DES", Mode: "CBC"}, true},
 		{"a parse of a name gives an unknown algorithm", parse("jca-transformation"), map[string][]SlotValue{slotParse: {{Text: "A.java//A//f//t"}}}, "", assetFacts{Operation: "encrypt"}, true},
 		{"a name that names knows is still a name", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: {{Text: "hashlib//md5"}}}, "", assetFacts{Operation: "hash"}, true},
 		{"a parse with two strings gives an unknown algorithm", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-128-gcm'`, `'des-ede3-cbc'`)}, "", assetFacts{Operation: "encrypt"}, true},
@@ -94,14 +97,14 @@ func TestAssetOf(t *testing.T) {
 		{"an algorithm that the block says is unknown", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "hash"}, nil, "", assetFacts{Operation: "hash"}, true},
 		{"a JCA Mac name", cryptoBlock{Algorithm: "HMAC", Operation: "mac", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-mac"}}, map[string][]SlotValue{slotParse: lit(`"HmacSHA1"`)}, "", assetFacts{Algorithm: "HMAC", Hash: "SHA-1", Operation: "mac"}, true},
 		{"an algorithm name", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"Ed25519"`)}, "", assetFacts{Algorithm: "Ed25519", Operation: "keygen"}, true},
-		{"an algorithm name that names does not know", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"EC"`)}, "", assetFacts{Operation: "keygen"}, true},
+		{"an algorithm name that names does not know", cryptoBlock{Algorithm: unknownAlgorithm, Operation: "keygen", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "algorithm-name"}}, map[string][]SlotValue{slotParse: lit(`"ECC"`)}, "", assetFacts{Operation: "keygen"}, true},
 		{"skip", cryptoBlock{Algorithm: "ECDSA", Skip: true}, nil, "", assetFacts{}, false},
 		{"a CA marker gives no asset", cryptoBlock{Algorithm: "RSA", CA: &slotValue{Slot: slot{Field: "IsCA"}, Value: "true"}}, nil, "", assetFacts{}, false},
 		{"a Go literal gives no asset", cryptoBlock{Algorithm: "RSA"}, nil, "literal", assetFacts{}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := assetOf(Match{Slots: c.slots, Kind: c.kind}, c.block)
+			got, ok := assetOf(Match{Slots: c.slots, Kind: c.kind, Callee: "x//call"}, c.block)
 			assert.Equal(t, c.ok, ok)
 			assert.Equal(t, c.want, got)
 		})
@@ -179,6 +182,39 @@ func TestAssetOccurrencesHaveNoCap(t *testing.T) {
 	assert.Len(t, c.Occurrences, maxOccurrences)
 	require.Len(t, c.CryptoAssets, 1)
 	assert.Len(t, c.CryptoAssets[0].Occurrences, 30)
+}
+
+func TestAnImportGivesNoAsset(t *testing.T) {
+	_, ok := assetOf(Match{Callee: "crypto//md5//*"}, cryptoBlock{Algorithm: "MD5", Operation: "hash"})
+	assert.False(t, ok, "a blank import of crypto/md5 is no hash call")
+	_, ok = assetOf(Match{Callee: "crypto//md5//Sum"}, cryptoBlock{Algorithm: "MD5", Operation: "hash"})
+	assert.True(t, ok)
+}
+
+func TestOneCallIsOneOccurrence(t *testing.T) {
+	a := cryptoMatch("crypto.md5", "A.java", 7, 0, "", nil)
+	b := a
+	b.Callee = "javax//crypto//spec//SecretKeySpec"
+	c := group([]Match{a, b}, groupBlocks)["crypto.md5"]
+	require.Len(t, c.CryptoAssets, 1)
+	assert.Len(t, c.CryptoAssets[0].Occurrences, 1, "two callees of one call site are one occurrence")
+	assert.Len(t, c.Occurrences, 2, "the capability of today keeps both rows")
+}
+
+func TestProfileOnlySignaturesNeedAProfile(t *testing.T) {
+	dyn := Match{Signature: Signature{ID: "crypto.by-name.hash", Tags: []string{"cryptography", profileOnlyTag}}, FilePath: "a.java", Line: 3, Column: 5, Condition: 0, ConditionLanguage: "java"}
+	md5 := Match{Signature: Signature{ID: "crypto.md5", Tags: []string{"cryptography", "weak"}}, FilePath: "a.java", Line: 4, Column: 5}
+	md5Dyn := dyn
+	md5Dyn.Line = 4
+
+	assert.Equal(t, []Match{md5}, visibleMatches([]Match{dyn, md5, md5Dyn}, false), "with no profile a profile-only signature adds nothing")
+
+	got := visibleMatches([]Match{dyn, md5, md5Dyn}, true)
+	require.Len(t, got, 2, "a profile-only match of a call that another signature matches goes")
+	assert.Equal(t, md5, got[1])
+	assert.Equal(t, "crypto.by-name.hash", got[0].Signature.ID)
+	assert.Equal(t, []string{"cryptography"}, got[0].Signature.Tags, "the profile-only tag is not a capability tag")
+	assert.Equal(t, []string{"cryptography", profileOnlyTag}, dyn.Signature.Tags, "the input is not changed")
 }
 
 func TestX25519HasOneAssetInEachSpelling(t *testing.T) {

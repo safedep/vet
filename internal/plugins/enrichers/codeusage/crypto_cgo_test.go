@@ -74,7 +74,8 @@ func TestCryptoSignatures(t *testing.T) {
 }
 
 // fixtureMatches runs the embedded signatures on testdata/<dir>/<file> and
-// returns the ids of the matched signatures that have the tag, each once.
+// returns the ids of the matched signatures that have the tag, each once,
+// as a scan with no crypto profile sees them.
 func fixtureMatches(t *testing.T, dir, file, tag string) []string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", dir, file))
@@ -85,7 +86,7 @@ func fixtureMatches(t *testing.T, dir, file, tag string) []string {
 	a, err := newAnalyzer(Options{})(context.Background(), root)
 	require.NoError(t, err)
 	var ids []string
-	for _, m := range a.Matches {
+	for _, m := range visibleMatches(a.Matches, false) {
 		if slices.Contains(m.Signature.Tags, tag) && !slices.Contains(ids, m.Signature.ID) {
 			ids = append(ids, m.Signature.ID)
 		}
@@ -105,14 +106,17 @@ func missing(want, got []string) []string {
 	return out
 }
 
-// wantLine is a comment of a crypto fixture that states the asset of the
-// call on its line: "want: <algorithm> <parameter or ?> <operation>", with
-// the word root at the end for a root key.
-var wantLine = regexp.MustCompile(`want: (\S+) (\S+) (\S+)(?: (root))?\s*$`)
+// wantLine is one want of a crypto fixture: "<algorithm> <parameter>
+// <operation>", "?" for an unknown value, then the optional words root,
+// hash=X, mode=X and padding=X. A line can hold more wants, apart with
+// ";", and "want: none" says that the line gives no asset. The compare is
+// exact: a field that a want leaves out must be empty.
+var wantLine = regexp.MustCompile(`^(\S+) (\S+) (\S+)((?: (?:root|hash=\S+|mode=\S+|padding=\S+))*)$`)
 
 type wantAsset struct {
 	line                            int
 	algorithm, parameter, operation string
+	hash, mode, padding             string
 	root                            bool
 }
 
@@ -121,36 +125,64 @@ func (w wantAsset) String() string {
 	if w.root {
 		s += " root"
 	}
+	for _, kv := range [][2]string{{"hash", w.hash}, {"mode", w.mode}, {"padding", w.padding}} {
+		if kv[1] != "" {
+			s += " " + kv[0] + "=" + kv[1]
+		}
+	}
 	return s
 }
 
 // parseWant reads the want comment of a line. A line with "want:" that
 // does not have the form of a want line is an error, so a typo does not
-// skip a check.
-func parseWant(n int, text string) (wantAsset, bool, error) {
-	if !strings.Contains(text, "want:") {
-		return wantAsset{}, false, nil
+// skip a check. "want: none" gives an empty list.
+func parseWant(n int, text string) ([]wantAsset, bool, error) {
+	_, rest, found := strings.Cut(text, "want:")
+	if !found {
+		return nil, false, nil
 	}
-	m := wantLine.FindStringSubmatch(text)
-	if m == nil {
-		return wantAsset{}, true, fmt.Errorf("line %d: %q is not want: <algorithm> <parameter or ?> <operation> [root]", n, text)
+	if strings.TrimSpace(rest) == "none" {
+		return []wantAsset{}, true, nil
 	}
-	return wantAsset{line: n, algorithm: m[1], parameter: m[2], operation: m[3], root: m[4] != ""}, true, nil
+	var out []wantAsset
+	for _, seg := range strings.Split(rest, ";") {
+		seg = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(seg), "want:"))
+		m := wantLine.FindStringSubmatch(seg)
+		if m == nil {
+			return nil, true, fmt.Errorf("line %d: %q is not want: <algorithm> <parameter or ?> <operation or ?> [root] [hash=X] [mode=X] [padding=X]", n, seg)
+		}
+		w := wantAsset{line: n, algorithm: m[1], parameter: m[2], operation: m[3]}
+		for _, word := range strings.Fields(m[4]) {
+			k, v, _ := strings.Cut(word, "=")
+			switch k {
+			case "root":
+				w.root = true
+			case "hash":
+				w.hash = v
+			case "mode":
+				w.mode = v
+			case "padding":
+				w.padding = v
+			}
+		}
+		out = append(out, w)
+	}
+	return out, true, nil
 }
 
-// wantLines reads the want lines of a fixture.
-func wantLines(t *testing.T, path string) []wantAsset {
+// wantLines reads the want lines of a fixture, by line.
+func wantLines(t *testing.T, path string) map[int][]wantAsset {
 	t.Helper()
 	f, err := os.Open(path)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, f.Close()) }()
-	var out []wantAsset
+	out := map[int][]wantAsset{}
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
-		w, found, err := parseWant(n, sc.Text())
+		ws, found, err := parseWant(n, sc.Text())
 		assert.NoError(t, err, path)
 		if found && err == nil {
-			out = append(out, w)
+			out[n] = ws
 		}
 	}
 	require.NoError(t, sc.Err())
@@ -165,7 +197,7 @@ type fixtureAsset struct {
 }
 
 // fixtureAssets runs the embedded signatures on a fixture and returns the
-// crypto assets by line.
+// crypto assets by line, as a scan with a crypto profile sees them.
 func fixtureAssets(t *testing.T, path string) map[int][]fixtureAsset {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -177,7 +209,7 @@ func fixtureAssets(t *testing.T, path string) map[int][]fixtureAsset {
 	blocks, err := signatureBlocks()
 	require.NoError(t, err)
 	out := map[int][]fixtureAsset{}
-	for id, c := range group(a.Matches, blocks) {
+	for id, c := range group(visibleMatches(a.Matches, true), blocks) {
 		for _, as := range c.CryptoAssets {
 			for _, o := range as.Occurrences {
 				out[o.Line] = append(out[o.Line], fixtureAsset{signature: id, want: wantOf(o.Line, as)})
@@ -190,14 +222,31 @@ func fixtureAssets(t *testing.T, path string) map[int][]fixtureAsset {
 // wantOf writes an asset as a want line. An unknown value is "?".
 func wantOf(line int, a report.CryptoAsset) wantAsset {
 	or := func(s string) string { return cmp.Or(s, "?") }
-	return wantAsset{line: line, algorithm: or(a.Algorithm), parameter: or(a.Parameter), operation: or(a.Operation), root: a.Root}
+	return wantAsset{
+		line: line, algorithm: or(a.Algorithm), parameter: or(a.Parameter), operation: or(a.Operation),
+		hash: a.Hash, mode: a.Mode, padding: a.Padding, root: a.Root,
+	}
 }
 
-func wantsOf(as []fixtureAsset) []wantAsset {
-	var out []wantAsset
+// wantsOf returns the wants of the assets of a line, each one time, in a
+// fixed order.
+func wantsOf(as []fixtureAsset) []string {
+	out := []string{}
 	for _, a := range as {
-		out = append(out, a.want)
+		if s := a.want.String(); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
 	}
+	slices.Sort(out)
+	return out
+}
+
+func wantTexts(ws []wantAsset) []string {
+	out := []string{}
+	for _, w := range ws {
+		out = append(out, w.String())
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -214,34 +263,38 @@ func TestCryptoWantLines(t *testing.T) {
 		}
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			got := fixtureAssets(t, path)
-			for _, w := range wants {
-				assert.Contains(t, wantsOf(got[w.line]), w, "%s:%d: want %s, got %v", path, w.line, w, wantsOf(got[w.line]))
+			for line, ws := range wants {
+				assert.Equal(t, wantTexts(ws), wantsOf(got[line]), "%s:%d", path, line)
 			}
 		})
 	}
 }
 
 func TestWantLineSyntax(t *testing.T) {
-	cases := map[string]string{
-		"rsa.generate_private_key(65537, 2048)  # want: RSA 2048 keygen": "RSA 2048 keygen",
-		"rsa.GenerateKey(rand.Reader, bits) // want: RSA ? keygen":       "RSA ? keygen",
-		"x509 // want: RSA 2048 keygen root":                             "RSA 2048 keygen root",
-		"hashlib.md5(x)  # want: MD5":                                    "error",
-		"hashlib.md5(x)  # want: MD5 ? hash extra":                       "error",
-		"hashlib.md5(x)": "",
+	cases := map[string][]string{
+		"rsa.generate_private_key(65537, 2048)  # want: RSA 2048 keygen": {"RSA 2048 keygen"},
+		"rsa.GenerateKey(rand.Reader, bits) // want: RSA ? keygen":       {"RSA ? keygen"},
+		"x509 // want: RSA 2048 keygen root":                             {"RSA 2048 keygen root"},
+		"hmac.New(sha1.New, k) // want: HMAC ? mac hash=SHA-1":           {"HMAC ? mac hash=SHA-1"},
+		"c // want: AES ? ? mode=GCM padding=None":                       {"AES ? ? mode=GCM padding=None"},
+		"p // want: RSA ? ? padding=OAEP; want: SHA-256 ? hash":          {"RSA ? ? padding=OAEP", "SHA-256 ? hash"},
+		"hmac.Equal(a, b) // want: none":                                 {},
+		"hashlib.md5(x)  # want: MD5":                                    nil,
+		"hashlib.md5(x)  # want: MD5 ? hash extra":                       nil,
+		"hashlib.md5(x)  # want: MD5 ? hash size=2":                      nil,
+		"hashlib.md5(x)": {"no want"},
 	}
 	for line, want := range cases {
-		w, found, err := parseWant(7, line)
-		switch want {
-		case "":
+		ws, found, err := parseWant(7, line)
+		switch {
+		case len(want) == 1 && want[0] == "no want":
 			assert.False(t, found, line)
-		case "error":
+		case want == nil:
 			assert.True(t, found, line)
 			assert.Error(t, err, line)
 		default:
 			require.NoError(t, err, line)
-			assert.Equal(t, want, w.String(), line)
-			assert.Equal(t, 7, w.line)
+			assert.Equal(t, want, wantTexts(ws), line)
 		}
 	}
 }
@@ -279,9 +332,9 @@ func TestEachCryptoSignatureLanguageHasAWantLine(t *testing.T) {
 			continue
 		}
 		got := fixtureAssets(t, path)
-		for _, w := range wants {
-			for _, a := range got[w.line] {
-				if a.want == w {
+		for line, ws := range wants {
+			for _, a := range got[line] {
+				if slices.Contains(wantTexts(ws), a.want.String()) {
 					if covered[a.signature] == nil {
 						covered[a.signature] = map[string]bool{}
 					}
@@ -318,7 +371,7 @@ func TestCapabilitiesOfTheFixturesAreUnchanged(t *testing.T) {
 		write(t, root, filepath.Base(path), string(data))
 		a, err := newAnalyzer(Options{})(context.Background(), root)
 		require.NoError(t, err)
-		caps := sortedCapabilities(group(a.Matches, blocks))
+		caps := sortedCapabilities(group(visibleMatches(a.Matches, false), blocks))
 		for i := range caps {
 			caps[i].CryptoAssets = nil
 		}
@@ -330,7 +383,7 @@ func TestCapabilitiesOfTheFixturesAreUnchanged(t *testing.T) {
 // rulelessAlgorithms are the algorithms of a crypto block that no row of
 // nist-ir-8547 judges. NIST approves none of them, so the profile gives
 // them the status unknown (review A decision).
-var rulelessAlgorithms = map[string]bool{"ChaCha20": true, "ChaCha20-Poly1305": true, "BLAKE2b": true, "BLAKE2s": true, "BLAKE3": true}
+var rulelessAlgorithms = map[string]bool{"ChaCha20": true, "ChaCha20-Poly1305": true, "XChaCha20-Poly1305": true, "BLAKE2b": true, "BLAKE2s": true, "BLAKE3": true}
 
 // typicalUses gives the hash or the parameter that an algorithm needs for
 // a rule to match.
@@ -412,4 +465,38 @@ func TestEachAlgorithmHasOneSignature(t *testing.T) {
 		owner[b.Algorithm] = k.id
 	}
 	assert.Len(t, owner, 19)
+}
+
+// TestNameByAVariableNeedsAProfile checks both sides of the profile-only
+// signatures: with no crypto profile a call that names its algorithm by a
+// variable adds nothing, and with a profile it is an asset with no
+// algorithm.
+func TestNameByAVariableNeedsAProfile(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "A.java", "import java.security.MessageDigest;\nclass A {\n  byte[] f(String alg, byte[] b) throws Exception {\n    return MessageDigest.getInstance(alg).digest(b);\n  }\n}\n")
+	write(t, dir, "h.py", "import hashlib\n\n\ndef f(name, data):\n    return hashlib.new(name, data)\n")
+	write(t, dir, "c.js", "const crypto = require('crypto');\nexport function f(alg, key, iv) {\n  crypto.createCipheriv(alg, key, iv);\n}\n")
+	write(t, dir, "C.java", "import javax.crypto.Cipher;\nclass C {\n  void f() throws Exception {\n    Cipher.getInstance(\"SM4/CBC/PKCS5Padding\");\n  }\n}\n")
+
+	caps, err := NewWith(dir, Options{}, newAnalyzer(Options{})).Capabilities(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, caps, "with no profile the scan is the scan of v2")
+
+	p, err := rules.ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	o := Options{Crypto: p}
+	caps, err = NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	require.NoError(t, err)
+	got := map[string][]string{}
+	for _, c := range caps {
+		assert.NotContains(t, c.Tags, profileOnlyTag)
+		for _, a := range c.CryptoAssets {
+			assert.Empty(t, a.Algorithm, c.ID)
+			got[c.ID] = append(got[c.ID], fmt.Sprintf("%s %d", a.Label(), len(a.Occurrences)))
+		}
+	}
+	assert.Equal(t, map[string][]string{
+		"crypto.by-name.hash":   {"unknown algorithm (hash) 2"},
+		"crypto.by-name.cipher": {"unknown algorithm (encrypt) 1", "unknown algorithm 1"},
+	}, got)
 }

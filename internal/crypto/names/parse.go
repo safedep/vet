@@ -152,3 +152,23 @@ func ParseJCAMac(s string) (hash string, ok bool) {
 	}
 	return Hash(s[len("hmac"):])
 }
+
+// forgeCipher is a node-forge cipher name, as AES-CBC or 3DES-ECB. The
+// names come from the registerAlgorithm calls of lib/aes.js and
+// lib/des.js of node-forge 1.3.1.
+var forgeCipher = regexp.MustCompile(`^(?i)(AES|DES|3DES)-(ECB|CBC|CFB|OFB|CTR|GCM)$`)
+
+// ParseForgeCipher reads a node-forge cipher name, as the first argument
+// of forge.cipher.createCipher. Only AES has GCM.
+func ParseForgeCipher(s string) (algorithm, mode string, ok bool) {
+	m := forgeCipher.FindStringSubmatch(s)
+	if m == nil {
+		return "", "", false
+	}
+	algorithm, _ = Algorithm(m[1])
+	mode, _ = Mode(m[2])
+	if mode == "GCM" && algorithm != "AES" {
+		return "", "", false
+	}
+	return algorithm, mode, true
+}
