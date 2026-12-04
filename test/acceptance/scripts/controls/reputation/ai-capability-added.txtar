@@ -1,6 +1,7 @@
 # In pull request mode with plugins.codeusage.enabled, a change that adds
-# a call to an AI SDK gives an ai-bom-delta finding on the application. A
-# capability that the base commit has gives none.
+# a use of an AI SDK gives an ai-bom-delta finding on the application. A
+# capability that the base commit has gives none. A Go struct literal of an
+# AI SDK type is a use, as a call is.
 [!cgo] skip 'code analysis needs a vet built with CGO'
 [!git] skip 'needs git'
 cd repo
@@ -11,7 +12,20 @@ cp $WORK/agent.py agent.py
 exec vet --config $WORK/config.yml scan . --base-ref HEAD --mode plain -o json
 stdout '"control_id":"ai-bom-delta","family":"ai-bom"'
 stdout '"kind":"application","application":\{"root":".","signature_id":"anthropic.client"\}'
+stdout '"title":"The change adds a use of Anthropic API AI client"'
 ! stdout '"signature_id":"openai.client"'
+
+# The change adds only a struct literal of the Anthropic Go SDK.
+cd $WORK/gorepo
+exec git -c user.email=t@example.com -c user.name=t init -q
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+cp $WORK/params.go params.go
+exec vet --config $WORK/config.yml scan . --base-ref HEAD --mode plain -o json
+stdout '"control_id":"ai-bom-delta","family":"ai-bom"'
+stdout '"kind":"application","application":\{"root":".","signature_id":"anthropic.messages"\}'
+stdout '"locus":\{"path":"params.go","start_line":5,"end_line":5\}'
+stdout '"title":"The change adds a use of Anthropic API AI chat completions"'
 
 -- config.yml --
 plugins:
@@ -28,3 +42,17 @@ anthropic==0.40.0
 import anthropic
 
 client = anthropic.Anthropic()
+-- gorepo/go.mod --
+module example.com/agent
+
+go 1.22
+-- gorepo/main.go --
+package main
+
+func main() {}
+-- params.go --
+package main
+
+import "github.com/anthropics/anthropic-sdk-go"
+
+var params = anthropic.MessageNewParams{MaxTokens: 1024}

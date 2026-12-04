@@ -434,17 +434,23 @@
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, each code signature that matches is a capability record in the JSON report and an xbom:<signature id> component with source code analysis evidence in the CycloneDX BOM."
   labels: [enrichers, config, sinks]
+- id: enrichers/codeusage/literal-kind
+  title: "a Go struct literal of an imported type is a capability occurrence of kind literal"
+  category: enrichers
+  tier: P2
+  guarantee: "With the code analysis on, as by default on a build with CGO, a Go struct literal of an imported type, as &tls.Config{}, matches a code signature. In the JSON report, the occurrence of a literal has the kind literal, and the occurrence of a call has no kind. The calls come before the literals in the occurrences of a capability."
+  labels: [enrichers, config, sinks]
 - id: report/capability/list
   title: "the scan view and report capability list show the AI and crypto capabilities"
   category: report
   tier: P2
-  guarantee: "With the code analysis on, as by default on a build with CGO, the table view lists the capabilities with a weak badge on weak crypto, and vet report capability list lists each call site of the last scan and filters by tag."
+  guarantee: "With the code analysis on, as by default on a build with CGO, the table view lists the capabilities with a weak badge on weak crypto, and vet report capability list lists each code site of the last scan and filters by tag."
   labels: [report, enrichers]
 - id: controls/reputation/ai-capability-added
-  title: "a change that adds an AI call is a finding"
+  title: "a change that adds a use of an AI SDK is a finding"
   category: controls
   tier: P2
-  guarantee: "In pull request mode with plugins.codeusage.enabled, on a build with CGO, a change that adds a call to an AI SDK gives an ai-bom-delta finding on the application. A capability that the base commit has gives none."
+  guarantee: "In pull request mode with plugins.codeusage.enabled, on a build with CGO, a change that adds a use of an AI SDK gives an ai-bom-delta finding on the application. The finding title says \"The change adds a use of <product>\". A Go struct literal of an AI SDK type is a use, as a call is. A capability that the base commit has gives none."
   labels: [controls, pr-mode, config]
 - id: controls/workflow/impostor-commit
   title: "workflow: impostor commit and pin comment"
