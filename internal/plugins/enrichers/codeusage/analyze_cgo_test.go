@@ -566,7 +566,7 @@ func TestMatchesGiveTheKindAndTheReceiverType(t *testing.T) {
 			}
 			set, err := readSignatures(fstest.MapFS{"t/t.yaml": {Data: []byte(yaml)}})
 			require.NoError(t, err)
-			matcher, err := callgraph.NewSignatureMatcher(set.signatures)
+			matcher, err := newSignatureMatcher(set)
 			require.NoError(t, err)
 
 			ctx := context.Background()

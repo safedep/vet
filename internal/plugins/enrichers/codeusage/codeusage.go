@@ -43,7 +43,7 @@ import (
 const Name = "codeusage"
 
 // Version changes when the mapping or the signatures change.
-const Version = "16"
+const Version = "17"
 
 // maxFiles bounds the files that a package usage lists.
 const maxFiles = 20
@@ -85,6 +85,23 @@ type Match struct {
 	// Kind is "literal" for a Go composite literal, as tls.Config{}, and
 	// empty for a call.
 	Kind string
+	// Function is the function that holds the call, with no file prefix,
+	// as Signer.sign. It is empty at the top level of a file.
+	Function string `json:",omitempty"`
+	// Condition is the index of the condition that gives the crypto
+	// block, in the conditions of the language of the signature. It is -1
+	// with no block.
+	Condition int
+	// Slots holds the raw values of the arguments that the crypto block
+	// names, by slot name.
+	Slots map[string][]SlotValue `json:",omitempty"`
+}
+
+// SlotValue is one value of an argument, as safedep/code gives it. A
+// value that is not a literal is a name, as a parameter of a function.
+type SlotValue struct {
+	Text    string
+	Literal bool `json:",omitempty"`
 }
 
 // ExternalCall is one call of a source file into an imported module.
