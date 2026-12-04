@@ -425,3 +425,24 @@ func TestNarrowReachWithARowOfNoReach(t *testing.T) {
 	assert.Contains(t, got, "REACH")
 	assert.Contains(t, got, finding.ReachCalled.Text())
 }
+
+func TestCryptoSummaryInTheTable(t *testing.T) {
+	withWidth(t, 160)
+	output.SetMode(output.Plain)
+	got := write(t, nil, plugintest.CryptoReport())
+	assert.Contains(t, got, "MD5 (hash) is broken", "a broken use stays in the table")
+	assert.NotContains(t, got, "is quantum-vulnerable", "a quantum-vulnerable use of a full scan collapses")
+	assert.Contains(t, got, "Crypto  quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size\n"+
+		"        unknown algorithm: 1 use\n"+
+		"        vet report capability list --tag quantum-vulnerable\n")
+
+	all := write(t, plugin.MapConfig{"all": true}, plugintest.CryptoReport())
+	assert.Contains(t, all, "RSA-2048 (keygen) is quantum-vulnerable", "--all lists each finding")
+	assert.NotContains(t, all, "Crypto  quantum-vulnerable")
+
+	none := plugintest.CryptoReport()
+	h := *none.Header()
+	h.Scan.Crypto = nil
+	none.HeaderValue = &h
+	assert.NotContains(t, write(t, nil, none), "Crypto  ", "with no profile in the header there is no summary line")
+}

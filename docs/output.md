@@ -115,6 +115,21 @@ file, so its calls are `ADDED`. With a crypto profile, each asset also has `stat
 the profile and the rules version. A finding of the `crypto` family has a `crypto` object with the
 facts, the status, the rule, the profile and the use. See [crypto-rules.md](crypto-rules.md).
 
+With a crypto profile, the table and the markdown report do not list each quantum-vulnerable crypto
+use. They count the uses that the change did not add in one summary, with the command that lists
+them:
+
+```text
+Crypto  quantum-vulnerable: 23 uses (RSA 12, ECDSA P-256 8, X25519 3), 5 with unknown key size
+        unknown algorithm: 4 uses
+        vet report capability list --tag quantum-vulnerable
+```
+
+A label names the algorithm, and the curve when the parameter is a curve. The line names at most 3
+labels. A broken or a not approved use stays in the table, and so does a use that the change adds or
+that fails the gate. Each quantum-vulnerable use is still a `low` finding in JSON, SARIF and the
+pull request comment, and `vet report show --all` lists each one.
+
 ## Debug log
 
 `--debug` writes the debug log of vet and of its libraries on stderr, with the rich view off.

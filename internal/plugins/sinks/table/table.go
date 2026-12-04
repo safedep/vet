@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/overview"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/internal/plugins/internal/render"
 	"github.com/safedep/vet/v2/internal/tui/output"
@@ -128,15 +129,23 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows := s.rows(open)
-	shown := rows
-	if s.limit > 0 && len(shown) > s.limit {
-		shown = shown[:s.limit]
-	}
-
 	caps, err := capabilities(ctx, r)
 	if err != nil {
 		return err
+	}
+	// With a crypto profile, the quantum-vulnerable uses that the change
+	// did not add collapse into one summary line, unless the sink lists
+	// all findings.
+	var cryptoLines []string
+	listed := open
+	if h.Scan.Crypto != nil && h.Scan.Preset == "" && !s.all {
+		cryptoLines = overview.SummarizeCrypto(open, caps).Lines()
+		listed = slices.DeleteFunc(slices.Clone(open), overview.Collapsed)
+	}
+	rows := s.rows(listed)
+	shown := rows
+	if s.limit > 0 && len(shown) > s.limit {
+		shown = shown[:s.limit]
 	}
 
 	packages := t.Summary.Packages
@@ -145,21 +154,30 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	}
 	parts := []string{s.page.Cards(cards(h, t, packages)...)}
 	change, same := sameChange(shown)
-	if len(shown) == 0 {
+	switch {
+	case len(shown) == 0 && len(listed) < len(open):
+		// Each open finding is in the crypto summary line.
+	case len(shown) == 0:
 		checked := plural(packages, "package", "packages")
 		if delta {
 			checked = plural(packages, "changed package", "changed packages")
 		}
 		parts = append(parts, s.page.Success("No findings. "+checked+" checked."))
-	} else {
+	default:
 		parts = append(parts, s.findingTable(shown, report.ShortIDLength(ids), delta && !same, output.Width()))
 	}
-	hints := s.findingHints(len(open), rows, len(shown), t.Summary.Suppressed)
+	hints := s.findingHints(len(listed), rows, len(shown), t.Summary.Suppressed)
 	if text := changeHint(change); delta && same && text != "" {
 		hints = append([]string{s.page.Hint(text)}, hints...)
 	}
 	if len(hints) > 0 {
 		parts = append(parts, strings.Join(hints, "\n"))
+	}
+	if len(cryptoLines) > 0 {
+		for i, l := range cryptoLines {
+			cryptoLines[i] = render.Text(l)
+		}
+		parts = append(parts, strings.Join(cryptoLines, "\n"))
 	}
 	if len(tools) > 0 {
 		parts = append(parts, s.toolTable(tools)...)

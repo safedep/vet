@@ -626,6 +626,12 @@
   tier: P1
   guarantee: "With no credentials, a scan completes, sends no authorization header and makes no upload."
   labels: [scan, credentials]
+- id: scan/output/crypto-summary
+  title: "the table counts the quantum-vulnerable crypto uses in one line"
+  category: scan
+  tier: P1
+  guarantee: "With a crypto profile, the table lists a broken crypto use in full and gives one Crypto quantum-vulnerable line with the count of each label and the command that lists the uses. The markdown report has the same summary. vet report show --all lists each finding and has no summary line."
+  labels: [scan, sinks, crypto]
 - id: scan/output/no-library-logs
   title: "scan: no library log lines on stderr"
   category: scan

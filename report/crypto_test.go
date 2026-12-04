@@ -77,3 +77,9 @@ func TestSchemaListsTheCryptoStatus(t *testing.T) {
 	assert.Contains(t, string(b), `"quantum-vulnerable"`)
 	assert.Contains(t, string(b), `"crypto_assets"`)
 }
+
+func TestNeedsParameter(t *testing.T) {
+	for alg, want := range map[string]bool{"RSA": true, "DSA": true, "DH": true, "ECDSA": true, "ECDH": true, "EC": true, "Ed25519": false, "X25519": false, "MD5": false} {
+		assert.Equal(t, want, NeedsParameter(alg), alg)
+	}
+}

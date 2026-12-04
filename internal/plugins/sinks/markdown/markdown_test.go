@@ -311,3 +311,19 @@ func TestTheRowLimitKeepsTheMostSevereAdvisories(t *testing.T) {
 	assert.Contains(t, blocking, "GHSA-zz01")
 	assert.Equal(t, 2, strings.Count(blocking, "| critical |"))
 }
+
+func TestQuantumVulnerableUsesCollapse(t *testing.T) {
+	out := write(t, plugintest.CryptoReport())
+	assert.Contains(t, out, "MD5 (hash) is broken", "a broken use stays in full")
+	assert.NotContains(t, out, "is quantum-vulnerable", "a quantum-vulnerable use of a full scan collapses")
+	assert.Contains(t, out, "### Crypto\n\nquantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size<br>\n"+
+		"unknown algorithm: 1 use\n\n"+
+		"`vet report capability list --tag quantum-vulnerable`\n\n")
+	assert.Contains(t, out, "### Other findings (1)")
+
+	none := plugintest.CryptoReport()
+	h := *none.Header()
+	h.Scan.Crypto = nil
+	none.HeaderValue = &h
+	assert.Empty(t, section(write(t, none), "Crypto"), "with no profile in the header there is no summary")
+}

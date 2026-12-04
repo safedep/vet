@@ -77,6 +77,12 @@ var (
 	curvedAlgorithms = map[string]bool{"ECDSA": true, "ECDH": true, "EC": true}
 )
 
+// NeedsParameter reports an algorithm that takes a key size or a curve,
+// so an asset with no parameter has an unknown one.
+func NeedsParameter(algorithm string) bool {
+	return sizedAlgorithms[algorithm] || curvedAlgorithms[algorithm]
+}
+
 // Label names the asset for a person, as "RSA-2048", "ECDSA P-256",
 // "AES-256-GCM", "RSA (size ?)" or "unknown algorithm (keygen)".
 func (a *CryptoAsset) Label() string {

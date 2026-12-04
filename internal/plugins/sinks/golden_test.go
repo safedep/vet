@@ -109,7 +109,10 @@ func clean() *plugintest.MemState {
 func TestSinksGolden(t *testing.T) {
 	output.SetWidthOverride(120)
 	t.Cleanup(func() { output.SetWidthOverride(0) })
-	reports := map[string]func() *plugintest.MemState{"sample": plugintest.SampleReport, "pull-request": pullRequest, "clean": clean, "reach": withReach, "model": withModel}
+	reports := map[string]func() *plugintest.MemState{
+		"sample": plugintest.SampleReport, "pull-request": pullRequest, "clean": clean, "reach": withReach, "model": withModel,
+		"crypto": plugintest.CryptoReport,
+	}
 	modes := map[string]output.Mode{"rich": output.Rich, "plain": output.Plain}
 
 	for _, spec := range sinks.Builtin() {
@@ -141,6 +144,18 @@ func TestSinksGolden(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestTableListsEachCryptoFindingWithAll pins the table of a scan with a
+// crypto profile when the sink lists all findings: no use collapses.
+func TestTableListsEachCryptoFindingWithAll(t *testing.T) {
+	output.SetWidthOverride(120)
+	t.Cleanup(func() { output.SetWidthOverride(0) })
+	s, err := sinks.Builtin().New("table", plugin.MapConfig{"all": true})
+	require.NoError(t, err)
+	s = sinks.WithMode(s, output.Plain)
+	got := plugintest.TestSink(t, s, plugintest.CryptoReport())
+	golden.Assert(t, filepath.Join("testdata", "table", "crypto-all-plain.golden"), got)
 }
 
 func TestJSONFormatsReadBack(t *testing.T) {

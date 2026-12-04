@@ -85,7 +85,14 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	}
 	p.table(&b, "Blocking findings", sec.Blocking, true)
 	p.table(&b, "Findings to review", review, false)
-	p.others(&b, sec.Rest, len(sec.Blocking) > 0)
+	rest := sec.Rest
+	if p.crypto() {
+		rest = slices.DeleteFunc(slices.Clone(rest), overview.Collapsed)
+	}
+	p.others(&b, rest, len(sec.Blocking) > 0)
+	if p.crypto() {
+		p.cryptoSummary(&b, overview.SummarizeCrypto(sec.Rest, view.Crypto))
+	}
 	p.suppressed(&b)
 	p.footer(&b)
 	_, err = io.WriteString(w, b.String())
@@ -93,6 +100,24 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 }
 
 func (p page) delta() bool { return p.header.Scan.Mode == report.ScanModeDelta }
+
+// crypto reports a scan with a crypto profile and no preset. Its
+// quantum-vulnerable uses that the change did not add collapse into one
+// summary.
+func (p page) crypto() bool { return p.header.Scan.Crypto != nil && p.header.Scan.Preset == "" }
+
+// cryptoSummary writes the counts of the collapsed crypto uses and the
+// command that lists them.
+func (p page) cryptoSummary(b *strings.Builder, s overview.CryptoSummary) {
+	facts := s.Facts()
+	if len(facts) == 0 {
+		return
+	}
+	for i, f := range facts {
+		facts[i] = render.Markdown(render.Text(f))
+	}
+	fmt.Fprintf(b, "### Crypto\n\n%s\n\n%s\n\n", strings.Join(facts, "<br>\n"), render.Code(s.Command()))
+}
 
 func (p page) reach() bool {
 	return p.header.Scan.Reach != nil && p.header.Scan.Reach.Status == report.ReachComputed

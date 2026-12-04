@@ -29,6 +29,8 @@ type Overview struct {
 	// insights know it.
 	Latest  map[model.PackageKey]string
 	Changes Changes
+	// Crypto are the capabilities with crypto assets.
+	Crypto []*report.Capability
 }
 
 // Changes counts what a pull request changes.
@@ -52,6 +54,8 @@ func Read(ctx context.Context, r plugin.Report) (Overview, error) {
 			s.Suppressed = append(s.Suppressed, rec.Finding)
 		case rec.Package != nil:
 			s.addPackage(rec.Package)
+		case rec.Capability != nil && len(rec.Capability.CryptoAssets) > 0:
+			s.Crypto = append(s.Crypto, rec.Capability)
 		case rec.Manifest != nil && rec.Manifest.Kind == model.ManifestKindWorkflow && rec.Manifest.Change.Introduces():
 			s.Changes.Workflows++
 		}
