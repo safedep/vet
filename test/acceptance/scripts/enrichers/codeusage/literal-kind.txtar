@@ -1,0 +1,37 @@
+# A Go struct literal of an imported type matches a code signature, as a
+# call does. In the JSON report, the occurrence of the literal has the kind
+# literal, and the occurrence of the call has no kind. The calls come
+# before the literals, also when a literal is on an earlier line.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+cd proj
+exec vet --config $WORK/config.yml scan . -o json --mode agent
+reportcheck stdout
+jsonq stdout records.0.capability.id crypto.tls
+jsonq stdout records.0.capability.occurrences.len 2
+jsonq stdout records.0.capability.occurrences.0.callee crypto//tls//Dial
+stdout '"callee":"crypto//tls//Dial"}'
+jsonq stdout records.0.capability.occurrences.1.callee crypto//tls//Config
+jsonq stdout records.0.capability.occurrences.1.line 6
+jsonq stdout records.0.capability.occurrences.1.kind literal
+
+-- config.yml --
+plugins:
+  codeusage:
+    enabled: true
+-- proj/go.mod --
+module example.com/app
+
+go 1.22
+-- proj/main.go --
+package main
+
+import "crypto/tls"
+
+func main() {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	conn, err := tls.Dial("tcp", "example.com:443", cfg)
+	if err != nil {
+		return
+	}
+	conn.Close()
+}

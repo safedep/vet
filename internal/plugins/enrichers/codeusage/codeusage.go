@@ -43,7 +43,7 @@ import (
 const Name = "codeusage"
 
 // Version changes when the mapping or the signatures change.
-const Version = "15"
+const Version = "16"
 
 // maxFiles bounds the files that a package usage lists.
 const maxFiles = 20
@@ -82,6 +82,9 @@ type Match struct {
 	Language  string
 	// Callee is the called function, as the call graph resolves it.
 	Callee string
+	// Kind is "literal" for a Go composite literal, as tls.Config{}, and
+	// empty for a call.
+	Kind string
 }
 
 // ExternalCall is one call of a source file into an imported module.

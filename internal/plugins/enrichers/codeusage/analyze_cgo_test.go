@@ -469,3 +469,149 @@ func TestFilePluginReadsTheCallGraphOfTheIndex(t *testing.T) {
 	assert.NotContains(t, string(data), `"ModuleName":"openai"`, "the usage comes from the tree")
 	assert.Contains(t, string(data), `"ModuleName":"os"`, "the usage comes from the tree")
 }
+
+func TestMatchesGiveTheKindAndTheReceiverType(t *testing.T) {
+	goLang, err := lang.NewGoLanguage()
+	require.NoError(t, err)
+	javaLang, err := lang.NewJavaLanguage()
+	require.NoError(t, err)
+
+	java := func(body string) string {
+		return "import java.security.KeyPairGenerator;\nimport com.acme.Bar;\nimport com.acme.Foo;\nimport com.acme.Iface;\n\n" +
+			"class Keys {\n  KeyPairGenerator g;\n  void make() throws Exception {\n    " + body + "\n  }\n}\n"
+	}
+	type match struct{ Callee, Kind string }
+	cases := []struct {
+		name       string
+		lang       core.Language
+		conditions []string
+		src        string
+		want       []match
+	}{
+		{
+			name:       "go struct literal",
+			lang:       goLang,
+			conditions: []string{"crypto/tls/*"},
+			src:        "package main\n\nimport \"crypto/tls\"\n\nvar cfg = &tls.Config{MinVersion: tls.VersionTLS12}\n",
+			want:       []match{{Callee: "crypto//tls//Config", Kind: "literal"}},
+		},
+		{
+			name:       "go call",
+			lang:       goLang,
+			conditions: []string{"crypto/tls/*"},
+			src:        "package main\n\nimport \"crypto/tls\"\n\nfunc main() { tls.Dial(\"tcp\", \"a:443\", nil) }\n",
+			want:       []match{{Callee: "crypto//tls//Dial"}},
+		},
+		{
+			name:       "go chained calls at one site stay two calls",
+			lang:       goLang,
+			conditions: []string{"crypto/ecdh/*"},
+			src: "package main\n\nimport (\n\t\"crypto/ecdh\"\n\t\"crypto/rand\"\n)\n\n" +
+				"func main() { ecdh.X25519().GenerateKey(rand.Reader) }\n",
+			want: []match{{Callee: "crypto//ecdh//X25519"}, {Callee: "crypto//ecdh//X25519//GenerateKey"}},
+		},
+		{
+			name:       "java call on a receiver of a declared type",
+			lang:       javaLang,
+			conditions: []string{"java.security.KeyPairGenerator.getInstance", "java.security.KeyPairGenerator.initialize"},
+			src:        java("KeyPairGenerator k = KeyPairGenerator.getInstance(\"RSA\");\n    k.initialize(2048);"),
+			want: []match{
+				{Callee: "java//security//KeyPairGenerator//getInstance"},
+				{Callee: "java//security//KeyPairGenerator//initialize"},
+			},
+		},
+		{
+			name:       "java receiver of two types takes the type that the condition names",
+			lang:       javaLang,
+			conditions: []string{"java.security.KeyPairGenerator.initialize"},
+			src:        java("{ Foo g = new Foo(); g.initialize(2048); }"),
+			want:       []match{{Callee: "java//security//KeyPairGenerator//initialize"}},
+		},
+		{
+			name:       "java receiver of two types takes the type under the wildcard",
+			lang:       javaLang,
+			conditions: []string{"java.security.*"},
+			src:        java("{ Foo g = new Foo(); g.initialize(2048); }"),
+			want:       []match{{Callee: "java//security//KeyPairGenerator//initialize"}},
+		},
+		{
+			name:       "java call that two types match is one call",
+			lang:       javaLang,
+			conditions: []string{"java.security.KeyPairGenerator.initialize", "com.acme.Foo.initialize"},
+			src:        java("{ Foo g = new Foo(); g.initialize(2048); }"),
+			want:       []match{{Callee: "com//acme//Foo//initialize"}},
+		},
+		{
+			name:       "java callee that the condition names stays as it is",
+			lang:       javaLang,
+			conditions: []string{"com.acme.Bar.run"},
+			src:        java("Iface f = new Bar();\n    f.run();"),
+			want:       []match{{Callee: "com//acme//Bar//run"}},
+		},
+		{
+			name:       "java callee under the wildcard stays as it is",
+			lang:       javaLang,
+			conditions: []string{"com.acme.Bar.*"},
+			src:        java("Runnable r = new Bar();\n    r.run();"),
+			want:       []match{{Callee: "com//acme//Bar//run"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code := tc.lang.Meta().Code
+			yaml := "signatures:\n  - id: t.sig\n    vendor: V\n    product: P\n    languages:\n      " + string(code) +
+				":\n        match: any\n        conditions:\n"
+			for _, c := range tc.conditions {
+				yaml += "          - type: call\n            value: " + c + "\n"
+			}
+			signatures, err := readSignatures(fstest.MapFS{"t/t.yaml": {Data: []byte(yaml)}})
+			require.NoError(t, err)
+			matcher, err := callgraph.NewSignatureMatcher(signatures)
+			require.NoError(t, err)
+
+			ctx := context.Background()
+			file := "Keys.java"
+			if code == core.LanguageCodeGo {
+				file = "main.go"
+			}
+			tree, err := parser.ParseBytes(ctx, tc.lang, []byte(tc.src), parser.WithFileName(file))
+			require.NoError(t, err)
+			t.Cleanup(tree.Close)
+			graph, err := callgraph.Build(ctx, tree)
+			require.NoError(t, err)
+
+			ms, err := matches(matcher, graph)
+			require.NoError(t, err)
+			var got []match
+			for _, m := range ms {
+				got = append(got, match{Callee: m.Callee, Kind: m.Kind})
+			}
+			assert.ElementsMatch(t, tc.want, got)
+		})
+	}
+}
+
+func TestMatchedCallee(t *testing.T) {
+	evidence := func(namespace string, types ...string) callgraph.MatchedEvidence {
+		return callgraph.MatchedEvidence{Callee: &callgraph.CallGraphNode{Namespace: namespace}, ReceiverTypes: types}
+	}
+	cases := []struct {
+		name      string
+		evidence  callgraph.MatchedEvidence
+		condition string
+		want      string
+	}{
+		{"no callee", callgraph.MatchedEvidence{}, "a.b", ""},
+		{"no receiver type", evidence("crypto//tls//Dial"), "crypto/tls/*", "crypto//tls//Dial"},
+		{"the condition names the callee", evidence("com//acme//Bar//run", "com//acme//Iface"), "com.acme.Bar.run", "com//acme//Bar//run"},
+		{"the wildcard holds the callee", evidence("com//acme//Bar//run", "Runnable"), "com.acme.Bar.*", "com//acme//Bar//run"},
+		{"the condition names a type", evidence("g//initialize", "a//B", "java//security//KeyPairGenerator"), "java.security.KeyPairGenerator.initialize", "java//security//KeyPairGenerator//initialize"},
+		{"the wildcard holds a type", evidence("g//initialize", "com//acme//Foo", "java//security//KeyPairGenerator"), "java.security.*", "java//security//KeyPairGenerator//initialize"},
+		{"no type matches", evidence("g//initialize", "com//acme//Foo", "java//security//KeyPairGenerator"), "org.other.Thing.initialize", "com//acme//Foo//initialize"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, matchedCallee(tc.evidence, tc.condition))
+		})
+	}
+}

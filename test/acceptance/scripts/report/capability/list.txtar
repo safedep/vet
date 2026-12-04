@@ -1,5 +1,5 @@
 # The scan view shows the AI and crypto capabilities under the findings,
-# AI first. vet report capability list lists each call site of the last
+# AI first. vet report capability list lists each code site of the last
 # scan, and --tag keeps the capabilities with each tag.
 [!cgo] skip 'code analysis needs a vet built with CGO'
 cd proj

@@ -137,7 +137,8 @@ func skippedPath(rel string) bool {
 }
 
 // group makes one capability of the matches of each signature, with each
-// call once, in file and line order.
+// call once, in file and line order. The calls come before the literals,
+// whose kind sorts after the empty kind, so the cap keeps the calls.
 func group(matches []Match) map[string]*report.Capability {
 	type key struct {
 		id string
@@ -155,7 +156,7 @@ func group(matches []Match) map[string]*report.Capability {
 			}
 			out[s.ID] = c
 		}
-		o := report.Occurrence{File: m.FilePath, Line: m.Line, Column: m.Column, Language: m.Language, Callee: m.Callee}
+		o := report.Occurrence{File: m.FilePath, Line: m.Line, Column: m.Column, Language: m.Language, Callee: m.Callee, Kind: m.Kind}
 		if seen[key{s.ID, o}] {
 			continue
 		}
@@ -164,7 +165,10 @@ func group(matches []Match) map[string]*report.Capability {
 	}
 	for _, c := range out {
 		slices.SortFunc(c.Occurrences, func(a, b report.Occurrence) int {
-			return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Column, b.Column), cmp.Compare(a.Callee, b.Callee))
+			return cmp.Or(
+				cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line),
+				cmp.Compare(a.Column, b.Column), cmp.Compare(a.Callee, b.Callee),
+			)
 		})
 		if len(c.Occurrences) > maxOccurrences {
 			c.Occurrences = c.Occurrences[:maxOccurrences]

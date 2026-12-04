@@ -134,27 +134,52 @@ func TestOptions(t *testing.T) {
 }
 
 func TestAICapabilityDelta(t *testing.T) {
-	c := &Control{}
-	occ := []report.Occurrence{{File: "agent.py", Line: 7, Language: "python"}}
-	s := plugintest.NewMemState()
-	s.CapabilityList = []*report.Capability{
-		{ID: "openai.client", Product: "OpenAI SDK", Service: "Chat", Tags: []string{"ai", "llm"}, Change: model.ChangeAdded, Occurrences: occ},
-		{ID: "anthropic.client", Tags: []string{"ai"}, Change: model.ChangeUnchanged, Occurrences: occ},
-		{ID: "crypto.md5", Tags: []string{"cryptography"}, Change: model.ChangeAdded, Occurrences: occ},
-		{ID: "cohere.client", Tags: []string{"ai"}, Occurrences: occ},
+	cases := []struct {
+		name     string
+		occ      report.Occurrence
+		locus    *finding.Locus
+		evidence string
+	}{
+		{
+			name:     "an added call",
+			occ:      report.Occurrence{File: "agent.py", Line: 7, Language: "python", Callee: "openai//OpenAI"},
+			locus:    &finding.Locus{Path: "agent.py", StartLine: 7, EndLine: 7},
+			evidence: "1 code sites match the code signature openai.client, the first in agent.py at line 7.",
+		},
+		{
+			name:     "an added literal",
+			occ:      report.Occurrence{File: "agent.go", Line: 12, Language: "go", Callee: "openai//ChatCompletionNewParams", Kind: "literal"},
+			locus:    &finding.Locus{Path: "agent.go", StartLine: 12, EndLine: 12},
+			evidence: "1 code sites match the code signature openai.client, the first in agent.go at line 12.",
+		},
 	}
-	fs, err := c.EvaluateApplication(context.Background(), s)
-	require.NoError(t, err)
-	require.Len(t, fs, 1, "only an added AI capability")
-	f := fs[0]
-	require.NoError(t, f.Validate())
-	assert.Equal(t, IDAIBOM, f.ControlID)
-	assert.Equal(t, finding.SubjectApplication, f.Subject.Kind)
-	assert.Equal(t, "openai.client", f.Subject.Application.SignatureID)
-	assert.Equal(t, model.ChangeAdded, f.Change)
-	assert.Equal(t, "The change adds a call to OpenAI SDK Chat", f.Title)
-	assert.Equal(t, &finding.Locus{Path: "agent.py", StartLine: 7, EndLine: 7}, f.Locus)
-	assert.Equal(t, finding.ForApplication(finding.Meta{ControlID: IDAIBOM}, ".", "openai.client").ID, f.ID, "the id holds the control, the root and the signature")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Control{}
+			occ := []report.Occurrence{tc.occ}
+			s := plugintest.NewMemState()
+			s.CapabilityList = []*report.Capability{
+				{ID: "openai.client", Product: "OpenAI SDK", Service: "Chat", Tags: []string{"ai", "llm"}, Change: model.ChangeAdded, Occurrences: occ},
+				{ID: "anthropic.client", Tags: []string{"ai"}, Change: model.ChangeUnchanged, Occurrences: occ},
+				{ID: "crypto.md5", Tags: []string{"cryptography"}, Change: model.ChangeAdded, Occurrences: occ},
+				{ID: "cohere.client", Tags: []string{"ai"}, Occurrences: occ},
+			}
+			fs, err := c.EvaluateApplication(context.Background(), s)
+			require.NoError(t, err)
+			require.Len(t, fs, 1, "only an added AI capability")
+			f := fs[0]
+			require.NoError(t, f.Validate())
+			assert.Equal(t, IDAIBOM, f.ControlID)
+			assert.Equal(t, finding.SubjectApplication, f.Subject.Kind)
+			assert.Equal(t, "openai.client", f.Subject.Application.SignatureID)
+			assert.Equal(t, model.ChangeAdded, f.Change)
+			assert.Equal(t, "The change adds a use of OpenAI SDK Chat", f.Title)
+			assert.Equal(t, tc.locus, f.Locus)
+			require.Len(t, f.Evidence, 1)
+			assert.Equal(t, tc.evidence, f.Evidence[0].Summary)
+			assert.Equal(t, finding.ForApplication(finding.Meta{ControlID: IDAIBOM}, ".", "openai.client").ID, f.ID, "the id holds the control, the root and the signature")
+		})
+	}
 }
 
 // TestPopularNamesAreCanonical checks that each popular name names itself.

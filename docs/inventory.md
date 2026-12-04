@@ -7,7 +7,7 @@ vet then reports:
 - **Code usage.** The packages that the code imports, and the files that import them. Each package
   finding says whether the project uses the package.
 - **AI capabilities.** The LLM SDKs, agent frameworks, MCP libraries, ML frameworks, model
-  runtimes, vector stores and tokenizers that the code calls, with each call site.
+  runtimes, vector stores and tokenizers that the code calls, with each code site.
 - **Crypto capabilities.** The algorithms (such as SHA-256, AES, RSA and Argon2), the protocols
   (TLS, SSH), the certificates (X.509) and the tokens (JWT) that the code uses. A weak algorithm,
   such as MD5, SHA-1, DES or RC4, has the `weak` tag.
@@ -27,8 +27,8 @@ The `cyclonedx` report holds each AI capability as a component and each crypto c
 ## Read the capabilities
 
 In a terminal, the scan view shows an "AI and crypto" table under the findings. The table shows AI
-first, then weak crypto, then the other crypto, with the first call site of each. To list every
-capability and every call site of the last scan, with no new scan:
+first, then weak crypto, then the other crypto, with the first code site of each. To list every
+capability and every code site of the last scan, with no new scan:
 
 ```bash
 vet report capability list

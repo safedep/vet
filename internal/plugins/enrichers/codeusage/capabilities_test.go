@@ -138,6 +138,51 @@ func TestOneCallMatchesTwoSignatures(t *testing.T) {
 	assert.Len(t, caps["openai.sync"].Occurrences, 1, "each signature lists the call")
 }
 
+func TestGroupOrdersTheOccurrences(t *testing.T) {
+	sig := Signature{ID: "crypto.tls"}
+	match := func(line int, callee, kind string) Match {
+		return Match{Signature: sig, FilePath: "a.go", Line: line, Language: "go", Callee: callee, Kind: kind}
+	}
+	occurrence := func(line int, callee, kind string) report.Occurrence {
+		return report.Occurrence{File: "a.go", Line: line, Language: "go", Callee: callee, Kind: kind}
+	}
+	var mixed []Match
+	var keptCalls []report.Occurrence
+	for line := 1; line <= 15; line++ {
+		mixed = append(mixed, match(line, "crypto//tls//Config", "literal"))
+	}
+	for line := 16; line <= 25; line++ {
+		mixed = append(mixed, match(line, "crypto//tls//Dial", ""))
+		keptCalls = append(keptCalls, occurrence(line, "crypto//tls//Dial", ""))
+	}
+	var keptLiterals []report.Occurrence
+	for line := 1; line <= maxOccurrences-len(keptCalls); line++ {
+		keptLiterals = append(keptLiterals, occurrence(line, "crypto//tls//Config", "literal"))
+	}
+
+	cases := []struct {
+		name    string
+		matches []Match
+		want    []report.Occurrence
+	}{
+		{
+			name:    "the occurrence keeps the kind",
+			matches: []Match{match(9, "crypto//tls//Dial", ""), match(5, "crypto//tls//Config", "literal")},
+			want:    []report.Occurrence{occurrence(9, "crypto//tls//Dial", ""), occurrence(5, "crypto//tls//Config", "literal")},
+		},
+		{
+			name:    "the cap keeps the calls before the literals",
+			matches: mixed,
+			want:    append(keptCalls, keptLiterals...),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, group(tc.matches)["crypto.tls"].Occurrences)
+		})
+	}
+}
+
 func TestCapabilitiesNeedGitInPullRequestMode(t *testing.T) {
 	la := &lineAnalyzer{}
 	_, err := NewWith(t.TempDir(), Options{BaseRef: "main"}, la.analyze).Capabilities(context.Background())

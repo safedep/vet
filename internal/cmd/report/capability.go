@@ -36,7 +36,7 @@ func newCapabilityList(a *app.App) *cobra.Command {
 		Use:   "list",
 		Short: "List the AI and crypto capabilities of a saved scan",
 		Long: `List the capabilities of the last scan of the current directory, with
-each call site: AI first, then weak crypto, then the other crypto. --tag
+each code site: AI first, then weak crypto, then the other crypto. --tag
 keeps the capabilities that have each tag, as ai, cryptography or weak.
 --scan names another scan. -o json prints the whole capabilities.`,
 		Args: cobra.NoArgs,
@@ -77,7 +77,7 @@ func hasTags(c *report.Capability, tags []string) bool {
 	return true
 }
 
-// capabilityRows has one row for each call site, so that a person can
+// capabilityRows has one row for each code site, so that a person can
 // open each place in the code.
 func capabilityRows(caps []*report.Capability, delta bool) printer.Rows {
 	headers := []string{"KIND", "CAPABILITY", "TAGS"}
