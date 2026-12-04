@@ -73,6 +73,10 @@ crypto API needs one signature entry and one fixture line, and no Go code in the
 3. Run `make check`. It fails when a signature with a crypto block has no want line in Python, Go,
    JavaScript or Java, when a name is not canonical, or when an algorithm has no crypto rule in
    `nist-ir-8547`. A new crypto rule follows [docs/crypto-rules.md](docs/crypto-rules.md).
+4. Run the crypto corpus harness, `TestMeasure` and `TestDefaultScanIsUnchanged` of
+   [test/cryptocorpus](test/cryptocorpus/README.md), and put the numbers in its README. A new block
+   can move the pick of the hand labels: label the new sites from the code. The false-positive run
+   of the pull request writes the table of the crypto run. Read it before you raise a severity.
 
 ## Model checks
 

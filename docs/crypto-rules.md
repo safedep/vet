@@ -139,3 +139,6 @@ Rules version: 4
 3. Raise `Version` in `internal/crypto/rules/version.go`. `TestRulesVersionMatchesTheData` prints
    the row to add to `Hashes`.
 4. Run `make golden` and read the diff of this file.
+5. Run `TestMeasure` of [test/cryptocorpus](../test/cryptocorpus/README.md). The hand labels state
+   the status of each profile from the rule table, so a changed rule changes the status of the
+   labels that it matches. Update those labels and the numbers in its README.

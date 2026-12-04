@@ -928,7 +928,17 @@ give no finding.
 **False-positive run**:
 The scan of the clean projects that `test/falsepositive/repos.yaml` pins at fixed commits. It fails on
 each attack finding. A new detection with a risk of false positives warns until a clean run makes it
-an attack control. The workflow `false-positive.yml` runs it, because it needs the network.
+an attack control. The workflow `false-positive.yml` runs it, because it needs the network. Its
+**crypto run** scans the projects of `test/falsepositive/crypto.yaml` with each crypto profile and
+fails on a crypto finding above `low`.
+
+**Crypto corpus**:
+The 31 repositories that `test/callargs/pins.txt` of `safedep/code` pins, and the harness
+`test/cryptocorpus` that scans them. It measures the parameters on the labelled slots of
+`sites.json`, the facts and the crypto status on the **hand labels** of `test/cryptocorpus/labels.yaml`,
+the share of unknown parameters, the scan time, and the default scan against `origin/v2`. A fixed
+rule picks the sites of the hand labels, and a person writes their facts from the code.
+_Avoid_: benchmark (the numbers are exit criteria)
 
 **Conformance check**:
 A test in `plugin/plugintest` that a plugin of each kind must pass, such as `TestControl` or
