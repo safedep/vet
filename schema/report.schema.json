@@ -265,6 +265,9 @@
             "$ref": "#/$defs/CryptoOccurrence"
           },
           "type": "array"
+        },
+        "occurrence_count": {
+          "type": "integer"
         }
       },
       "type": "object",

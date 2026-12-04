@@ -77,6 +77,8 @@ func TestFindingForEachOccurrence(t *testing.T) {
 		{"quantum-vulnerable", "nist-ir-8547", rules.Use{Algorithm: "RSA", Parameter: "2048", Operation: "keygen"}, IDQuantumVulnerable, "RSA-2048 (keygen) is quantum-vulnerable", finding.CryptoQuantumVulnerable},
 		{"unknown size", "nist-ir-8547", rules.Use{Algorithm: "RSA", Operation: "sign"}, IDQuantumVulnerable, "RSA (size ?) (sign) is quantum-vulnerable", finding.CryptoQuantumVulnerable},
 		{"no operation", "nist-ir-8547", rules.Use{Algorithm: "MD5"}, IDBroken, "MD5 is broken", finding.CryptoBroken},
+		{"HMAC with MD5", "nist-ir-8547", rules.Use{Algorithm: "HMAC", Hash: "MD5", Operation: "mac"}, IDBroken, "HMAC-MD5 (mac) is not approved under nist-ir-8547", finding.CryptoNotApproved},
+		{"a signature with SHA-1", "nist-ir-8547", rules.Use{Algorithm: "RSA", Hash: "SHA-1", Operation: "sign"}, IDBroken, "RSA (size ?) with SHA-1 (sign) is broken", finding.CryptoBroken},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,7 +104,7 @@ func TestFindingForEachOccurrence(t *testing.T) {
 					Summary: "Rule " + a.Rule + " of profile " + tc.profile + ", rules version " + rulesVersion() + ". Use: security.",
 				}}, f.Evidence)
 				assert.Equal(t, &finding.Crypto{
-					Algorithm: a.Algorithm, Parameter: a.Parameter, Operation: a.Operation, Status: tc.status, Rule: a.Rule,
+					Algorithm: a.Algorithm, Parameter: a.Parameter, Hash: a.Hash, Operation: a.Operation, Status: tc.status, Rule: a.Rule,
 					Profile: tc.profile, DeprecatedAfter: a.DeprecatedAfter, DisallowedAfter: a.DisallowedAfter, Use: "security",
 				}, f.Crypto)
 			}

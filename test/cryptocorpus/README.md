@@ -201,8 +201,7 @@ only the hash call has a crypto block.
 | Total | 1,030 | 412 | 133 | 12.9 % | 32.3 % | 80 |
 
 Java gives each key size and curve in a second call, `initialize`, so vet knows none of them. Most
-Python unknowns are a key size from a parameter or a field, as `key_size=self.size`. Phase 2 must
-halve the total share.
+Python unknowns are a key size from a parameter or a field, as `key_size=self.size`.
 
 ### E4
 

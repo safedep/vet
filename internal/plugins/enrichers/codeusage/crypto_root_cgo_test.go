@@ -80,8 +80,8 @@ func TestRootKeyInTheFunctionOfACACertificate(t *testing.T) {
 
 func TestOnlyAKeygenIsARootKey(t *testing.T) {
 	got := rootLabels(t, "ca.go", goCA)
-	require.Contains(t, got, "RSA (size ?)")
-	assert.False(t, got["RSA (size ?)"], "a sign call in the CA function is not a root key")
+	require.Contains(t, got, "RSA (size ?) with SHA-256")
+	assert.False(t, got["RSA (size ?) with SHA-256"], "a sign call in the CA function is not a root key")
 }
 
 func TestKeyInAnotherFunctionIsNotARootKey(t *testing.T) {
@@ -92,4 +92,23 @@ func TestKeyInAnotherFunctionIsNotARootKey(t *testing.T) {
 		assert.False(t, got["RSA-3072"], "%s: a leaf certificate does not mark a root key", name)
 		assert.False(t, got["RSA-4096"], "%s: a key in another function is not a root key", name)
 	}
+}
+
+// pyScript makes its keys and certificates at the top level of the file,
+// as community.crypto tests/create-certificates.py: a CA and a leaf.
+const pyScript = `from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+ca = x509.BasicConstraints(ca=True, path_length=None)
+leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+leaf = x509.BasicConstraints(ca=False, path_length=None)
+`
+
+func TestKeyAtTheTopLevelIsNotARootKey(t *testing.T) {
+	got := rootLabels(t, "create-certificates.py", pyScript)
+	require.Contains(t, got, "RSA-2048")
+	require.Contains(t, got, "RSA-3072")
+	assert.False(t, got["RSA-2048"], "the top level of a file is no function")
+	assert.False(t, got["RSA-3072"], "the leaf key of a script is not a root key")
 }

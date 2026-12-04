@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -131,6 +132,23 @@ func TestStatusTagWithNoProfileGivesTheHint(t *testing.T) {
 	require.NoError(t, printCapabilities(printer.New(printer.Table, printer.WithWriter(&out)), header(false), cryptoCaps(), []string{"quantum-vulnerable"}, nil))
 	assert.Contains(t, out.String(), noProfileHint)
 	assert.NotContains(t, out.String(), "The scan has no capability")
+}
+
+func TestStatusTagWithNoProfileGivesTheHintInPlainOutput(t *testing.T) {
+	var out bytes.Buffer
+	var hint []string
+	h := func(format string, args ...any) error {
+		hint = append(hint, fmt.Sprintf(format, args...))
+		return nil
+	}
+	caps := cryptoCaps()
+	for _, c := range caps {
+		for i := range c.CryptoAssets {
+			c.CryptoAssets[i].Status = ""
+		}
+	}
+	require.NoError(t, printCapabilities(printer.New(printer.Plain, printer.WithWriter(&out)), header(false), caps, []string{"broken"}, h))
+	assert.Equal(t, []string{noProfileHint}, hint)
 }
 
 func TestCapabilityListKeepsStatusAndWhereOnANarrowTerminal(t *testing.T) {

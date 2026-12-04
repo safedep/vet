@@ -40,7 +40,7 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 		}
 		first = false
 		ew.str("\n")
-		ew.value(rec)
+		ew.value(rec.ForReport())
 		return ew.err
 	})
 	if err != nil {

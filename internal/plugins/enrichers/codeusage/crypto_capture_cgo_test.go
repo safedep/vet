@@ -16,7 +16,7 @@ import (
 )
 
 // captureSigs are signatures with crypto blocks in each of the four
-// languages of phase 1. They use only the stable shapes: a literal in the
+// languages of fixtureLanguages. They use only the stable shapes: a literal in the
 // call, a keyword argument, a property of an object literal in the call,
 // one local with one write, and a function parameter.
 const captureSigs = `signatures:

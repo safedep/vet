@@ -274,3 +274,35 @@ func TestSARIFOfASkippedCheckHasItsOwnCategory(t *testing.T) {
 		})
 	}
 }
+
+// TestReportFilesCapTheCallsOfAnAsset holds the size of the json, jsonl
+// and cyclonedx reports of a target with many calls of one algorithm.
+func TestReportFilesCapTheCallsOfAnAsset(t *testing.T) {
+	r := plugintest.CryptoReport()
+	a := &r.CapabilityList[0].CryptoAssets[0]
+	base := a.Occurrences[0]
+	a.Occurrences = nil
+	for i := range report.MaxReportOccurrences + 7 {
+		o := base
+		o.Line = i + 1
+		a.Occurrences = append(a.Occurrences, o)
+	}
+	for _, format := range []string{"json", "jsonl", "cyclonedx"} {
+		t.Run(format, func(t *testing.T) {
+			s, err := sinks.Builtin().New(format, nil)
+			require.NoError(t, err)
+			out := string(plugintest.TestSink(t, s, r))
+			switch format {
+			case "cyclonedx":
+				assert.Contains(t, out, `"value": "1007"`, "the CBOM keeps the count of the calls")
+				assert.NotContains(t, out, `"line": 1001`)
+				assert.Contains(t, out, `"line": 1000`)
+			default:
+				assert.Contains(t, out, `"occurrence_count":1007`)
+				assert.NotContains(t, out, `"line":1001,`)
+				assert.Contains(t, out, `"line":1000,`)
+			}
+		})
+	}
+	assert.Len(t, a.Occurrences, report.MaxReportOccurrences+7, "the scan keeps each call")
+}

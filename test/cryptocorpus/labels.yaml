@@ -354,7 +354,7 @@
   status:
     nist-ir-8547: acceptable
     nsa-2026-12: acceptable
-  note: hashlib.sha256(). The line also has hashlib.pbkdf2_hmac, which has no crypto block in phase 1
+  note: hashlib.sha256(). The line also has hashlib.pbkdf2_hmac, which has no crypto block
 - file: python/certbot/acme/src/acme/challenges.py
   line: 265
   algorithm: SHA-256

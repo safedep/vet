@@ -85,7 +85,16 @@ vet does not know:
 - a value from a function parameter, from another file or from a field,
 - a value that a second call sets, as the key size of `KeyPairGenerator.initialize(2048)` in Java,
 - the default of a library or of a toolchain, as the curve that a TLS library offers,
-- the crypto inside a dependency, TLS settings, and certificates and keys in files.
+- the crypto inside a dependency, TLS settings, and certificates and keys in files,
+- a Node signature call, `crypto.createSign`, `crypto.createVerify` or `crypto.sign`: it gives no
+  asset. For a pyca `key.sign(...)` call, vet reads the padding or the `ec.ECDSA(...)` argument, not
+  the call.
+
+On the 31 repositories of the crypto corpus, vet did not know the key size or curve of 12.9 % of the
+crypto uses, and of 32.3 % of the uses that take one. A Java key gets its size or curve in a second
+call, `initialize`, so vet knows none of them. A Python key size often comes from a parameter or a
+field, as `key_size=self.size`. [test/cryptocorpus](../test/cryptocorpus/README.md) has the numbers
+of each language.
 
 A call that names its use, as `hashlib.md5(data, usedforsecurity=False)`, has `not_security` on its
 occurrence. vet reads the parameters for Python, Go, JavaScript, TypeScript and Java. For PHP and

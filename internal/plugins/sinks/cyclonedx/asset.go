@@ -1,6 +1,7 @@
 package cyclonedx
 
 import (
+	"strconv"
 	"strings"
 
 	cdx "github.com/CycloneDX/cyclonedx-go"
@@ -56,8 +57,9 @@ var curves = map[string]string{
 // reference is xbom:<signature id>/<asset key with "/" between the
 // parts>, and the evidence holds each call of the asset.
 func assetComponent(c *report.Capability, a *report.CryptoAsset, profile string) cdx.Component {
-	occurrences := make([]cdx.EvidenceOccurrence, 0, len(a.Occurrences))
-	for _, o := range a.Occurrences {
+	shown := a.Occurrences[:min(len(a.Occurrences), report.MaxReportOccurrences)]
+	occurrences := make([]cdx.EvidenceOccurrence, 0, len(shown))
+	for _, o := range shown {
 		occurrences = append(occurrences, occurrence(o.Occurrence))
 	}
 	props := tagProperties(c)
@@ -65,6 +67,9 @@ func assetComponent(c *report.Capability, a *report.CryptoAsset, profile string)
 		if value != "" {
 			props = append(props, cdx.Property{Name: name, Value: value})
 		}
+	}
+	if len(shown) < len(a.Occurrences) {
+		add("safedep:crypto:occurrences", strconv.Itoa(len(a.Occurrences)))
 	}
 	add("safedep:crypto:library", a.Library)
 	add("safedep:crypto:hash", a.Hash)

@@ -25,6 +25,8 @@ func TestChecksum(t *testing.T) {
 		// that a user reads to accept a host key.
 		{"PKey.get_fingerprint", "hash", false},
 		{"certificate_fingerprint", "hash", false},
+		{"fingerprint_checksum", "hash", false},
+		{"keyFingerprintCacheKey", "hash", false},
 		// A part of a word is not a word.
 		{"resetAgentToken", "hash", false},
 		{"getAgentSignature", "hash", false},

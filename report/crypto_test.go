@@ -53,7 +53,12 @@ func TestCryptoAssetLabel(t *testing.T) {
 		{CryptoAsset{Algorithm: "AES"}, "AES"},
 		{CryptoAsset{Algorithm: "MD5"}, "MD5"},
 		{CryptoAsset{Algorithm: "X25519"}, "X25519"},
-		{CryptoAsset{Algorithm: "ML-KEM", Parameter: "ML-KEM-768"}, "ML-KEM ML-KEM-768"},
+		{CryptoAsset{Algorithm: "ML-KEM", Parameter: "ML-KEM-768"}, "ML-KEM-768"},
+		{CryptoAsset{Algorithm: "HMAC", Hash: "MD5"}, "HMAC-MD5"},
+		{CryptoAsset{Algorithm: "PBKDF2", Hash: "SHA-256"}, "PBKDF2-SHA-256"},
+		{CryptoAsset{Algorithm: "RSA", Hash: "SHA-1"}, "RSA (size ?) with SHA-1"},
+		{CryptoAsset{Algorithm: "RSA", Parameter: "2048", Hash: "SHA-256"}, "RSA-2048 with SHA-256"},
+		{CryptoAsset{Algorithm: "ECDSA", Parameter: "P-256", Hash: "SHA-1"}, "ECDSA P-256 with SHA-1"},
 		{CryptoAsset{}, "unknown algorithm"},
 		{CryptoAsset{Mode: "GCM"}, "unknown algorithm"},
 		{CryptoAsset{Operation: "keygen"}, "unknown algorithm (keygen)"},
@@ -82,4 +87,25 @@ func TestNeedsParameter(t *testing.T) {
 	for alg, want := range map[string]bool{"RSA": true, "DSA": true, "DH": true, "ECDSA": true, "ECDH": true, "EC": true, "Ed25519": false, "X25519": false, "MD5": false} {
 		assert.Equal(t, want, NeedsParameter(alg), alg)
 	}
+}
+
+func TestForReportCapsTheOccurrencesOfAnAsset(t *testing.T) {
+	many := make([]CryptoOccurrence, MaxReportOccurrences+500)
+	for i := range many {
+		many[i].Line = i + 1
+	}
+	c := &Capability{ID: "crypto.md5", CryptoAssets: []CryptoAsset{{Algorithm: "MD5", Occurrences: many}, {Algorithm: "SHA-1", Occurrences: many[:3]}}}
+	rec := &Record{Kind: KindCapability, Capability: c}
+
+	got := rec.ForReport()
+	require.Len(t, got.Capability.CryptoAssets, 2)
+	assert.Len(t, got.Capability.CryptoAssets[0].Occurrences, MaxReportOccurrences)
+	assert.Equal(t, MaxReportOccurrences+500, got.Capability.CryptoAssets[0].OccurrenceCount)
+	assert.Equal(t, 1, got.Capability.CryptoAssets[0].Occurrences[0].Line, "the report keeps the first calls")
+	assert.Len(t, got.Capability.CryptoAssets[1].Occurrences, 3)
+	assert.Equal(t, 3, got.Capability.CryptoAssets[1].OccurrenceCount)
+	assert.Len(t, c.CryptoAssets[0].Occurrences, MaxReportOccurrences+500, "the record of the scan keeps every call")
+
+	f := &Record{Kind: KindFinding}
+	assert.Same(t, f, f.ForReport(), "another record is the same")
 }

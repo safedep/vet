@@ -47,7 +47,7 @@ func (Sink) Begin(_ context.Context, h *report.Header, w io.Writer) error {
 
 // Record writes one record line.
 func (Sink) Record(_ context.Context, r *report.Record, w io.Writer) error {
-	return line(w, report.RecordLine(*r))
+	return line(w, report.RecordLine(*r.ForReport()))
 }
 
 // End writes the trailer line.

@@ -304,13 +304,13 @@ func TestWantLineSyntax(t *testing.T) {
 // want comment on a line of these files does not change a match.
 var v2Fixtures = []string{"Crypto.cs", "Crypto.java", "crypto.go", "crypto.js", "crypto.php", "crypto.py", "crypto.rb", "crypto.rs"}
 
-// fixtureLanguages are the languages of phase 1, by the extension of a
-// fixture.
+// fixtureLanguages are the languages whose parameters vet reads, by the
+// extension of a fixture.
 var fixtureLanguages = map[string]string{".py": "python", ".go": "go", ".js": "javascript", ".java": "java"}
 
 // TestEachCryptoSignatureLanguageHasAWantLine checks that each signature
-// with a crypto block has a want line in each language of phase 1 that it
-// has, so make check names a call form with no fixture.
+// with a crypto block has a want line in each language of fixtureLanguages
+// that it has, so make check names a call form with no fixture.
 func TestEachCryptoSignatureLanguageHasAWantLine(t *testing.T) {
 	set, err := loadSignatures()
 	require.NoError(t, err)
@@ -383,7 +383,7 @@ func TestCapabilitiesOfTheFixturesAreUnchanged(t *testing.T) {
 
 // rulelessAlgorithms are the algorithms of a crypto block that no row of
 // nist-ir-8547 judges. NIST approves none of them, so the profile gives
-// them the status unknown (review A decision).
+// them the status unknown.
 var rulelessAlgorithms = map[string]bool{"ChaCha20": true, "ChaCha20-Poly1305": true, "XChaCha20-Poly1305": true, "BLAKE2b": true, "BLAKE2s": true, "BLAKE3": true}
 
 // typicalUses gives the hash or the parameter that an algorithm needs for
@@ -426,7 +426,7 @@ func TestEachCryptoAlgorithmHasARule(t *testing.T) {
 // to the rules: the signature algorithms of the signatures with the tag
 // are the block algorithms that nist-ir-8547 judges broken or not approved
 // with no parameter. A default scan keeps the tag, because it has no
-// profile (review decision Q2).
+// profile.
 func TestWeakTagAgreesWithTheRules(t *testing.T) {
 	set, err := loadSignatures()
 	require.NoError(t, err)

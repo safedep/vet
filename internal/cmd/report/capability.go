@@ -89,8 +89,14 @@ func printCapabilities(p *printer.Printer, h *report.Header, caps []*report.Capa
 	if err := p.Print(caps, rows); err != nil {
 		return err
 	}
-	if p.Format() == printer.Plain && rows.Footer != "" && hint != nil {
+	if p.Format() != printer.Plain || hint == nil {
+		return nil
+	}
+	switch {
+	case rows.Footer != "":
 		return hint("%s", rows.Footer)
+	case len(rows.Rows) == 0 && rows.Empty == noProfileHint:
+		return hint("%s", rows.Empty)
 	}
 	return nil
 }

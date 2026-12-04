@@ -37,8 +37,39 @@ type CryptoAsset struct {
 	DisallowedAfter int                  `json:"disallowed_after,omitempty"`
 	Sources         []string             `json:"sources,omitempty"`
 
-	// Occurrences are all the calls of the asset. There is no cap.
+	// Occurrences are the calls of the asset. A scan keeps all of them. A
+	// report file keeps the first MaxReportOccurrences, in file and line
+	// order.
 	Occurrences []CryptoOccurrence `json:"occurrences"`
+	// OccurrenceCount is the number of all the calls of the asset. A report
+	// file sets it.
+	OccurrenceCount int `json:"occurrence_count,omitempty"`
+}
+
+// MaxReportOccurrences bounds the calls of one crypto asset in a report
+// file, so a target with many calls of one algorithm gives a report of a
+// usable size.
+const MaxReportOccurrences = 1000
+
+// ForReport returns the record as a report file writes it. Each crypto
+// asset of a capability keeps at most MaxReportOccurrences occurrences, and
+// OccurrenceCount holds the number of all of them. The record of the scan
+// does not change, so the findings and the change of each call keep every
+// occurrence.
+func (r *Record) ForReport() *Record {
+	if r.Capability == nil || len(r.Capability.CryptoAssets) == 0 {
+		return r
+	}
+	c := *r.Capability
+	c.CryptoAssets = make([]CryptoAsset, len(r.Capability.CryptoAssets))
+	for i, a := range r.Capability.CryptoAssets {
+		a.OccurrenceCount = len(a.Occurrences)
+		a.Occurrences = a.Occurrences[:min(len(a.Occurrences), MaxReportOccurrences)]
+		c.CryptoAssets[i] = a
+	}
+	out := *r
+	out.Capability = &c
+	return &out
 }
 
 // CryptoOccurrence is one call that uses a crypto asset.
@@ -83,8 +114,12 @@ func NeedsParameter(algorithm string) bool {
 	return sizedAlgorithms[algorithm] || curvedAlgorithms[algorithm]
 }
 
+// keyedAlgorithms name their hash in the name, as HMAC-SHA-256.
+var keyedAlgorithms = map[string]bool{"HMAC": true, "HKDF": true, "PBKDF2": true}
+
 // Label names the asset for a person, as "RSA-2048", "ECDSA P-256",
-// "AES-256-GCM", "RSA (size ?)" or "unknown algorithm (keygen)".
+// "AES-256-GCM", "HMAC-MD5", "RSA (size ?) with SHA-1" or
+// "unknown algorithm (keygen)".
 func (a *CryptoAsset) Label() string {
 	if a.Algorithm == "" && a.Operation != "" {
 		return "unknown algorithm (" + a.Operation + ")"
@@ -95,9 +130,11 @@ func (a *CryptoAsset) Label() string {
 	label := a.Algorithm
 	switch {
 	case a.Parameter == "" && sizedAlgorithms[a.Algorithm]:
-		return label + " (size ?)"
+		label += " (size ?)"
 	case a.Parameter == "" && curvedAlgorithms[a.Algorithm]:
-		return label + " (curve ?)"
+		label += " (curve ?)"
+	case strings.HasPrefix(a.Parameter, a.Algorithm):
+		label = a.Parameter
 	case a.Parameter != "" && isBits(a.Parameter):
 		label += "-" + a.Parameter
 	case a.Parameter != "":
@@ -105,6 +142,13 @@ func (a *CryptoAsset) Label() string {
 	}
 	if a.Mode != "" {
 		label += "-" + a.Mode
+	}
+	switch {
+	case a.Hash == "":
+	case keyedAlgorithms[a.Algorithm]:
+		label += "-" + a.Hash
+	default:
+		label += " with " + a.Hash
 	}
 	return label
 }

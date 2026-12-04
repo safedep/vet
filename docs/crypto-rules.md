@@ -61,6 +61,8 @@ The report names the rules version in `header.scan.crypto.rules_version`.
   these limits:
   - Each key that the function makes is a root key, also a leaf key. A leaf RSA-2048 key in such a
     function gets `nsa-2026-12/root-rsa`.
+  - The top level of a file is no function. A script that makes its CA and its keys at the top
+    level, as a test script that writes certificates, marks no root key.
   - vet does not see `tpl.IsCA = true` after the literal, `IsCA: isCA` with a variable, or a key that
     a helper function makes, as in mkcert. vet does not mark a root key in Java or JavaScript.
   - `root` is part of the asset key. A root key and a leaf key of one size are two assets, also in a

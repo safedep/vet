@@ -367,8 +367,9 @@ const profileOnlyTag = "profile-only"
 const markerOnlyTag = "marker-only"
 
 // markRoots marks each match in the file and function of a CA marker, so
-// a key that the function makes is a root key. Java and JavaScript have no
-// CA marker yet.
+// a key that the function makes is a root key. The top level of a file is
+// no function, so a script that makes a CA and a leaf marks no key. Java
+// and JavaScript have no CA marker yet.
 func markRoots(ms []Match, blocks cryptoBlocks) []Match {
 	type function struct{ file, name string }
 	ca := map[function]bool{}
@@ -380,7 +381,7 @@ func markRoots(ms []Match, blocks cryptoBlocks) []Match {
 		if !ok || b.CA == nil {
 			continue
 		}
-		if s, ok := oneString(m.Slots[slotCA]); ok && s == b.CA.Value {
+		if s, ok := oneString(m.Slots[slotCA]); ok && s == b.CA.Value && m.Function != "" {
 			ca[function{m.FilePath, m.Function}] = true
 		}
 	}
