@@ -74,9 +74,21 @@ type Profile struct {
 	name  string
 	title string
 	base  string
-	// rows are indexes into the table, in the order of the profile.
-	rows []int
-	tab  *table
+	// rows are indexes into the table, in the order of the profile: the
+	// rows of the base first, then the own rows from position nbase.
+	rows  []int
+	nbase int
+	// fixes replace the fix of a base row under this profile, by row id.
+	fixes map[string]profileFix
+	tab   *table
+}
+
+// profileFix is the fix of a base row under a profile, with the quote of
+// the source that names the target algorithm.
+type profileFix struct {
+	Fix   map[string]string `yaml:"fix"`
+	Quote []string          `yaml:"quote"`
+	Page  int               `yaml:"page"`
 }
 
 // Name returns the name of the profile, as nist-ir-8547.
@@ -131,14 +143,17 @@ func (e *profileError) Error() string { return e.msg }
 func (e *profileError) Unwrap() error { return e.err }
 
 // Judge judges a use. Every row of the profile that matches applies, and
-// the most severe status wins. With no row, the status is Unknown.
+// the most severe status wins. On a tie, a row of the profile wins over a
+// row of its base, so the profile shows its own rule and fix. With no row,
+// the status is Unknown.
 func (p *Profile) Judge(u Use) Verdict {
 	if u.KeyBits == 0 {
 		u.KeyBits = names.KeyBits(u.Parameter)
 	}
 	v := Verdict{Status: Unknown}
 	var win *rule
-	for _, i := range p.rows {
+	winOwn := false
+	for pos, i := range p.rows {
 		r := &p.tab.rows[i]
 		if !r.Match.holds(u) {
 			continue
@@ -149,17 +164,27 @@ func (p *Profile) Judge(u Use) Verdict {
 		}
 		v.DeprecatedAfter = earliest(v.DeprecatedAfter, r.DeprecatedAfter)
 		v.DisallowedAfter = earliest(v.DisallowedAfter, r.DisallowedAfter)
-		if win == nil || rank(r.Status) < rank(win.Status) {
-			win = r
+		own := pos >= p.nbase
+		if win == nil || rank(r.Status) < rank(win.Status) || (rank(r.Status) == rank(win.Status) && own && !winOwn) {
+			win, winOwn = r, own
 		}
 	}
 	if win == nil {
 		return v
 	}
 	v.Status, v.Rule, v.Why = win.Status, win.ID, win.Why
-	v.Fix = win.Fix[u.Operation]
+	// A date says when a use stops being allowed. A broken use is not
+	// allowed now, so a date of a less severe row does not apply.
+	if v.Status == Broken {
+		v.DeprecatedAfter, v.DisallowedAfter = 0, 0
+	}
+	fix := win.Fix
+	if f, ok := p.fixes[win.ID]; ok {
+		fix = f.Fix
+	}
+	v.Fix = fix[u.Operation]
 	if v.Fix == "" {
-		v.Fix = win.Fix["default"]
+		v.Fix = fix["default"]
 	}
 	return v
 }
@@ -189,7 +214,8 @@ func (m match) holds(u Use) bool {
 func anyOf(list []string, v string) bool { return len(list) == 0 || slices.Contains(list, v) }
 
 // holds reports whether the parameter condition holds. It never holds for
-// a parameter that is not known. An algorithm that fixes its curve, as
+// a parameter that is not known. in and not_in hold only for a curve, so
+// a key size is never "not P-384". An algorithm that fixes its curve, as
 // X25519, has its name as the parameter.
 func (p *parameterMatch) holds(u Use) bool {
 	switch {
@@ -202,7 +228,7 @@ func (p *parameterMatch) holds(u Use) bool {
 	if param == "" {
 		param = names.OwnCurve(u.Algorithm)
 	}
-	if param == "" {
+	if param == "" || (!names.IsCurve(param) && param != names.OwnCurve(u.Algorithm)) {
 		return false
 	}
 	if len(p.In) > 0 {

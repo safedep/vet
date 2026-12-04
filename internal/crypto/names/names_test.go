@@ -56,6 +56,16 @@ func TestCurveAliases(t *testing.T) {
 		{"secp256k1", "secp256k1"},
 		{"ec.SECP256K1", "secp256k1"},
 		{"brainpoolP256r1", "brainpoolP256r1"},
+		{"NIST P-256", "P-256"},
+		{"nistp256", "P-256"},
+		{"NIST P-384", "P-384"},
+		{"nistp384", "P-384"},
+		{"nistp521", "P-521"},
+		{"X25519", "Curve25519"},
+		{"Curve25519", "Curve25519"},
+		{"ecdh.X25519()", "Curve25519"},
+		{"crypto//ecdh//X25519", "Curve25519"},
+		{"X448", "Curve448"},
 	})
 }
 
@@ -127,7 +137,8 @@ func TestUnknownNameIsNotGuessed(t *testing.T) {
 		{"curve", Curve, "a.go//gen//bits"},
 		{"curve", Curve, "crypto//elliptic//P257"},
 		{"curve", Curve, "mymodule.SECP256R1"},
-		{"curve", Curve, "X25519"},
+		{"curve", Curve, "Ed25519"},
+		{"curve", Curve, "nistp257"},
 		{"hash", Hash, "sha"},
 		{"hash", Hash, "sha2"},
 		{"hash", Hash, "sha3"},
@@ -164,7 +175,7 @@ func TestKeyBits(t *testing.T) {
 }
 
 func TestIsCurve(t *testing.T) {
-	for _, c := range []string{"P-256", "P-384", "P-521", "secp256k1", "brainpoolP256r1"} {
+	for _, c := range []string{"P-256", "P-384", "P-521", "secp256k1", "brainpoolP256r1", "Curve25519"} {
 		assert.True(t, IsCurve(c), c)
 	}
 	for _, c := range []string{"2048", "", "ML-KEM-768", "prime256v1", "X25519"} {

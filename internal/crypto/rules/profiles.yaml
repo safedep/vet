@@ -1,7 +1,10 @@
 # The crypto profiles. A profile holds the rows of its base, then its own
 # rows. A pattern "prefix/*" names each row whose id starts with
-# "prefix/". A reserved name is a profile that a later version of vet can
-# ship. Change Version in version.go with each change to this file.
+# "prefix/". On a status tie, a row of the profile wins over a row of its
+# base. fixes replace the fix of a base row under the profile, with the
+# quote of the page that names the target. A reserved name is a profile
+# that a later version of vet can ship. Change Version in version.go with
+# each change to this file.
 profiles:
   - name: nist-ir-8547
     title: "NIST IR 8547"
@@ -10,4 +13,38 @@ profiles:
     title: "NSA advisory of December 2026"
     base: nist-ir-8547
     rules: ["nsa-2026-12/*"]
+    fixes:
+      ir8547/rsa:
+        fix:
+          default: "Use ML-KEM-1024 for key establishment, or ML-DSA-87 for signatures."
+          encrypt: "Use ML-KEM-1024."
+          decrypt: "Use ML-KEM-1024."
+          sign: "Use ML-DSA-87."
+          verify: "Use ML-DSA-87."
+        quote: ["ML-KEM-1024 for all classification levels", "ML-DSA-87 for all classification levels"]
+        page: 6
+      ir8547/ecdsa:
+        fix: {default: "Use ML-DSA-87."}
+        quote: ["ML-DSA-87 for all classification levels"]
+        page: 6
+      ir8547/eddsa:
+        fix: {default: "Use ML-DSA-87."}
+        quote: ["ML-DSA-87 for all classification levels"]
+        page: 6
+      ir8547/ecdh:
+        fix: {default: "Use ML-KEM-1024."}
+        quote: ["ML-KEM-1024 for all classification levels"]
+        page: 6
+      ir8547/x25519:
+        fix: {default: "Use ML-KEM-1024."}
+        quote: ["ML-KEM-1024 for all classification levels"]
+        page: 6
+      ir8547/dh:
+        fix: {default: "Use ML-KEM-1024."}
+        quote: ["ML-KEM-1024 for all classification levels"]
+        page: 6
+      classical/dsa:
+        fix: {default: "Use ML-DSA-87."}
+        quote: ["ML-DSA-87 for all classification levels"]
+        page: 6
 reserved: [cnsa-2.0]

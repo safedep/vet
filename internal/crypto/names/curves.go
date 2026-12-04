@@ -3,11 +3,13 @@ package names
 import "strconv"
 
 var curves = newTable([][]string{
-	{"P-192", "secp192r1", "prime192v1"},
-	{"P-224", "secp224r1"},
-	{"P-256", "secp256r1", "prime256v1"},
-	{"P-384", "secp384r1"},
-	{"P-521", "secp521r1"},
+	{"P-192", "secp192r1", "prime192v1", "NIST P-192", "nistp192"},
+	{"P-224", "secp224r1", "NIST P-224", "nistp224"},
+	{"P-256", "secp256r1", "prime256v1", "NIST P-256", "nistp256"},
+	{"P-384", "secp384r1", "NIST P-384", "nistp384"},
+	{"P-521", "secp521r1", "NIST P-521", "nistp521"},
+	{"Curve25519", "X25519"},
+	{"Curve448", "X448"},
 	{"secp256k1"},
 	{"brainpoolP256r1"},
 	{"brainpoolP384r1"},

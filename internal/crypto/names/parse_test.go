@@ -8,29 +8,38 @@ import (
 
 func TestParseJCATransformation(t *testing.T) {
 	cases := []struct {
-		in                       string
-		algorithm, mode, padding string
+		in                                  string
+		algorithm, parameter, mode, padding string
 	}{
-		{"AES/ECB/PKCS5Padding", "AES", "ECB", "PKCS5"},
-		{"AES/GCM/NoPadding", "AES", "GCM", "None"},
-		{"aes/cbc/pkcs5padding", "AES", "CBC", "PKCS5"},
-		{"DESede/CBC/PKCS5Padding", "3DES", "CBC", "PKCS5"},
-		{"DES/ECB/NoPadding", "DES", "ECB", "None"},
-		{"Blowfish/CBC/PKCS5Padding", "Blowfish", "CBC", "PKCS5"},
-		{"RC4", "RC4", "", ""},
-		{"ChaCha20-Poly1305", "ChaCha20-Poly1305", "", ""},
-		{"AES", "AES", "", ""},
-		{"RSA/ECB/PKCS1Padding", "RSA", "", "PKCS1v15"},
-		{"RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "RSA", "", "OAEP"},
-		{"RSA/NONE/OAEPPadding", "RSA", "", "OAEP"},
-		{"AES/XYZ/PKCS5Padding", "AES", "", "PKCS5"},
-		{"PBEWithMD5AndDES", "", "", ""},
-		{"AES/GCM", "", "", ""},
-		{"", "", "", ""},
+		{"AES/ECB/PKCS5Padding", "AES", "", "ECB", "PKCS5"},
+		{"AES/GCM/NoPadding", "AES", "", "GCM", "None"},
+		{"aes/cbc/pkcs5padding", "AES", "", "CBC", "PKCS5"},
+		{"AES_128/ECB/NoPadding", "AES", "128", "ECB", "None"},
+		{"AES_256/GCM/NoPadding", "AES", "256", "GCM", "None"},
+		{"AES_512/GCM/NoPadding", "", "", "", ""},
+		{"DESede/CBC/PKCS5Padding", "3DES", "", "CBC", "PKCS5"},
+		{"DES/ECB/NoPadding", "DES", "", "ECB", "None"},
+		{"Blowfish/CBC/PKCS5Padding", "Blowfish", "", "CBC", "PKCS5"},
+		{"AES", "AES", "", "ECB", "PKCS5"},
+		{"DES", "DES", "", "ECB", "PKCS5"},
+		{"DESede", "3DES", "", "ECB", "PKCS5"},
+		{"Blowfish", "Blowfish", "", "ECB", "PKCS5"},
+		{"AES_256", "AES", "256", "ECB", "PKCS5"},
+		{"RC4", "RC4", "", "", ""},
+		{"ChaCha20-Poly1305", "ChaCha20-Poly1305", "", "", ""},
+		{"RSA", "RSA", "", "", ""},
+		{"RSA/ECB/PKCS1Padding", "RSA", "", "", "PKCS1v15"},
+		{"RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "RSA", "", "", "OAEP"},
+		{"RSA/ECB/OAEPWithSHA-512/256AndMGF1Padding", "RSA", "", "", "OAEP"},
+		{"RSA/NONE/OAEPPadding", "RSA", "", "", "OAEP"},
+		{"AES/XYZ/PKCS5Padding", "AES", "", "", "PKCS5"},
+		{"PBEWithMD5AndDES", "", "", "", ""},
+		{"AES/GCM", "", "", "", ""},
+		{"", "", "", "", ""},
 	}
 	for _, c := range cases {
-		a, m, p := ParseJCATransformation(c.in)
-		assert.Equal(t, []string{c.algorithm, c.mode, c.padding}, []string{a, m, p}, c.in)
+		a, p, m, pad := ParseJCATransformation(c.in)
+		assert.Equal(t, []string{c.algorithm, c.parameter, c.mode, c.padding}, []string{a, p, m, pad}, c.in)
 	}
 }
 
@@ -53,6 +62,8 @@ func TestParseJCASignature(t *testing.T) {
 		{"NONEwithRSA", "", "RSA", true},
 		{"Ed25519", "", "Ed25519", true},
 		{"EdDSA", "", "EdDSA", true},
+		{"ed25519", "", "Ed25519", true},
+		{"rsassa-pss", "", "RSA", true},
 		{"RSASSA-PSS", "", "RSA", true},
 		{"SHA1withFOO", "", "", false},
 		{"SHAXwithRSA", "", "", false},

@@ -4,15 +4,26 @@
 # names no attack, so no row has a date or the status broken. Change
 # Version in version.go with each change to this file.
 rules:
-  - id: nsa-2026-12/curves
+  - id: nsa-2026-12/curves-key-agree
     match:
-      algorithm: [ECDH, ECDSA, X25519, X448]
+      algorithm: [ECDH, X25519, X448]
       parameter: {not_in: [P-384, P-521]}
     status: not-approved
     why: "The NSA advisory of December 2026 lists this curve as not approved in CNSA 2.0 or CNSA 1.0."
     fix:
-      default: "Use ML-DSA-87. Until then, use P-384."
-      key-agree: "Use ML-KEM-1024. For a hybrid key exchange in TLS 1.3, follow RFC 10024."
+      default: "Use ML-KEM-1024. For a hybrid key exchange in TLS 1.3, follow RFC 10024."
+    source: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
+    quote: "algorithms not approved in CNSA 2.0 or CNSA 1.0 (e.g., DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA, deprecated Diffie-Hellman groups, pairing-based cryptography)"
+    page: 1
+
+  - id: nsa-2026-12/curves-signature
+    match:
+      algorithm: [ECDSA]
+      parameter: {not_in: [P-384, P-521]}
+    status: not-approved
+    why: "The NSA advisory of December 2026 lists this curve as not approved in CNSA 2.0 or CNSA 1.0."
+    fix:
+      default: "Use ML-DSA-87. Until then, use ECDSA with P-384."
     source: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF
     quote: "algorithms not approved in CNSA 2.0 or CNSA 1.0 (e.g., DSA, elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA, deprecated Diffie-Hellman groups, pairing-based cryptography)"
     page: 1
@@ -50,7 +61,7 @@ rules:
   - id: nsa-2026-12/root-rsa
     match: {algorithm: [RSA], parameter: {below: 3072}, operation: [keygen], root: true}
     status: not-approved
-    why: "An RSA root or CA key of less than 3072 bits is not approved in CNSA 2.0 or CNSA 1.0. The NSA advisory of December 2026 asks for RSA 3K or P-384 for a root."
+    why: "An RSA root or CA key of less than 3072 bits is not approved in CNSA 2.0 or CNSA 1.0. The NSA advisory of December 2026 asks for RSA 3K or P-384 for a root. Its footnote says that 2K may be required for legacy support in certain instances."
     fix:
       default: "Use an RSA key of 3072 bits or P-384 for a root or CA key. Plan the move to ML-DSA-87."
     source: https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF

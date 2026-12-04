@@ -19,29 +19,45 @@ rules:
       default: "Sign with SHA-256 or a stronger hash."
     source: https://www.rfc-editor.org/rfc/rfc6151
 
+  - id: classical/hmac-md5
+    match: {algorithm: [HMAC], hash: [MD5]}
+    status: not-approved
+    why: "RFC 6151 says that new protocol designs should not employ HMAC-MD5. MD5 is not an approved hash for HMAC."
+    fix:
+      default: "Use HMAC with SHA-256."
+    source: https://www.rfc-editor.org/rfc/rfc6151
+
   - id: classical/sha1
     match: {algorithm: [SHA-1]}
     status: broken
-    why: "SHA-1 gives less than 80 bits of collision security. NIST IR 8547 deprecates SHA-1 for all remaining applications."
+    why: "SHA-1 gives less than 80 bits of collision security. NIST IR 8547 says that SHA-1 is deprecated for all remaining technical applications."
     fix:
       default: "Use SHA-256."
-    source: https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf
+    source: https://doi.org/10.6028/NIST.IR.8547
 
   - id: classical/sha1-signature
-    match: {hash: [SHA-1], operation: [sign, verify]}
+    match: {hash: [SHA-1], operation: [sign]}
     status: broken
     why: "NIST SP 800-131A Rev. 2 disallows SHA-1 for digital signature generation."
     fix:
       default: "Sign with SHA-256 or a stronger hash."
-    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
+
+  - id: classical/sha1-verify
+    match: {hash: [SHA-1], operation: [verify]}
+    status: not-approved
+    why: "NIST SP 800-131A Rev. 2 allows SHA-1 for digital signature verification only for legacy use."
+    fix:
+      default: "Verify only old signatures with SHA-1. Sign new data with SHA-256 or a stronger hash."
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
 
   - id: classical/des
     match: {algorithm: [DES]}
     status: broken
-    why: "NIST withdrew DES (FIPS 46-3) in 2005. NIST SP 800-67 Rev. 2 permits DES only as a part of TDEA."
+    why: "NIST withdrew DES (FIPS 46-3). NIST SP 800-67 Rev. 2 permitted DES only as a part of TDEA, and NIST withdrew that document too."
     fix:
       default: "Use AES-256 in GCM mode."
-    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-67r2.pdf
+    source: https://doi.org/10.6028/NIST.SP.800-67r2
 
   - id: classical/3des
     match: {algorithm: [3DES]}
@@ -49,7 +65,7 @@ rules:
     why: "NIST SP 800-131A Rev. 2 disallows TDEA for encryption after 2023."
     fix:
       default: "Use AES-256 in GCM mode."
-    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
 
   - id: classical/rc4
     match: {algorithm: [RC4]}
@@ -73,7 +89,7 @@ rules:
     why: "FIPS 186-5 no longer approves DSA for digital signature generation."
     fix:
       default: "Use ML-DSA-65."
-    source: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-5.pdf
+    source: https://doi.org/10.6028/NIST.FIPS.186-5
 
   - id: classical/rsa-short
     match: {algorithm: [RSA], parameter: {below: 2048}}
@@ -81,12 +97,28 @@ rules:
     why: "An RSA key of less than 2048 bits gives less than 112 bits of security. NIST SP 800-131A Rev. 2 disallows it."
     fix:
       default: "Use a key of 3072 bits or more, and plan the move to ML-KEM or ML-DSA."
-    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar2.pdf
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
+
+  - id: classical/ec-short
+    match: {algorithm: [ECDSA, ECDH], parameter: {in: [P-192]}}
+    status: broken
+    why: "A curve with an order of less than 224 bits gives less than 112 bits of security. NIST SP 800-131A Rev. 2 disallows it for ECDSA and for elliptic curve key agreement."
+    fix:
+      default: "Use P-256 or a larger curve, and plan the move to ML-KEM or ML-DSA."
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
+
+  - id: classical/dh-short
+    match: {algorithm: [DH], parameter: {below: 2048}}
+    status: broken
+    why: "A Diffie-Hellman modulus of less than 2048 bits gives less than 112 bits of security. NIST SP 800-131A Rev. 2 disallows it."
+    fix:
+      default: "Use a modulus of 3072 bits or more, and plan the move to ML-KEM."
+    source: https://doi.org/10.6028/NIST.SP.800-131Ar2
 
   - id: classical/ecb
     match: {mode: [ECB]}
     status: broken
-    why: "ECB encrypts equal plaintext blocks to equal ciphertext blocks. The draft NIST SP 800-131A Rev. 3 disallows ECB for data encryption."
+    why: "ECB encrypts equal plaintext blocks to equal ciphertext blocks. NIST IR 8459 quotes NIST SP 800-38A: if this property is undesirable in an application, do not use the ECB mode."
     fix:
       default: "Use GCM."
-    source: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-131Ar3.ipd.pdf
+    source: https://doi.org/10.6028/NIST.IR.8459

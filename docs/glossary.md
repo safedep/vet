@@ -847,6 +847,28 @@ A place where two zip readers see different files: the central directory and a l
 different name, method or flag, a CRC does not match, two members have one name, or bytes come
 before the archive. `container.Anomaly`. The `evasive-model-archive` check reports each one.
 
+## Crypto
+
+**Crypto use**:
+One use of crypto that vet judges: an algorithm with its parameter, hash, mode, padding, operation
+and root mark. `rules.Use` is the input of `Profile.Judge`.
+_Avoid_: crypto call (a call is one occurrence of a use)
+
+**Crypto rule**:
+One row of the rule table in `internal/crypto/rules`: a match on a crypto use, a crypto status, a
+reason, a fix, the dates and the primary source. A row of the NSA advisory also has a quote and a
+page.
+_Avoid_: rule alone (a rule is a policy rule)
+
+**Crypto profile**:
+A named set of crypto rules, as `nist-ir-8547` or `nsa-2026-12`. `rules.Profile`. A profile holds
+the rules of its base, so it never gives a less severe crypto status than its base.
+_Avoid_: profile alone (the SafeDep credential profile of `--profile`)
+
+**Crypto status**:
+The judgement of a crypto use under a crypto profile: `broken`, `not-approved`,
+`quantum-vulnerable`, `acceptable` or `unknown`. `rules.Status`.
+
 ## Tests
 
 **Golden file**:
@@ -884,6 +906,7 @@ Some words name more than one thing in the code. Qualify them.
 | --- | --- | --- |
 | artifact | the input that a source yields (`plugin.Artifact`); a model and its parts (`artifact.Artifact`) | artifact; model artifact |
 | base | the base ref of pull request mode; the older scan of `vet report diff` | base ref; base scan |
+| broken | a policy rule that errors at evaluation; the crypto status `broken` | broken rule; crypto status `broken` |
 | cache | the enrichment cache; the base extraction cache; the `cache` config section | enrichment cache; base cache |
 | cause | a finding group, as the pull request comment counts it; the reach cause of a vulnerability finding | cause in the comment and its docs; finding group in code; reach cause |
 | check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check; a model check (`check.Check`) | doctor check; Scorecard check; model check. Never for a control |
@@ -894,7 +917,8 @@ Some words name more than one thing in the code. Qualify them.
 | mode | scan mode (`full`, `delta`); messaging mode (`--mode`) | scan mode or pull request mode; messaging mode |
 | report | the report stream; `plugin.Report`; a report format; the `cloud` report sink | the full term |
 | root | the roots of a dependency graph; `Artifact.Root`; an application root | graph root; target root; application root |
-| rule | a policy rule; a workflow control rule; the identity rule of an ecosystem | policy rule; identity rule |
+| profile | the SafeDep credential profile of `--profile`; a crypto profile | credential profile; crypto profile |
+| rule | a policy rule; a workflow control rule; the identity rule of an ecosystem; a crypto rule | policy rule; identity rule; crypto rule |
 | signal | a sign of hidden code (`hiddencode.Signal`); the evidence of a model check (`check.Signal`) | hidden-code signal; model signal |
 | source | a source plugin; a policy source; an evidence source | the full term |
 | store | `state.Store`; the `policy.Store` interface | state store |

@@ -47,9 +47,9 @@ var finiteField = map[string]int{"2048": 112, "3072": 128, "7680": 192, "15360":
 
 var nistCurves = map[string]int{"P-224": 112, "P-256": 128, "P-384": 192, "P-521": 256}
 
-// quantumVulnerable are the algorithms that NIST IR 8547 deprecates after
-// 2030 because a quantum computer breaks them. They meet no security
-// category.
+// quantumVulnerable are the public key algorithms that a quantum computer
+// breaks, as NIST IR 8547 says of quantum-vulnerable public-key
+// cryptography. They meet no security category.
 var quantumVulnerable = map[string]bool{
 	"RSA": true, "DSA": true, "DH": true, "ECDSA": true, "ECDH": true, "EdDSA": true,
 	"Ed25519": true, "Ed448": true, "X25519": true, "X448": true,

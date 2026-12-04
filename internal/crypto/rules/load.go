@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -113,6 +114,10 @@ func decode(file string, v any) error {
 }
 
 func (r rule) validate() error {
+	return errors.Join(r.validateText(), r.Match.validate())
+}
+
+func (r rule) validateText() error {
 	if !r.Status.Valid() || r.Status == Unknown {
 		return fmt.Errorf("the status %q is not a status of a row", r.Status)
 	}
@@ -122,15 +127,22 @@ func (r rule) validate() error {
 	if r.Status != Acceptable && r.Fix["default"] == "" {
 		return fmt.Errorf("a row with the status %s needs a default fix", r.Status)
 	}
-	for op := range r.Fix {
+	return validateFix(r.Fix)
+}
+
+func validateFix(fix map[string]string) error {
+	for op := range fix {
 		if op != "default" && !names.IsOperation(op) {
 			return fmt.Errorf("the fix key %q is not an operation", op)
 		}
 	}
-	return r.Match.validate()
+	return nil
 }
 
 func (m match) validate() error {
+	if len(m.Algorithm)+len(m.Hash)+len(m.Mode)+len(m.Padding)+len(m.Operation) == 0 && m.Parameter == nil && !m.Root {
+		return fmt.Errorf("a row needs a match")
+	}
 	lists := []struct {
 		kind  string
 		items []string
@@ -163,6 +175,11 @@ func (m match) validate() error {
 		if n != 1 {
 			return fmt.Errorf("a parameter match needs exactly one of below, at_least, in and not_in")
 		}
+		for _, c := range append(append([]string(nil), p.In...), p.NotIn...) {
+			if !names.IsCurve(c) && names.OwnCurve(c) == "" {
+				return fmt.Errorf("the parameter %q of in or not_in is not a canonical curve", c)
+			}
+		}
 	}
 	return nil
 }
@@ -170,10 +187,11 @@ func (m match) validate() error {
 func (tab *table) loadProfiles() error {
 	var doc struct {
 		Profiles []struct {
-			Name  string   `yaml:"name"`
-			Title string   `yaml:"title"`
-			Base  string   `yaml:"base"`
-			Rules []string `yaml:"rules"`
+			Name  string                `yaml:"name"`
+			Title string                `yaml:"title"`
+			Base  string                `yaml:"base"`
+			Rules []string              `yaml:"rules"`
+			Fixes map[string]profileFix `yaml:"fixes"`
 		} `yaml:"profiles"`
 		Reserved []string `yaml:"reserved"`
 	}
@@ -190,7 +208,20 @@ func (tab *table) loadProfiles() error {
 				return fmt.Errorf("%s: the base %q of %s is not a profile above it", profilesFile, d.Base, d.Name)
 			}
 			p.rows = append(p.rows, base.rows...)
+			p.nbase = len(p.rows)
 		}
+		for id, f := range d.Fixes {
+			if !p.hasBaseRow(id) {
+				return fmt.Errorf("%s: %s has a fix for %q, which is not a row of its base", profilesFile, d.Name, id)
+			}
+			if f.Fix["default"] == "" {
+				return fmt.Errorf("%s: the fix of %s under %s needs a default", profilesFile, id, d.Name)
+			}
+			if err := validateFix(f.Fix); err != nil {
+				return fmt.Errorf("%s: %s: %w", profilesFile, id, err)
+			}
+		}
+		p.fixes = d.Fixes
 		for _, pattern := range d.Rules {
 			found := false
 			for i, r := range tab.rows {
@@ -207,6 +238,15 @@ func (tab *table) loadProfiles() error {
 		tab.profiles = append(tab.profiles, p)
 	}
 	return nil
+}
+
+func (p *Profile) hasBaseRow(id string) bool {
+	for _, i := range p.rows[:p.nbase] {
+		if p.tab.rows[i].ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func matchesPattern(pattern, id string) bool {

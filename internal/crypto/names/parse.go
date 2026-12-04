@@ -10,27 +10,43 @@ import (
 // block, so its ECB is not the ECB mode of a block cipher.
 var jcaNoMode = map[string]bool{"RSA": true}
 
+// jcaDefaultECB are the block ciphers that a transformation with no mode
+// and no padding gives in ECB mode with PKCS5Padding. The JDK providers
+// document says that the SunJCE and SunPKCS11 providers use these
+// defaults, and that ECB "is the default cipher mode":
+// https://docs.oracle.com/en/java/javase/21/security/oracle-providers.html
+// (Cipher Transformations). Another provider can use other defaults.
+var jcaDefaultECB = map[string]bool{"AES": true, "DES": true, "3DES": true, "Blowfish": true}
+
+// jcaAESSize is the JCA form of AES with a key size, as AES_256.
+var jcaAESSize = regexp.MustCompile(`^(?i)AES_(128|192|256)$`)
+
 // ParseJCATransformation reads a JCA Cipher transformation, as
-// "AES/ECB/PKCS5Padding". A part that is not known is "". A transformation
-// with no mode, as "AES", gives no mode: the default mode belongs to the
-// provider, and vet does not know the provider.
-func ParseJCATransformation(s string) (algorithm, mode, padding string) {
-	parts := strings.Split(s, "/")
-	if len(parts) != 1 && len(parts) != 3 {
-		return "", "", ""
+// "AES/ECB/PKCS5Padding" or "AES_256/GCM/NoPadding". A part that is not
+// known is "".
+func ParseJCATransformation(s string) (algorithm, parameter, mode, padding string) {
+	parts := strings.SplitN(s, "/", 3)
+	if len(parts) == 2 {
+		return "", "", "", ""
 	}
-	algorithm, ok := Algorithm(parts[0])
-	if !ok {
-		return "", "", ""
+	if m := jcaAESSize.FindStringSubmatch(parts[0]); m != nil {
+		algorithm, parameter = "AES", m[1]
+	} else if a, ok := Algorithm(parts[0]); ok {
+		algorithm = a
+	} else {
+		return "", "", "", ""
 	}
 	if len(parts) == 1 {
-		return algorithm, "", ""
+		if jcaDefaultECB[algorithm] {
+			return algorithm, parameter, "ECB", "PKCS5"
+		}
+		return algorithm, parameter, "", ""
 	}
 	if !jcaNoMode[algorithm] {
 		mode, _ = Mode(parts[1])
 	}
 	padding, _ = Padding(parts[2])
-	return algorithm, mode, padding
+	return algorithm, parameter, mode, padding
 }
 
 // jcaSignature is the JCA form <digest>with<encryption>, with the
@@ -38,12 +54,12 @@ func ParseJCATransformation(s string) (algorithm, mode, padding string) {
 var jcaSignature = regexp.MustCompile(`^(?i)([A-Z0-9/-]+)with([A-Z0-9]+?)(inP1363Format|andMGF1|/PSS)?$`)
 
 // jcaSignatureAlgorithms are the algorithm names of a JCA Signature
-// with no digest.
+// with no digest, in lower case. JCA names ignore the case.
 var jcaSignatureAlgorithms = map[string]string{
-	"RSASSA-PSS": "RSA",
-	"Ed25519":    "Ed25519",
-	"Ed448":      "Ed448",
-	"EdDSA":      "EdDSA",
+	"rsassa-pss": "RSA",
+	"ed25519":    "Ed25519",
+	"ed448":      "Ed448",
+	"eddsa":      "EdDSA",
 }
 
 // signers are the algorithms that a JCA Signature can name.
@@ -52,7 +68,7 @@ var signers = map[string]bool{"RSA": true, "DSA": true, "ECDSA": true}
 // ParseJCASignature reads a JCA Signature algorithm, as "SHA1withRSA". The
 // digest NONE gives no hash.
 func ParseJCASignature(s string) (hash, algorithm string, ok bool) {
-	if a, found := jcaSignatureAlgorithms[s]; found {
+	if a, found := jcaSignatureAlgorithms[strings.ToLower(s)]; found {
 		return "", a, true
 	}
 	m := jcaSignature.FindStringSubmatch(s)
