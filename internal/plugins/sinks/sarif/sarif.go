@@ -7,10 +7,13 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/overview"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
@@ -31,8 +34,34 @@ type log struct {
 }
 
 type run struct {
-	Tool    tool     `json:"tool"`
-	Results []result `json:"results"`
+	Tool              tool               `json:"tool"`
+	AutomationDetails *automationDetails `json:"automationDetails,omitempty"`
+	Invocations       []invocation       `json:"invocations,omitempty"`
+	Results           []result           `json:"results"`
+	Properties        *runProperties     `json:"properties,omitempty"`
+}
+
+// automationDetails holds the category of the analysis. GitHub code
+// scanning replaces the alerts of an analysis only with a log of the same
+// category, and the upload step sets its own category only when the log
+// has none.
+type automationDetails struct {
+	ID string `json:"id"`
+}
+
+type invocation struct {
+	ExecutionSuccessful        bool           `json:"executionSuccessful"`
+	ToolExecutionNotifications []notification `json:"toolExecutionNotifications"`
+}
+
+type notification struct {
+	Level   string `json:"level"`
+	Message text   `json:"message"`
+}
+
+type runProperties struct {
+	// Skipped names the enrichers that the config turned off.
+	Skipped []string `json:"skipped"`
 }
 
 type tool struct {
@@ -117,6 +146,7 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 		Tool:    tool{Driver: driver{Name: r.Header().Tool.Name, Version: r.Header().Tool.Version, InformationURI: toolURI, Rules: []rule{}}},
 		Results: []result{},
 	}
+	skipped(&rn, r.Header().Scan)
 	rules := map[string]bool{}
 	for rec, err := range r.Records(ctx) {
 		if err != nil {
@@ -140,6 +170,23 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	return enc.Encode(log{Schema: schemaURI, Version: "2.1.0", Runs: []run{rn}})
+}
+
+// skipped gives a log of a scan with skipped checks its own category, so
+// that code scanning does not close the alerts of a full scan as fixed. The
+// log also names the checks that did not run.
+func skipped(rn *run, scan report.ScanInfo) {
+	if len(scan.Skipped) == 0 {
+		return
+	}
+	category := "vet/skipped-" + strings.Join(scan.Skipped, "-") + "/"
+	if scan.Preset != "" {
+		category = "vet/preset-" + scan.Preset + "/"
+	}
+	rn.AutomationDetails = &automationDetails{ID: category}
+	rn.Properties = &runProperties{Skipped: scan.Skipped}
+	msg := fmt.Sprintf("The %s checks did not run: %s", overview.SkippedChecks(scan.Skipped), overview.SkippedKeys(scan.Skipped))
+	rn.Invocations = []invocation{{ExecutionSuccessful: true, ToolExecutionNotifications: []notification{{Level: "note", Message: text{Text: msg}}}}}
 }
 
 // ruleID is the control id. A finding of a package rule adds the id of the

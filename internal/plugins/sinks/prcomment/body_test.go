@@ -549,3 +549,38 @@ func TestCommentHasNoUnchangedCryptoUse(t *testing.T) {
 		assert.NotContains(t, body, base, "the comment names no use of the base")
 	}
 }
+
+func TestCommentSaysWhichChecksDidNotRun(t *testing.T) {
+	tests := []struct {
+		name    string
+		gate    report.GateOutcome
+		skipped []string
+		status  string
+		agent   string
+	}{
+		{"pass", report.GatePass, []string{"insights", "malysis"}, "The vulnerability, license and malware checks did not run.", "skipped: [insights, malysis]"},
+		{"fail", report.GateFail, []string{"insights", "malysis", "actionrefs"}, "The vulnerability, license, malware and action commit checks did not run.", "skipped: [insights, malysis, actionrefs]"},
+		{"one switch", report.GatePass, []string{"malysis"}, "The malware checks did not run.", "skipped: [malysis]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := pullRequest(tt.gate)
+			h := *s.Header()
+			h.Scan.Skipped = tt.skipped
+			s.HeaderValue = &h
+			c := newInput(t, s)
+			c.dialect = dialect{}
+			body := c.body()
+			assert.Regexp(t, `\*\*Gate (passed|failed)\*\*[^\n]*\. `+regexp.QuoteMeta(tt.status)+"\n", body)
+			assert.Contains(t, body, tt.agent)
+		})
+	}
+}
+
+func TestCommentWithAllChecksSaysNothingSkipped(t *testing.T) {
+	c := newInput(t, pullRequest(report.GatePass))
+	c.dialect = dialect{}
+	body := c.body()
+	assert.NotContains(t, body, "did not run")
+	assert.NotContains(t, body, "skipped:")
+}

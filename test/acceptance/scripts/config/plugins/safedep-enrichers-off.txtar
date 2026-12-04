@@ -1,19 +1,22 @@
 # plugins.insights.enabled: false and plugins.malysis.enabled: false stop
 # the calls to SafeDep Cloud and SafeDep Threat Intel. The scan exits 0 and
 # says which checks did not run: stderr, the gate line, the report header,
-# the table and vet report show. vet doctor says that each one is off.
+# the table, the pull request comment and vet report show. A workload
+# identity makes no credential exchange. vet doctor says that each one is off.
 exec vet config get plugins.insights.enabled
 stdout '^true$'
 exec vet config get plugins.malysis.enabled
 stdout '^true$'
 
 cd proj
-exec vet --config $WORK/off.yml scan . --mode plain -o json --fail-on high
+exec vet --config $WORK/off.yml scan . --mode plain -o json --fail-on high --report pr-comment=$WORK/comment.md
 stub calls insights 0
 stub calls malysis 0
 stdout '"skipped":\["insights","malysis"\]'
 stderr '\[WARN\] vet skipped the vulnerability, license and malware checks: plugins.insights.enabled and plugins.malysis.enabled are false'
 stderr 'Gate passed: no finding at high or above \(--fail-on high\)\. The vulnerability, license and malware checks did not run\.'
+grep '\*\*Gate passed\*\*\. .*\. The vulnerability, license and malware checks did not run\.' $WORK/comment.md
+grep 'skipped: \[insights, malysis\]' $WORK/comment.md
 
 # vet report show of the saved scan says it too.
 exec vet report show last --mode plain -o table
@@ -34,6 +37,18 @@ stub calls malysis 0
 exec vet --config $WORK/malysis-off.yml scan . --mode plain -o plain
 ! stub calls insights 0
 stub calls malysis 0
+
+# With both off, a job with a workload identity makes no credential
+# exchange, because no part of the scan calls SafeDep Cloud.
+env SAFEDEP_TENANT_ID=acme.safedep.io
+env ACTIONS_ID_TOKEN_REQUEST_URL=$STUB_ID_TOKEN_URL
+env ACTIONS_ID_TOKEN_REQUEST_TOKEN=$STUB_ID_TOKEN_REQUEST_TOKEN
+env SAFEDEP_CLOUD_DATA_ADDR=$STUB_ADDR
+env INSECURE_GRPC_CLIENT_USE_INSECURE_TRANSPORT=true
+exec vet --config $WORK/off.yml scan . --mode plain -o plain
+stub calls idtoken 0
+stub calls exchange 0
+stub calls revoke 0
 
 -- policy.yml --
 version: 2

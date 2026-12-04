@@ -223,9 +223,10 @@ func (h hashed) withCrypto(info *report.CryptoInfo) hashed {
 var switchedEnrichers = []string{insights.Name, malysis.Name, actionrefs.Name}
 
 // skippedFamilies are the words of a policy rule on the findings of the
-// checks that need the data of each enricher.
+// checks that need the data of each enricher: the families, the control
+// ids and the package fields.
 var skippedFamilies = map[string][]string{
-	insights.Name:   {"vulnerabilit", "license", "hygiene", "reputation", "scorecard", "deprecated", "days_since_publish", "downloads", "cooldown"},
+	insights.Name:   {"vulnerability", "vulnerabilities", "license", "licenses", "hygiene", "reputation", "scorecard", "deprecated", "days_since_publish", "downloads", "cooldown"},
 	malysis.Name:    {"malware"},
 	actionrefs.Name: {"impostor"},
 }

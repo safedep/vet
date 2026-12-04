@@ -211,3 +211,66 @@ func TestSARIFHasTheCryptoFacts(t *testing.T) {
 		assert.NotEmpty(t, r.Properties.Crypto.Rule)
 	}
 }
+
+// TestSARIFOfASkippedCheckHasItsOwnCategory holds that a SARIF log of a
+// scan with skipped checks does not replace the code scanning analysis of
+// a full scan, and that it names the checks that did not run.
+func TestSARIFOfASkippedCheckHasItsOwnCategory(t *testing.T) {
+	tests := []struct {
+		name     string
+		preset   string
+		skipped  []string
+		category string
+		note     string
+	}{
+		{name: "full scan"},
+		{name: "config", skipped: []string{"insights", "malysis"}, category: "vet/skipped-insights-malysis/", note: "The vulnerability, license and malware checks did not run: plugins.insights.enabled and plugins.malysis.enabled are false"},
+		{name: "preset", preset: "cbom", skipped: []string{"insights", "malysis", "actionrefs"}, category: "vet/preset-cbom/", note: "The vulnerability, license, malware and action commit checks did not run: plugins.insights.enabled, plugins.malysis.enabled and plugins.actionrefs.enabled are false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := plugintest.SampleReport()
+			h := *r.Header()
+			h.Scan.Preset, h.Scan.Skipped = tt.preset, tt.skipped
+			r.HeaderValue = &h
+			s, err := sinks.Builtin().New("sarif", nil)
+			require.NoError(t, err)
+			var doc struct {
+				Runs []struct {
+					AutomationDetails *struct {
+						ID string `json:"id"`
+					} `json:"automationDetails"`
+					Invocations []struct {
+						ExecutionSuccessful bool `json:"executionSuccessful"`
+						Notifications       []struct {
+							Level   string `json:"level"`
+							Message struct {
+								Text string `json:"text"`
+							} `json:"message"`
+						} `json:"toolExecutionNotifications"`
+					} `json:"invocations"`
+					Properties struct {
+						Skipped []string `json:"skipped"`
+					} `json:"properties"`
+				} `json:"runs"`
+			}
+			require.NoError(t, json.Unmarshal(plugintest.TestSink(t, s, r), &doc))
+			require.Len(t, doc.Runs, 1)
+			run := doc.Runs[0]
+			if tt.category == "" {
+				assert.Nil(t, run.AutomationDetails)
+				assert.Empty(t, run.Invocations)
+				assert.Empty(t, run.Properties.Skipped)
+				return
+			}
+			require.NotNil(t, run.AutomationDetails)
+			assert.Equal(t, tt.category, run.AutomationDetails.ID)
+			assert.Equal(t, tt.skipped, run.Properties.Skipped)
+			require.Len(t, run.Invocations, 1)
+			assert.True(t, run.Invocations[0].ExecutionSuccessful)
+			require.Len(t, run.Invocations[0].Notifications, 1)
+			assert.Equal(t, "note", run.Invocations[0].Notifications[0].Level)
+			assert.Equal(t, tt.note, run.Invocations[0].Notifications[0].Message.Text)
+		})
+	}
+}

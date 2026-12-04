@@ -2,12 +2,17 @@
 # service. A profile in the config file wins over the preset, and
 # plugins.malysis.enabled: true in the config file keeps the malware check.
 # An unknown preset exits 2 and names the presets. With a workload
-# identity the preset makes no credential exchange.
+# identity the preset makes no credential exchange. The pull request
+# comment says which checks did not run, and the SARIF log has its own
+# code scanning category.
 cd proj
-exec vet scan . --preset cbom -o json --mode plain
+exec vet scan . --preset cbom -o json --mode plain --report pr-comment=$WORK/comment.md --report sarif=$WORK/vet.sarif
 stdout '"crypto":\{"profile":"nist-ir-8547","rules_version":[0-9]+\}'
 stub calls insights 0
 stub calls malysis 0
+grep 'The vulnerability, license, malware and action commit checks did not run\.' $WORK/comment.md
+grep 'skipped: \[insights, malysis, actionrefs\]' $WORK/comment.md
+grep '"id": "vet/preset-cbom/"' $WORK/vet.sarif
 
 exec vet config show --origin -o plain
 ! stdout 'preset cbom'

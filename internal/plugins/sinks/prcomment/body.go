@@ -451,7 +451,11 @@ func (c *input) status(b *strings.Builder, sec sections) {
 	if len(parts) > 0 {
 		gate += ": " + strings.Join(parts, ", ")
 	}
-	b.WriteString(gate + ". " + coverage + ".\n\n")
+	line := gate + ". " + coverage + "."
+	if off := c.header.Scan.Skipped; len(off) > 0 {
+		line += fmt.Sprintf(" The %s checks did not run.", overview.SkippedChecks(off))
+	}
+	b.WriteString(line + "\n\n")
 }
 
 func (c *input) head() string {

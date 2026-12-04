@@ -388,6 +388,8 @@ func TestSkippedChecksWarnOnlyForARuleOnThem(t *testing.T) {
 	assert.Equal(t, "the config turns off the malware checks, so a policy rule on those findings matches nothing",
 		skippedWarning("", []string{"malysis"}, malware))
 	assert.Empty(t, skippedWarning("cbom", all, crypto), "a crypto-only policy gives no warning")
+	assert.Empty(t, skippedWarning("cbom", all, evaluatorOf(t, `finding.family == "crypto" && finding.crypto.deprecated_after != ""`)),
+		"a crypto field that starts with a word of a skipped check gives no warning")
 	assert.Empty(t, skippedWarning("cbom", []string{"insights"}, malware), "the rule names a check that runs")
 	assert.Empty(t, skippedWarning("cbom", nil, malware))
 	assert.Empty(t, skippedWarning("cbom", all, policy.NewEvaluator(nil, policy.Options{})), "no policy, no warning")
