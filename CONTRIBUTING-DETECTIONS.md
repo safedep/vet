@@ -54,7 +54,9 @@ crypto API needs one signature entry and one fixture line, and no Go code in the
 
    A signature with the tag `profile-only` matches only when the scan has a crypto profile. Use it
    for a call that takes the algorithm by name, as `MessageDigest.getInstance(alg)`, so that a
-   default scan does not change. The signatures of `byname.yaml` are of this kind.
+   default scan does not change. The signatures of `byname.yaml` are of this kind. A signature with
+   the tag `marker-only` gives no capability. Its `ca` block marks the function of the call, so a
+   key that the same function makes is a root key, as in `markers.yaml`.
 2. Add one call for each language to a fixture in `codeusage/testdata/crypto/`, with a `want`
    comment that states the asset: `want: <algorithm> <parameter> <operation>`, then `root` and
    `hash=`, `mode=` and `padding=` when the asset has them. Write `?` for an unknown value. The test

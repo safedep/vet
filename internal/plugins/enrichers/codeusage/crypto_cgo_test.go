@@ -209,7 +209,7 @@ func fixtureAssets(t *testing.T, path string) map[int][]fixtureAsset {
 	blocks, err := signatureBlocks()
 	require.NoError(t, err)
 	out := map[int][]fixtureAsset{}
-	for id, c := range group(visibleMatches(a.Matches, true), blocks) {
+	for id, c := range group(visibleMatches(markRoots(a.Matches, blocks), true), blocks) {
 		for _, as := range c.CryptoAssets {
 			for _, o := range as.Occurrences {
 				out[o.Line] = append(out[o.Line], fixtureAsset{signature: id, want: wantOf(o.Line, as)})
@@ -344,7 +344,8 @@ func TestEachCryptoSignatureLanguageHasAWantLine(t *testing.T) {
 		}
 	}
 	for _, s := range set.signatures {
-		if !withBlock[s.GetId()] {
+		// A marker gives no asset. The root word of a want line shows it.
+		if !withBlock[s.GetId()] || slices.Contains(s.GetTags(), markerOnlyTag) {
 			continue
 		}
 		for lang := range s.GetLanguages() {

@@ -30,6 +30,7 @@ def ciphers(key, mode):
     algorithms.ChaCha20(key, key)  # want: ChaCha20 ? ?
 
 
+from cryptography import x509
 from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, padding
 from Crypto.PublicKey import RSA, ECC
 from Crypto.Signature import DSS
@@ -56,3 +57,8 @@ def more(name, key, curve):
     ec.generate_private_key(curve)  # want: EC ? keygen
     ed448.Ed448PrivateKey.generate()  # want: Ed448 ? keygen
     ChaCha20_Poly1305.new(key=key)  # want: ? ? ?
+
+
+def make_ca():
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)  # want: RSA 2048 keygen root
+    return x509.BasicConstraints(ca=True, path_length=None)  # want: none

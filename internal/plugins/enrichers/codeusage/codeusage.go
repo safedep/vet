@@ -101,6 +101,9 @@ type Match struct {
 	// Slots holds the raw values of the arguments that the crypto block
 	// names, by slot name.
 	Slots map[string][]SlotValue `json:",omitempty"`
+	// Root marks a match in a function that makes a CA certificate.
+	// Capabilities sets it, so the code index does not hold it.
+	Root bool `json:"-"`
 }
 
 // SlotValue is one value of an argument, as safedep/code gives it. A

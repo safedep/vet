@@ -450,7 +450,7 @@
   title: "the crypto profile decides the status of a crypto use"
   category: controls
   tier: P1
-  guarantee: "ECDSA P-256 is quantum-vulnerable from crypto-quantum-vulnerable under nist-ir-8547, and not-approved from crypto-broken under nsa-2026-12. The header names the profile and the rules version. With a profile, a call that names its algorithm by a variable is an asset with an unknown algorithm. With no profile, it adds nothing."
+  guarantee: "ECDSA P-256 is quantum-vulnerable from crypto-quantum-vulnerable under nist-ir-8547, and not-approved from crypto-broken under nsa-2026-12. The header names the profile and the rules version. An RSA-2048 key that a Python function makes with a CA certificate is a root key, quantum-vulnerable under nist-ir-8547 and not-approved from nsa-2026-12/root-rsa under nsa-2026-12. With a profile, a call that names its algorithm by a variable is an asset with an unknown algorithm. With no profile, it adds nothing."
   labels: [controls, crypto]
 - id: controls/crypto/unknown-profile
   title: "an unknown or a reserved crypto profile is a config error"

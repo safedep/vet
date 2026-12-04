@@ -20,6 +20,7 @@ type assetFacts struct {
 	Padding     string
 	Operation   string
 	NotSecurity bool
+	Root        bool
 }
 
 // assetOf makes the facts of one match from the effective crypto block of
@@ -66,6 +67,7 @@ func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 			f.Hash = h
 		}
 	}
+	f.Root = m.Root && f.Operation == "keygen"
 	if b.NotSecurity != nil {
 		if s, ok := oneString(m.Slots[slotNotSecurity]); ok && s == b.NotSecurity.Value {
 			f.NotSecurity = true
@@ -229,7 +231,7 @@ func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 	}
 	a := report.CryptoAsset{
 		Algorithm: f.Algorithm, Parameter: f.Parameter, KeyBits: f.KeyBits, Hash: f.Hash, Mode: f.Mode,
-		Padding: f.Padding, Operation: f.Operation,
+		Padding: f.Padding, Operation: f.Operation, Root: f.Root,
 	}
 	key := a.Key()
 	if as[key] == nil {
@@ -268,10 +270,43 @@ func (as cryptoAssets) sorted() []report.CryptoAsset {
 // default scan then stays as it was before the crypto engine.
 const profileOnlyTag = "profile-only"
 
-// visibleMatches returns the matches that a scan reports. With no crypto
-// profile, a match of a profile-only signature goes. With a profile, it
-// goes when another signature matches the same call, so one call gives
-// one asset. The profile-only tag is not a capability tag.
+// markerOnlyTag marks a signature whose matches only mark a function, as
+// one that makes a CA certificate. Its matches never give a capability.
+const markerOnlyTag = "marker-only"
+
+// markRoots marks each match in the file and function of a CA marker, so
+// a key that the function makes is a root key. Java and JavaScript have no
+// CA marker yet.
+func markRoots(ms []Match, blocks cryptoBlocks) []Match {
+	type function struct{ file, name string }
+	ca := map[function]bool{}
+	for _, m := range ms {
+		if m.Condition < 0 {
+			continue
+		}
+		b, ok := blocks.effective(m.Signature.ID, m.ConditionLanguage, m.Condition)
+		if !ok || b.CA == nil {
+			continue
+		}
+		if s, ok := oneString(m.Slots[slotCA]); ok && s == b.CA.Value {
+			ca[function{m.FilePath, m.Function}] = true
+		}
+	}
+	if len(ca) == 0 {
+		return ms
+	}
+	out := slices.Clone(ms)
+	for i := range out {
+		out[i].Root = ca[function{out[i].FilePath, out[i].Function}]
+	}
+	return out
+}
+
+// visibleMatches returns the matches that a scan reports. A match of a
+// marker-only signature goes. With no crypto profile, a match of a
+// profile-only signature goes. With a profile, it goes when another
+// signature matches the same call, so one call gives one asset. The
+// profile-only tag is not a capability tag.
 func visibleMatches(ms []Match, profile bool) []Match {
 	type site struct {
 		file         string
@@ -285,6 +320,9 @@ func visibleMatches(ms []Match, profile bool) []Match {
 	}
 	out := make([]Match, 0, len(ms))
 	for _, m := range ms {
+		if slices.Contains(m.Signature.Tags, markerOnlyTag) {
+			continue
+		}
 		if !slices.Contains(m.Signature.Tags, profileOnlyTag) {
 			out = append(out, m)
 			continue

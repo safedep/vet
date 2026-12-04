@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	stdsha3 "crypto/sha3"
 	"crypto/sha512"
+	"crypto/x509"
 
 	"github.com/emmansun/gmsm/sm4"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -69,4 +70,10 @@ func More(key []byte, priv *rsa.PrivateKey, pub *rsa.PublicKey, epriv *ecdsa.Pri
 	chacha20poly1305.NewX(key)                                    // want: XChaCha20-Poly1305 ? ?
 	b, _ := sm4.NewCipher(key)
 	cipher.NewGCM(b) // want: ? ? ? mode=GCM
+}
+
+// CA makes the key of a CA certificate, so the key is a root key.
+func CA() *x509.Certificate {
+	rsa.GenerateKey(rand.Reader, 2048)   // want: RSA 2048 keygen root
+	return &x509.Certificate{IsCA: true} // want: none
 }

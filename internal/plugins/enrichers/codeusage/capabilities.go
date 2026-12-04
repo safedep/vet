@@ -41,7 +41,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 		return nil, err
 	}
 	profile := e.o.Crypto != nil
-	head := group(visibleMatches(e.matches, profile), blocks)
+	head := group(visibleMatches(markRoots(e.matches, blocks), profile), blocks)
 	e.setLibraries(head)
 	judge(head, e.o.Crypto)
 	if e.o.BaseRef == "" {
@@ -51,7 +51,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	if err != nil {
 		return nil, err
 	}
-	base := group(visibleMatches(baseMatches, profile), blocks)
+	base := group(visibleMatches(markRoots(baseMatches, blocks), profile), blocks)
 	markOccurrenceChanges(head, base)
 	for id, c := range head {
 		c.Change = model.ChangeAdded
