@@ -50,6 +50,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 		return nil, err
 	}
 	base := group(visibleMatches(baseMatches, profile), blocks)
+	markOccurrenceChanges(head, base)
 	for id, c := range head {
 		c.Change = model.ChangeAdded
 		if base[id] != nil {
