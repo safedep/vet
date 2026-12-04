@@ -252,3 +252,15 @@ func TestCryptoBlocksChangeNoCapabilityField(t *testing.T) {
 		assert.Empty(t, without[id].CryptoAssets)
 	}
 }
+
+func TestOccurrenceInATestFileIsMarked(t *testing.T) {
+	app := cryptoMatch("crypto.md5", "src/Main.java", 7, 0, "", nil)
+	test := cryptoMatch("crypto.md5", "src/test/java/MainTest.java", 9, 0, "", nil)
+	c := group([]Match{app, test}, groupBlocks)["crypto.md5"]
+	require.Len(t, c.CryptoAssets, 1)
+	got := map[string]bool{}
+	for _, o := range c.CryptoAssets[0].Occurrences {
+		got[o.File] = o.Test
+	}
+	assert.Equal(t, map[string]bool{"src/Main.java": false, "src/test/java/MainTest.java": true}, got)
+}

@@ -6,13 +6,11 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/crypto/rules"
+	"github.com/safedep/vet/v2/internal/crypto/use"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
-
-// useSecurity is the use of a call that no check marks as another use.
-const useSecurity = "security"
 
 // controlOf returns the control id of a status, or "" for a status that
 // gives no finding.
@@ -46,16 +44,27 @@ func (c *Control) findings(a *report.CryptoAsset) []finding.Finding {
 		if o.Change != "" && o.Change != model.ChangeAdded {
 			continue
 		}
-		f := finding.ForFile(meta, finding.Locus{Path: o.File, StartLine: o.Line, EndLine: o.Line}, finding.Key{Discriminator: disc, Occurrence: n})
+		u, reason := use.Of(use.Site{
+			File: o.File, Function: o.Function, Algorithm: a.Algorithm, Operation: a.Operation,
+			NotSecurity: o.NotSecurity, Test: o.Test,
+		})
+		m := meta
+		if u == use.NotSecurity {
+			m.Severity = finding.SeverityInfo
+		}
+		if o.NotSecurity {
+			m.Confidence = finding.ConfidenceHigh
+		}
+		f := finding.ForFile(m, finding.Locus{Path: o.File, StartLine: o.Line, EndLine: o.Line}, finding.Key{Discriminator: disc, Occurrence: n})
 		f.Change = o.Change
 		f.Crypto = &finding.Crypto{
 			Algorithm: a.Algorithm, Parameter: a.Parameter, KeyBits: a.KeyBits, Hash: a.Hash, Mode: a.Mode,
 			Padding: a.Padding, Operation: a.Operation, Status: a.Status, Rule: a.Rule, Profile: c.profile.Name(),
-			DeprecatedAfter: a.DeprecatedAfter, DisallowedAfter: a.DisallowedAfter, Use: useSecurity,
+			DeprecatedAfter: a.DeprecatedAfter, DisallowedAfter: a.DisallowedAfter, Use: string(u),
 		}
 		f.Evidence = []finding.Evidence{{
 			Source:  "crypto-rules",
-			Summary: fmt.Sprintf("Rule %s of profile %s, rules version %d. Use: %s.", a.Rule, c.profile.Name(), rules.Version, useSecurity),
+			Summary: fmt.Sprintf("Rule %s of profile %s, rules version %d. Use: %s.", a.Rule, c.profile.Name(), rules.Version, useText(u, reason)),
 		}}
 		f.References = slices.Clone(a.Sources)
 		f.Remediation = &finding.Remediation{Summary: a.Fix}
@@ -78,4 +87,12 @@ func (c *Control) title(a *report.CryptoAsset) string {
 		return name + " is quantum-vulnerable"
 	}
 	return name + " is broken"
+}
+
+// useText names a use with its reason, as "not-security (test file)".
+func useText(u use.Use, reason string) string {
+	if reason == "" {
+		return string(u)
+	}
+	return string(u) + " (" + reason + ")"
 }

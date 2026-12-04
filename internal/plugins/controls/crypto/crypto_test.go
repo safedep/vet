@@ -192,3 +192,59 @@ func profileNames(t *testing.T, schema []byte) []string {
 	require.NoError(t, json.Unmarshal(schema, &s))
 	return s.Properties.Profile.Enum
 }
+
+func TestNotSecurityUseIsInfo(t *testing.T) {
+	cases := []struct {
+		name       string
+		edit       func(*report.CryptoOccurrence)
+		confidence finding.Confidence
+		evidence   string
+	}{
+		{"declared", func(o *report.CryptoOccurrence) { o.NotSecurity = true }, finding.ConfidenceHigh, "Use: not-security (the call says usedforsecurity=False)."},
+		{"test file", func(o *report.CryptoOccurrence) { o.File, o.Test = "tests/test_sign.py", true }, finding.ConfidenceMedium, "Use: not-security (test file)."},
+		{"example path", func(o *report.CryptoOccurrence) { o.File = "examples/sign.py" }, finding.ConfidenceMedium, "Use: not-security (third-party or example path)."},
+		{"checksum", func(o *report.CryptoOccurrence) { o.Function = "Store.etag" }, finding.ConfidenceMedium, "Use: not-security (the function builds a checksum or a cache key)."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := judged(t, "nist-ir-8547", rules.Use{Algorithm: "MD5", Operation: "hash"}, 3)
+			tc.edit(&a.Occurrences[0])
+			fs := evaluate(t, control(t, "nist-ir-8547"), state(a))
+			require.Len(t, fs, 1)
+			assert.Equal(t, finding.SeverityInfo, fs[0].Severity)
+			assert.Equal(t, tc.confidence, fs[0].Confidence)
+			assert.Equal(t, "not-security", fs[0].Crypto.Use)
+			assert.Equal(t, "Rule classical/md5 of profile nist-ir-8547, rules version "+rulesVersion()+". "+tc.evidence, fs[0].Evidence[0].Summary)
+		})
+	}
+}
+
+func TestCryptoFindingsShipLow(t *testing.T) {
+	for _, info := range control(t, "nist-ir-8547").Controls() {
+		assert.False(t, info.Attack, info.ID)
+		assert.Equal(t, finding.SeverityLow, info.Severity, info.ID)
+	}
+	uses := []rules.Use{
+		{Algorithm: "MD5", Operation: "hash"},
+		{Algorithm: "SHA-1", Operation: "hash"},
+		{Algorithm: "DES", Operation: "encrypt"},
+		{Algorithm: "RSA", Parameter: "1024", Operation: "keygen"},
+		{Algorithm: "RSA", Parameter: "2048", Operation: "sign"},
+		{Algorithm: "ECDSA", Parameter: "P-256", Operation: "verify"},
+		{Algorithm: "DSA", Operation: "sign"},
+		{Algorithm: "AES", Mode: "ECB", Operation: "encrypt"},
+	}
+	for _, profile := range rules.Profiles() {
+		c := control(t, profile)
+		for _, u := range uses {
+			for _, test := range []bool{false, true} {
+				a := judged(t, profile, u, 1)
+				a.Occurrences[0].Test = test
+				for _, f := range evaluate(t, c, state(a)) {
+					assert.Contains(t, []finding.Severity{finding.SeverityLow, finding.SeverityInfo}, f.Severity, f.Title)
+					assert.Nil(t, f.Attack, f.Title)
+				}
+			}
+		}
+	}
+}

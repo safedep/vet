@@ -885,6 +885,12 @@ A named set of crypto rules, as `nist-ir-8547` or `nsa-2026-12`. `rules.Profile`
 the rules of its base, so it never gives a less severe crypto status than its base.
 _Avoid_: profile alone (the SafeDep credential profile of `--profile`)
 
+**Crypto use check**:
+One check that tells a crypto call that is not a security use, as a call in a test file or a hash
+that builds a cache key. `use.Check` in `internal/crypto/use`. `use.Of` runs the checks. A check only
+lowers the severity of a crypto finding to `info`.
+_Avoid_: check alone, context check
+
 **Crypto status**:
 The judgement of a crypto use under a crypto profile: `broken`, `not-approved`,
 `quantum-vulnerable`, `acceptable` or `unknown`. `finding.CryptoStatus` in a report and a finding.

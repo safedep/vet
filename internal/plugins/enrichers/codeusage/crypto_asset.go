@@ -242,7 +242,7 @@ func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 		}
 	}
 	as[key].Occurrences = append(as[key].Occurrences, report.CryptoOccurrence{
-		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity,
+		Occurrence: o, Function: m.Function, NotSecurity: f.NotSecurity, Test: testFile(o.File),
 	})
 }
 

@@ -421,6 +421,10 @@ header does not list its control ids.
 - The control gives one finding for each call of a crypto asset with the status `broken`,
   `not-approved` or `quantum-vulnerable`. `crypto-broken` takes `broken` and `not-approved`. Each
   finding is `low`, and its `crypto` object holds the facts, the status, the rule and the profile.
+- A call that is not a security use gives an `info` finding, and the evidence says why: the call
+  says `usedforsecurity=False`, the file is a test file, the path has a `third_party`, `external`,
+  `testdata`, `fixtures` or `examples` directory, or a hash call is in a function whose name has
+  `etag`, `checksum`, `cache_key`, `cachekey`, `fingerprint` or `content_hash`.
 - In pull request mode, the control gives a finding only for a call that the change adds.
 - A call that moves in its file and function keeps the id of its finding.
 - `--exclude` and `scan.exclude` drop the findings under an excluded path. The crypto assets of the
