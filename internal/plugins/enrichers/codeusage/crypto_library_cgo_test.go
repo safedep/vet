@@ -1,0 +1,55 @@
+//go:build cgo
+
+package codeusage
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/model"
+)
+
+func TestLibraryOfAnAsset(t *testing.T) {
+	cryptography := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "cryptography", "43.0.1")}
+	pycryptodome := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "pycryptodome", "3.20.0")}
+	xcrypto := &model.Package{ID: model.MustPackageVersion(model.EcosystemGo, "golang.org/x/crypto", "v0.31.0")}
+	rsaKey := "from cryptography.hazmat.primitives.asymmetric import rsa\n\nrsa.generate_private_key(65537, 2048)\n"
+	cases := []struct {
+		name  string
+		file  string
+		code  string
+		pkgs  []*model.Package
+		label string
+		want  string
+	}{
+		{"python stdlib", "a.py", "import hashlib\n\nhashlib.md5(b'x')\n", nil, "MD5", "stdlib"},
+		{"go stdlib", "a.go", "package a\n\nimport \"crypto/md5\"\n\nfunc F(b []byte) { md5.Sum(b) }\n", nil, "MD5", "stdlib"},
+		{"java stdlib", "A.java", "import java.security.MessageDigest;\nclass A {\n  void f() throws Exception {\n    MessageDigest.getInstance(\"MD5\");\n  }\n}\n", nil, "MD5", "stdlib"},
+		{"node stdlib", "a.js", "const crypto = require('crypto');\ncrypto.createHash('md5');\n", nil, "MD5", "stdlib"},
+		{"node: stdlib", "a.js", "const crypto = require('node:crypto');\ncrypto.createHash('md5');\n", nil, "MD5", "stdlib"},
+		{"a package with a version", "a.py", rsaKey, []*model.Package{cryptography}, "RSA-2048", "cryptography 43.0.1"},
+		{"a go module with a version", "a.go", "package a\n\nimport \"golang.org/x/crypto/chacha20poly1305\"\n\nfunc F(k []byte) { chacha20poly1305.New(k) }\n", []*model.Package{xcrypto}, "ChaCha20-Poly1305", "golang.org/x/crypto v0.31.0"},
+		{"an unknown module", "a.py", rsaKey, nil, "RSA-2048", "cryptography.hazmat.primitives.asymmetric"},
+		{"two libraries", "a.py", "import hashlib\nfrom Crypto.Hash import MD5\n\nhashlib.md5(b'x')\nMD5.new(b'x')\n", []*model.Package{pycryptodome}, "MD5", "pycryptodome 3.20.0, stdlib"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, tc.file, tc.code)
+			e := NewWith(dir, Options{}, newAnalyzer(Options{}))
+			require.NoError(t, e.Enrich(context.Background(), tc.pkgs))
+			caps, err := e.Capabilities(context.Background())
+			require.NoError(t, err)
+			got := map[string]string{}
+			for _, c := range caps {
+				for _, a := range c.CryptoAssets {
+					got[a.Label()] = a.Library
+				}
+			}
+			assert.Equal(t, tc.want, got[tc.label], "%v", got)
+		})
+	}
+}

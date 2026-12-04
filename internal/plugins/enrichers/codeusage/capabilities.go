@@ -42,6 +42,7 @@ func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error
 	}
 	profile := e.o.Crypto != nil
 	head := group(visibleMatches(e.matches, profile), blocks)
+	e.setLibraries(head)
 	if e.o.BaseRef == "" {
 		return sortedCapabilities(head), nil
 	}

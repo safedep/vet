@@ -387,6 +387,9 @@ type Enricher struct {
 	hints    map[module]string
 	own      []string
 	provider provider
+	// pkgs are the packages of the scan, from Enrich, for the library of
+	// a crypto asset.
+	pkgs []*model.Package
 	err      error
 
 	// graphNotes are the go.mod files with no module graph, and graphOpen
@@ -536,6 +539,7 @@ func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
 	if err := e.load(ctx); err != nil {
 		return e.err
 	}
+	e.pkgs = pkgs
 	e.provider.goModules, e.provider.goImports = nil, map[model.PackageKey]string{}
 	for _, p := range pkgs {
 		if p.ID.Ecosystem() != model.EcosystemGo {
