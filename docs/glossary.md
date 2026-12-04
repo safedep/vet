@@ -345,7 +345,7 @@ _Avoid_: feature, signature (when you mean the result)
 **xBOM**:
 All the capabilities of a scan. The **AI BOM** is the capabilities with the `ai` tag. The **CBOM** is
 the capabilities with the `cryptography` tag, which the CycloneDX format writes as cryptographic
-assets. A capability with crypto assets gives one cryptographic asset for each crypto asset.
+assets.
 _Avoid_: SBOM (an SBOM lists packages)
 
 ## Findings
@@ -857,6 +857,12 @@ occurrence**. `report.CryptoAsset` and `report.CryptoOccurrence`. A crypto capab
 crypto assets. `CryptoAsset.Key()` tells two assets of one capability apart. A scan with a crypto
 profile gives each asset a crypto status, a crypto rule and a fix.
 _Avoid_: crypto finding (a finding is the output of a control)
+
+**Crypto block**:
+The `crypto` key of a signature entry: the algorithm, the operation, and the arguments that give the
+key size, the curve or the hash of a call. `cryptoBlock` in the `codeusage` enricher. A block at the
+signature level is the default of each condition, and a block of a condition overrides its fields.
+The call graph schema has no such key, so the enricher takes it out before it decodes the entry.
 
 **Crypto use**:
 One use of crypto that vet judges: an algorithm with its parameter, hash, mode, padding, operation

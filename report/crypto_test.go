@@ -1,9 +1,11 @@
 package report
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCryptoAssetKey(t *testing.T) {
@@ -30,9 +32,10 @@ func TestCryptoAssetKey(t *testing.T) {
 		assert.False(t, seen[c.Key()], "part %d is not in the key", i)
 		seen[c.Key()] = true
 	}
-	x := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512/256"}
-	y := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512", Mode: "256"}
+	x := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512/256", Operation: "mac"}
+	y := CryptoAsset{Algorithm: "HMAC", Hash: "SHA-512", Mode: "256", Operation: "mac"}
 	assert.NotEqual(t, x.Key(), y.Key(), "a slash in a name does not join two parts")
+	assert.Equal(t, "HMAC||SHA-512/256|||mac|", x.Key())
 }
 
 func TestCryptoAssetLabel(t *testing.T) {
@@ -51,10 +54,18 @@ func TestCryptoAssetLabel(t *testing.T) {
 		{CryptoAsset{Algorithm: "MD5"}, "MD5"},
 		{CryptoAsset{Algorithm: "X25519"}, "X25519"},
 		{CryptoAsset{Algorithm: "ML-KEM", Parameter: "ML-KEM-768"}, "ML-KEM ML-KEM-768"},
+		{CryptoAsset{}, "unknown algorithm"},
+		{CryptoAsset{Mode: "CBC"}, "unknown algorithm"},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, c.asset.Label(), "%+v", c.asset)
 	}
+}
+
+func TestUnknownAlgorithmIsAbsentInJSON(t *testing.T) {
+	b, err := json.Marshal(CryptoAsset{Operation: "hash", Occurrences: []CryptoOccurrence{}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "algorithm")
 }
 
 func TestSchemaListsTheCryptoStatus(t *testing.T) {

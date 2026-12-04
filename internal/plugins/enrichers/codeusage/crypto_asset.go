@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 
 	cryptonames "github.com/safedep/vet/v2/internal/crypto/names"
 	"github.com/safedep/vet/v2/report"
@@ -24,7 +25,8 @@ type assetFacts struct {
 // assetOf makes the facts of one match from the effective crypto block of
 // its condition. It runs after the code index, so a change of names needs
 // no new cache key. A skip block, a CA marker and a Go literal give no
-// asset. A value that vet does not know leaves its field empty.
+// asset. A value that vet does not know leaves its field empty, also the
+// algorithm: a call with an unknown algorithm stays in the inventory.
 func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 	if b.Skip || b.CA != nil || m.Kind != "" {
 		return assetFacts{}, false
@@ -34,9 +36,6 @@ func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 		if s, ok := oneString(m.Slots[slotParse]); ok {
 			f.parse(b.Parse.Parser, s)
 		}
-	}
-	if f.Algorithm == "" {
-		return assetFacts{}, false
 	}
 	if b.KeySize != nil {
 		if bits, ok := smallestBits(m.Slots[slotKeySize]); ok {
@@ -56,6 +55,11 @@ func assetOf(m Match, b cryptoBlock) (assetFacts, bool) {
 	if b.NotSecurity != nil {
 		if s, ok := oneString(m.Slots[slotNotSecurity]); ok && s == b.NotSecurity.Value {
 			f.NotSecurity = true
+		}
+	}
+	if f.Algorithm == "ECDH" {
+		if a := cryptonames.KeyAgreementOfCurve(f.Parameter); a != "" {
+			f.Algorithm, f.Parameter = a, ""
 		}
 	}
 	f.KeyBits = cryptonames.KeyBits(f.Parameter)
@@ -149,9 +153,18 @@ func oneName(vs []SlotValue, known func(string) (string, bool)) (string, bool) {
 	return out, out != ""
 }
 
-// unquote removes the quotes of a string literal: "x", 'x' or a Go raw
-// string `x`. Any other text stays as it is.
+// unquote removes the quotes of a string literal: "x", 'x', a Go raw
+// string `x`, a Python bytes literal b"x" and a Python triple quote
+// """x""". Any other text stays as it is.
 func unquote(s string) string {
+	if len(s) >= 3 && (s[0] == 'b' || s[0] == 'B') && (s[1] == '"' || s[1] == '\'') {
+		s = s[1:]
+	}
+	for _, q := range []string{`"""`, `'''`} {
+		if len(s) >= 6 && strings.HasPrefix(s, q) && strings.HasSuffix(s, q) {
+			return s[3 : len(s)-3]
+		}
+	}
 	if len(s) >= 2 {
 		switch q := s[0]; q {
 		case '"', '\'', '`':
@@ -171,7 +184,7 @@ func (as cryptoAssets) add(m Match, blocks cryptoBlocks, o report.Occurrence) {
 	if m.Condition < 0 {
 		return
 	}
-	b, ok := blocks.effective(m.Signature.ID, m.Language, m.Condition)
+	b, ok := blocks.effective(m.Signature.ID, m.ConditionLanguage, m.Condition)
 	if !ok {
 		return
 	}

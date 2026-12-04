@@ -43,6 +43,10 @@ profiles:
         fix: {default: "Use ML-KEM-1024."}
         quote: ["ML-KEM-1024 for all classification levels"]
         page: 6
+      classical/ec-short:
+        fix: {default: "Use P-384, and plan the move to post-quantum crypto."}
+        quote: ["Use Curve P-384 for all classification levels."]
+        page: 7
       classical/dsa:
         fix: {default: "Use ML-DSA-87."}
         quote: ["ML-DSA-87 for all classification levels"]

@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/internal/crypto/rules"
 )
 
 func TestUnquote(t *testing.T) {
@@ -13,6 +15,12 @@ func TestUnquote(t *testing.T) {
 		`"AES/ECB/PKCS5Padding"`: "AES/ECB/PKCS5Padding",
 		`'sha1'`:                 "sha1",
 		"`P-256`":                "P-256",
+		`b"md5"`:                 "md5",
+		`B'md5'`:                 "md5",
+		`"""md5"""`:              "md5",
+		`'''md5'''`:              "md5",
+		`b"""md5"""`:             "md5",
+		`b`:                      "b",
 		`2048`:                   "2048",
 		`"`:                      `"`,
 		`'x"`:                    `'x"`,
@@ -67,8 +75,16 @@ func TestAssetOf(t *testing.T) {
 		{"an OpenSSL cipher name", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-256-gcm'`)}, "", assetFacts{Algorithm: "AES", Parameter: "256", KeyBits: 256, Mode: "GCM", Operation: "encrypt"}, true},
 		{"a hash name", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`"md5"`)}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
 		{"a parse with no value keeps the block algorithm", cryptoBlock{Algorithm: "AES", Operation: "encrypt", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "jca-transformation"}}, nil, "", assetFacts{Algorithm: "AES", Operation: "encrypt"}, true},
-		{"a parse of a name is unknown", parse("jca-transformation"), map[string][]SlotValue{slotParse: {{Text: "A.java//A//f//t"}}}, "", assetFacts{}, false},
-		{"a parse with two strings is unknown", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-128-gcm'`, `'des-ede3-cbc'`)}, "", assetFacts{}, false},
+		{"a parse of a name gives an unknown algorithm", parse("jca-transformation"), map[string][]SlotValue{slotParse: {{Text: "A.java//A//f//t"}}}, "", assetFacts{Operation: "encrypt"}, true},
+		{"a name that names knows is still a name", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: {{Text: "hashlib//md5"}}}, "", assetFacts{Operation: "hash"}, true},
+		{"a parse with two strings gives an unknown algorithm", parse("openssl-cipher"), map[string][]SlotValue{slotParse: lit(`'aes-128-gcm'`, `'des-ede3-cbc'`)}, "", assetFacts{Operation: "encrypt"}, true},
+		{"two hash names give an unknown algorithm", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`'md5'`, `'sha256'`)}, "", assetFacts{Operation: "hash"}, true},
+		{"a string that the parser does not know", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`"SHA"`)}, "", assetFacts{Operation: "hash"}, true},
+		{"a bytes literal", cryptoBlock{Operation: "hash", Parse: &parseSlot{Slot: slot{Index: idx(0)}, Parser: "hash-name"}}, map[string][]SlotValue{slotParse: lit(`b"md5"`)}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
+		{"ECDH over Curve25519 is X25519", cryptoBlock{Algorithm: "ECDH", Operation: "key-agree", CurveArg: &slot{Index: idx(0)}}, map[string][]SlotValue{slotCurve: {{Text: "crypto//ecdh//X25519"}}}, "", assetFacts{Algorithm: "X25519", Operation: "key-agree"}, true},
+		{"ECDH over Curve448 is X448", cryptoBlock{Algorithm: "ECDH", Operation: "key-agree", CurveArg: &slot{Index: idx(0)}}, map[string][]SlotValue{slotCurve: lit(`'X448'`)}, "", assetFacts{Algorithm: "X448", Operation: "key-agree"}, true},
+		{"ECDSA over Curve25519 is not Ed25519", cryptoBlock{Algorithm: "ECDSA", Operation: "sign", CurveArg: &slot{Index: idx(0)}}, map[string][]SlotValue{slotCurve: {{Text: "crypto//ecdh//X25519"}}}, "", assetFacts{Algorithm: "ECDSA", Parameter: "Curve25519", Operation: "sign"}, true},
+		{"ECDH over two curves stays ECDH", cryptoBlock{Algorithm: "ECDH", Operation: "key-agree", CurveArg: &slot{Index: idx(0)}}, map[string][]SlotValue{slotCurve: {{Text: "crypto//ecdh//X25519"}, {Text: "crypto//ecdh//P256"}}}, "", assetFacts{Algorithm: "ECDH", Operation: "key-agree"}, true},
 		{"not_security", md5, map[string][]SlotValue{slotNotSecurity: lit("False")}, "", assetFacts{Algorithm: "MD5", Operation: "hash", NotSecurity: true}, true},
 		{"not_security with another value", md5, map[string][]SlotValue{slotNotSecurity: lit("True")}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
 		{"not_security of a name", md5, map[string][]SlotValue{slotNotSecurity: {{Text: "a.py//f//flag"}}}, "", assetFacts{Algorithm: "MD5", Operation: "hash"}, true},
@@ -100,7 +116,7 @@ var groupBlocks = cryptoBlocks{
 func cryptoMatch(id, file string, line, cond int, function string, slots map[string][]SlotValue) Match {
 	return Match{
 		Signature: Signature{ID: id, Product: id, Tags: []string{"cryptography"}}, FilePath: file, Line: line, Column: 1,
-		Language: "python", Callee: id + "//call", Function: function, Condition: cond, Slots: slots,
+		Language: "python", ConditionLanguage: "python", Callee: id + "//call", Function: function, Condition: cond, Slots: slots,
 	}
 }
 
@@ -159,7 +175,27 @@ func TestAssetOccurrencesHaveNoCap(t *testing.T) {
 	assert.Len(t, c.CryptoAssets[0].Occurrences, 30)
 }
 
-func TestCapabilityOfTodayIsUnchanged(t *testing.T) {
+func TestX25519HasOneAssetInEachSpelling(t *testing.T) {
+	ecdh, ok := assetOf(Match{Slots: map[string][]SlotValue{slotCurve: {{Text: "crypto//ecdh//X25519"}}}}, cryptoBlock{Algorithm: "ECDH", Operation: "key-agree", CurveArg: &slot{Index: idx(0)}})
+	require.True(t, ok)
+	x25519, ok := assetOf(Match{}, cryptoBlock{Algorithm: "X25519", Operation: "key-agree"})
+	require.True(t, ok)
+	assert.Equal(t, x25519, ecdh)
+	for _, name := range rules.Profiles() {
+		p, err := rules.ProfileNamed(name)
+		require.NoError(t, err)
+		a := p.Judge(rules.Use{Algorithm: ecdh.Algorithm, Parameter: ecdh.Parameter, Operation: ecdh.Operation})
+		b := p.Judge(rules.Use{Algorithm: x25519.Algorithm, Parameter: x25519.Parameter, Operation: x25519.Operation})
+		assert.Equal(t, b.Rule, a.Rule, name)
+		assert.Equal(t, b.Status, a.Status, name)
+	}
+}
+
+// TestCryptoBlocksChangeNoCapabilityField checks that a crypto block adds
+// crypto assets and changes no other field of a capability.
+// TestCapabilitiesOfTheFixturesAreUnchanged pins the capabilities of the
+// fixtures to the output of origin/v2.
+func TestCryptoBlocksChangeNoCapabilityField(t *testing.T) {
 	var ms []Match
 	for i := 1; i <= 25; i++ {
 		ms = append(ms, cryptoMatch("crypto.rsa", fmt.Sprintf("f%d.py", i%3), i, i%2, "", map[string][]SlotValue{slotKeySize: lit("2048")}))

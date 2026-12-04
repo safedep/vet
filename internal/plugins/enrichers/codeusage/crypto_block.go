@@ -218,6 +218,25 @@ func (b cryptoBlock) validateEffective() error {
 	return errors.New("crypto block: a condition with a crypto block needs an algorithm or a parser")
 }
 
+// checksParsedArgs rejects a block with a parser and a default algorithm
+// on a condition that does not check the parse slot with an args list.
+// With the check, the call matches only for the strings of the algorithm,
+// so a string that the parser cannot read never gets the default.
+func (b cryptoBlock) checksParsedArgs(raw any) error {
+	if b.Parse == nil || b.Algorithm == "" {
+		return nil
+	}
+	cm, _ := raw.(map[string]any)
+	args, _ := cm["args"].([]any)
+	for _, a := range args {
+		am, _ := a.(map[string]any)
+		if i, ok := am["index"].(int); ok && b.Parse.Slot.Index != nil && i == *b.Parse.Slot.Index {
+			return nil
+		}
+	}
+	return errors.New("crypto block: a parser with a default algorithm needs an args check of the parse slot")
+}
+
 // takeCryptoBlocks takes the crypto keys out of a raw signature entry and
 // returns its blocks. The entry then decodes as a call graph signature.
 func takeCryptoBlocks(raw map[string]any, blocks cryptoBlocks) error {
@@ -259,13 +278,13 @@ func takeCryptoBlocks(raw map[string]any, blocks cryptoBlocks) error {
 	for lang, l := range languages {
 		lm, _ := l.(map[string]any)
 		conds, _ := lm["conditions"].([]any)
-		for i := range conds {
+		for i, c := range conds {
 			cond, ok := blocks[blockKey{id: id, language: lang, condition: i}]
 			if !ok && !hasSig {
 				continue
 			}
 			eff := sig.with(cond)
-			if err := eff.validateEffective(); err != nil {
+			if err := errors.Join(eff.validateEffective(), eff.checksParsedArgs(c)); err != nil {
 				return fmt.Errorf("signature %s, %s condition %d: %w", id, lang, i, err)
 			}
 		}

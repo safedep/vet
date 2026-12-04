@@ -17,11 +17,12 @@ type condition = callgraphv1.Signature_LanguageMatcher_SignatureCondition
 type signatureMatcher struct {
 	matcher *callgraph.SignatureMatcher
 	blocks  cryptoBlocks
-	// conditions maps a condition of a loaded signature to its index in
-	// the conditions of its language. The matcher returns the pointer of
-	// the loaded condition. TestExplicitConditionWinsOverAWildcard fails if
-	// a new safedep/code copies it.
-	conditions map[*condition]int
+	// conditions maps a condition of a loaded signature to its language
+	// key and its index in the conditions of that language. The matcher
+	// returns the pointer of the loaded condition.
+	// TestExplicitConditionWinsOverAWildcard fails if a new safedep/code
+	// copies it.
+	conditions map[*condition]choice
 }
 
 func newSignatureMatcher(set *signatureSet) (*signatureMatcher, error) {
@@ -29,19 +30,21 @@ func newSignatureMatcher(set *signatureSet) (*signatureMatcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	conds := map[*condition]int{}
+	conds := map[*condition]choice{}
 	for _, s := range set.signatures {
-		for _, l := range s.GetLanguages() {
+		for language, l := range s.GetLanguages() {
 			for i, c := range l.GetConditions() {
-				conds[c] = i
+				conds[c] = choice{language: language, index: i, wildcard: strings.HasSuffix(c.GetValue(), "*")}
 			}
 		}
 	}
 	return &signatureMatcher{matcher: m, blocks: set.blocks, conditions: conds}, nil
 }
 
-// choice is the condition that gives the crypto block of a match.
+// choice is the condition that gives the crypto block of a match: its
+// language key and its index in the conditions of that language.
 type choice struct {
+	language string
 	index    int
 	wildcard bool
 }
@@ -57,26 +60,25 @@ func (c choice) better(o choice) bool {
 }
 
 func (s *signatureMatcher) choiceOf(c *condition) choice {
-	i, ok := s.conditions[c]
-	if !ok {
-		i = -1
+	if ch, ok := s.conditions[c]; ok {
+		return ch
 	}
-	return choice{index: i, wildcard: strings.HasSuffix(c.GetValue(), "*")}
+	return choice{index: -1, wildcard: strings.HasSuffix(c.GetValue(), "*")}
 }
 
 // capture sets the condition and the slot values of a match from the
 // crypto block of the chosen condition. A match with no block keeps the
 // condition -1 and no slot.
 func (s *signatureMatcher) capture(m *Match, ch choice, args []callgraph.CallArgument) {
-	m.Condition, m.Slots = -1, nil
+	m.Condition, m.ConditionLanguage, m.Slots = -1, "", nil
 	if ch.index < 0 {
 		return
 	}
-	b, ok := s.blocks.effective(m.Signature.ID, m.Language, ch.index)
+	b, ok := s.blocks.effective(m.Signature.ID, ch.language, ch.index)
 	if !ok {
 		return
 	}
-	m.Condition = ch.index
+	m.Condition, m.ConditionLanguage = ch.index, ch.language
 	m.Slots = captureSlots(b, args)
 }
 

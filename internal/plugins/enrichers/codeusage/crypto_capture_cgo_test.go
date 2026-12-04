@@ -90,6 +90,28 @@ const captureSigs = `signatures:
               not_security: {slot: {keyword: usedforsecurity}, value: "False"}
     crypto:
       algorithm: SHA-1
+  - id: crypto.hmac
+    vendor: ""
+    product: HMAC
+    tags: [cryptography]
+    languages:
+      javascript:
+        match: any
+        conditions:
+          - type: call
+            value: crypto/createHmac
+            crypto:
+              hash_arg: {index: 0}
+      typescript:
+        match: any
+        conditions:
+          - type: call
+            value: crypto/createHmac
+            crypto:
+              hash_arg: {index: 1}
+    crypto:
+      algorithm: HMAC
+      operation: mac
 `
 
 // matchSource runs the capture signatures on one source file.
@@ -159,6 +181,7 @@ func TestMatchKeepsTheSlotValues(t *testing.T) {
 		{"javascript property", "a.js", js, 3, slotKeySize, []SlotValue{{Text: "2048", Literal: true}}},
 		{"java string", "A.java", java, 4, slotParse, []SlotValue{{Text: `"AES/ECB/PKCS5Padding"`, Literal: true}}},
 		{"python keyword flag", "h.py", sha1, 3, slotNotSecurity, []SlotValue{{Text: "False", Literal: true}}},
+		{"typescript takes the javascript block", "a.ts", js, 3, slotKeySize, []SlotValue{{Text: "2048", Literal: true}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -172,13 +195,64 @@ func TestMatchKeepsTheSlotValues(t *testing.T) {
 		for _, c := range []struct {
 			file, src string
 			line      int
-		}{{"a.py", py, 6}, {"a.go", goSrc, 11}} {
+			want      []SlotValue
+		}{
+			{"a.py", py, 6, []SlotValue{{Text: "a.py//make//size"}}},
+			{"a.go", goSrc, 11, []SlotValue{{Text: "a.go//gen//bits"}}},
+		} {
 			m := matchAt(t, matchSource(t, c.file, c.src), c.line)
-			for _, v := range m.Slots[slotKeySize] {
-				assert.False(t, v.Literal, "%s:%d: %+v", c.file, c.line, v)
-			}
+			assert.Equal(t, c.want, m.Slots[slotKeySize], "%s:%d", c.file, c.line)
+			blocks, err := readSignatures(fstest.MapFS{"cryptography/t.yaml": {Data: []byte(captureSigs)}})
+			require.NoError(t, err)
+			assets := group([]Match{m}, blocks.blocks)["crypto.rsa"].CryptoAssets
+			require.Len(t, assets, 1)
+			assert.Empty(t, assets[0].Parameter, "a parameter gives no key size")
 		}
 	})
+}
+
+func TestMatchTakesTheBlockOfTheMatchedLanguage(t *testing.T) {
+	js := "const crypto = require('crypto');\nfunction k() {\n  return crypto.createHmac('sha1', 'sha256');\n}\n"
+	ts := "import * as crypto from 'crypto';\nfunction k() {\n  return crypto.createHmac('sha1', 'sha256');\n}\n"
+	jsMatch := matchAt(t, matchSource(t, "a.js", js), 3)
+	assert.Equal(t, "javascript", jsMatch.ConditionLanguage)
+	assert.Equal(t, []SlotValue{{Text: "'sha1'", Literal: true}}, jsMatch.Slots[slotHash])
+
+	tsMatch := matchAt(t, matchSource(t, "a.ts", ts), 3)
+	assert.Equal(t, "typescript", tsMatch.Language)
+	assert.Equal(t, "typescript", tsMatch.ConditionLanguage, "a signature with its own typescript key keeps its own blocks")
+	assert.Equal(t, []SlotValue{{Text: "'sha256'", Literal: true}}, tsMatch.Slots[slotHash])
+
+	rsa := "import * as crypto from 'crypto';\nfunction k() {\n  crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });\n}\n"
+	m := matchAt(t, matchSource(t, "b.ts", rsa), 3)
+	assert.Equal(t, "javascript", m.ConditionLanguage, "a typescript file under a javascript-only signature takes the javascript block")
+	set, err := readSignatures(fstest.MapFS{"cryptography/t.yaml": {Data: []byte(captureSigs)}})
+	require.NoError(t, err)
+	assets := group([]Match{m}, set.blocks)["crypto.rsa"].CryptoAssets
+	require.Len(t, assets, 1)
+	assert.Equal(t, "RSA-2048", assets[0].Label())
+	assert.Equal(t, "keygen", assets[0].Operation)
+}
+
+func TestChoiceBetter(t *testing.T) {
+	explicit := func(i int) choice { return choice{index: i} }
+	wildcard := func(i int) choice { return choice{index: i, wildcard: true} }
+	cases := []struct {
+		name string
+		c, o choice
+		want bool
+	}{
+		{"explicit over a wildcard before it", explicit(1), wildcard(0), true},
+		{"explicit over a wildcard after it", explicit(0), wildcard(1), true},
+		{"a wildcard never wins over explicit", wildcard(0), explicit(1), false},
+		{"of two explicit, the first wins", explicit(0), explicit(1), true},
+		{"of two explicit, a later one loses", explicit(2), explicit(1), false},
+		{"of two wildcards, the first wins", wildcard(0), wildcard(3), true},
+		{"a condition does not beat itself", explicit(1), explicit(1), false},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, c.c.better(c.o), c.name)
+	}
 }
 
 func TestMatchKeepsTheFunction(t *testing.T) {
@@ -222,7 +296,8 @@ func TestMatchWithNoBlockHasNoSlots(t *testing.T) {
 
 func TestStoredArtifactRoundTrips(t *testing.T) {
 	in := fileResult{Matches: []Match{{
-		Signature: Signature{ID: "crypto.rsa"}, FilePath: "a.py", Line: 4, Function: "Signer.sign", Condition: 2,
+		Signature: Signature{ID: "crypto.rsa"}, FilePath: "a.ts", Language: "typescript", Line: 4, Function: "Signer.sign",
+		Condition: 2, ConditionLanguage: "javascript",
 		Slots: map[string][]SlotValue{slotKeySize: {{Text: "2048", Literal: true}, {Text: "a.py//make//n"}}},
 	}, {Signature: Signature{ID: "crypto.md5"}, FilePath: "a.py", Line: 9, Condition: -1}}}
 	b, err := json.Marshal(in)

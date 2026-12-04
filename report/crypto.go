@@ -11,7 +11,9 @@ import (
 // CryptoAsset is one algorithm with its parameter, hash, mode, padding and
 // operation, as the code of the target uses it.
 type CryptoAsset struct {
-	Algorithm string `json:"algorithm"`
+	// Algorithm is empty when vet does not know it, as for
+	// hashlib.new(name).
+	Algorithm string `json:"algorithm,omitempty"`
 	// Parameter is the key size, the curve or the parameter set, as 2048,
 	// P-256 or ML-KEM-768. It is empty when vet does not know the value.
 	Parameter string `json:"parameter,omitempty"`
@@ -76,8 +78,11 @@ var (
 )
 
 // Label names the asset for a person, as "RSA-2048", "ECDSA P-256",
-// "AES-256-GCM" or "RSA (size ?)".
+// "AES-256-GCM", "RSA (size ?)" or "unknown algorithm".
 func (a *CryptoAsset) Label() string {
+	if a.Algorithm == "" {
+		return "unknown algorithm"
+	}
 	label := a.Algorithm
 	switch {
 	case a.Parameter == "" && sizedAlgorithms[a.Algorithm]:

@@ -55,3 +55,12 @@ func KeyBits(parameter string) int {
 	}
 	return n
 }
+
+// keyAgreementCurves are the curves of RFC 7748. ECDH over one of them is
+// the algorithm of the curve, so X25519 is one asset in every spelling.
+var keyAgreementCurves = map[string]string{"Curve25519": "X25519", "Curve448": "X448"}
+
+// KeyAgreementOfCurve returns the algorithm of ECDH over a curve when the
+// curve fixes it, as X25519 for Curve25519, and "" for any other curve.
+// A signature over Curve25519 is not Ed25519, so only ECDH reads it.
+func KeyAgreementOfCurve(curve string) string { return keyAgreementCurves[curve] }

@@ -143,6 +143,7 @@ func TestCryptoBlockRejectsAnUnknownParser(t *testing.T) {
 	for _, p := range cryptoParsers {
 		ok := strings.Replace(cryptoSig, "              key_size: {index: 1, keyword: key_size}\n",
 			"              parse: {slot: {index: 0}, parser: "+p+"}\n", 1)
+		ok = strings.Replace(ok, "rsa.generate_private_key\n", "rsa.generate_private_key\n            args: [{index: 0, values: [\"65537\"]}]\n", 1)
 		_, err := readCrypto(t, ok)
 		assert.NoError(t, err, p)
 	}
@@ -188,4 +189,38 @@ func TestEmbeddedSignaturesStillLoad(t *testing.T) {
 	for _, s := range set.signatures {
 		assert.NotContains(t, s.String(), "crypto:", s.GetId())
 	}
+}
+
+// TestParseWithADefaultAlgorithmNeedsArgs keeps a default algorithm from a
+// string that the parser cannot read: the condition must check the parse
+// slot with an args list, so the call matches only for the strings of the
+// algorithm.
+func TestParseWithADefaultAlgorithmNeedsArgs(t *testing.T) {
+	sig := func(args string) string {
+		return `signatures:
+  - id: crypto.aes
+    vendor: ""
+    product: AES
+    tags: [cryptography]
+    languages:
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: javax.crypto.Cipher.getInstance
+` + args + `            crypto:
+              parse: {slot: {index: 0}, parser: jca-transformation}
+    crypto:
+      algorithm: AES
+`
+	}
+	_, err := readCrypto(t, sig(""))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "args")
+
+	_, err = readCrypto(t, sig("            args: [{index: 1, values: [\"\\\"AES\\\"\"]}]\n"))
+	assert.Error(t, err, "the args entry must check the index of the parse slot")
+
+	_, err = readCrypto(t, sig("            args: [{index: 0, values: [\"\\\"AES\\\"\", \"\\\"AES/GCM/NoPadding\\\"\"]}]\n"))
+	assert.NoError(t, err)
 }

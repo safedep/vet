@@ -164,9 +164,10 @@ func allUses() []Use {
 	return out
 }
 
-// weakerSets are the parameter sets that the NSA advisory does not
-// approve: page 6 asks for ML-KEM-1024 and ML-DSA-87.
-var weakerSets = []string{"ML-KEM-512", "ML-KEM-768", "ML-DSA-44", "ML-DSA-65"}
+// weakerSets are the parameter sets and curves that the NSA advisory does
+// not approve: page 6 asks for ML-KEM-1024 and ML-DSA-87, and page 1 lists
+// curves other than P-384 and P-521 as not approved.
+var weakerSets = []string{"ML-KEM-512", "ML-KEM-768", "ML-DSA-44", "ML-DSA-65", "P-192", "P-224", "P-256", "X25519", "Curve25519", "Ed25519"}
 
 func TestNoNSAFixNamesAWeakerParameterSet(t *testing.T) {
 	p, err := ProfileNamed(nsa)

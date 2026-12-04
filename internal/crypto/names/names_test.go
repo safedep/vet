@@ -234,3 +234,17 @@ func TestIsOperation(t *testing.T) {
 		assert.False(t, IsOperation(op), op)
 	}
 }
+
+func TestKeyAgreementOfCurve(t *testing.T) {
+	cases := map[string]string{
+		"Curve25519": "X25519",
+		"Curve448":   "X448",
+		"P-256":      "",
+		"P-384":      "",
+		"X25519":     "",
+		"":           "",
+	}
+	for curve, want := range cases {
+		assert.Equal(t, want, KeyAgreementOfCurve(curve), curve)
+	}
+}

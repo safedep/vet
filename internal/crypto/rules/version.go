@@ -3,7 +3,7 @@ package rules
 // Version is the version of the rule data. Raise it with each change to a
 // YAML file of this package. The report names it, so a reader knows which
 // rules judged a scan.
-const Version = 2
+const Version = 3
 
 // Hashes holds the hash of the rule data at each version.
 // TestRulesVersionMatchesTheData fails when the data does not give the
@@ -11,4 +11,5 @@ const Version = 2
 var Hashes = map[int]string{
 	1: "22358f832430d0f9b83d52201322df57c072724b00c2be5ccfca62730602fb4c",
 	2: "77a7c876bb442f6ffe58116d8f1edf9633579b282912b71fdbb6dcd08aaeee4e",
+	3: "f9109cade1f2ed6d6a6575ab793bcd9bf6afc275fb5627f569288b22dad01763",
 }

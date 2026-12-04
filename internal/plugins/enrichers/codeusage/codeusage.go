@@ -89,9 +89,14 @@ type Match struct {
 	// as Signer.sign. It is empty at the top level of a file.
 	Function string `json:",omitempty"`
 	// Condition is the index of the condition that gives the crypto
-	// block, in the conditions of the language of the signature. It is -1
-	// with no block.
+	// block, in the conditions of ConditionLanguage. It is -1 with no
+	// block.
 	Condition int
+	// ConditionLanguage is the language key of the signature whose
+	// conditions matched. safedep/code gives a TypeScript file the
+	// javascript conditions of a signature with no typescript key, so it
+	// can differ from Language.
+	ConditionLanguage string `json:",omitempty"`
 	// Slots holds the raw values of the arguments that the crypto block
 	// names, by slot name.
 	Slots map[string][]SlotValue `json:",omitempty"`

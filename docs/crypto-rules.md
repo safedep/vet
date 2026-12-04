@@ -72,7 +72,7 @@ The tables come from the code. `make golden` writes them.
 
 <!-- crypto-rules:table:start -->
 
-Rules version: 2
+Rules version: 3
 
 | Profile | Title | Base | Rules |
 | --- | --- | --- | --- |

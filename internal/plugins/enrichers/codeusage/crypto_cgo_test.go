@@ -5,6 +5,7 @@ package codeusage
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/safedep/vet/v2/internal/golden"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -119,6 +121,20 @@ func (w wantAsset) String() string {
 	return s
 }
 
+// parseWant reads the want comment of a line. A line with "want:" that
+// does not have the form of a want line is an error, so a typo does not
+// skip a check.
+func parseWant(n int, text string) (wantAsset, bool, error) {
+	if !strings.Contains(text, "want:") {
+		return wantAsset{}, false, nil
+	}
+	m := wantLine.FindStringSubmatch(text)
+	if m == nil {
+		return wantAsset{}, true, fmt.Errorf("line %d: %q is not want: <algorithm> <parameter or ?> <operation> [root]", n, text)
+	}
+	return wantAsset{line: n, algorithm: m[1], parameter: m[2], operation: m[3], root: m[4] != ""}, true, nil
+}
+
 // wantLines reads the want lines of a fixture.
 func wantLines(t *testing.T, path string) []wantAsset {
 	t.Helper()
@@ -128,8 +144,10 @@ func wantLines(t *testing.T, path string) []wantAsset {
 	var out []wantAsset
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
-		if m := wantLine.FindStringSubmatch(sc.Text()); m != nil {
-			out = append(out, wantAsset{line: n, algorithm: m[1], parameter: m[2], operation: m[3], root: m[4] != ""})
+		w, found, err := parseWant(n, sc.Text())
+		assert.NoError(t, err, path)
+		if found && err == nil {
+			out = append(out, w)
 		}
 	}
 	require.NoError(t, sc.Err())
@@ -188,19 +206,52 @@ func TestCryptoWantLines(t *testing.T) {
 }
 
 func TestWantLineSyntax(t *testing.T) {
-	cases := map[string][]string{
-		"rsa.generate_private_key(65537, 2048)  # want: RSA 2048 keygen": {"RSA", "2048", "keygen", ""},
-		"rsa.GenerateKey(rand.Reader, bits) // want: RSA ? keygen":       {"RSA", "?", "keygen", ""},
-		"x509 // want: RSA 2048 keygen root":                             {"RSA", "2048", "keygen", "root"},
-		"hashlib.md5(x)  # want: MD5":                                    nil,
+	cases := map[string]string{
+		"rsa.generate_private_key(65537, 2048)  # want: RSA 2048 keygen": "RSA 2048 keygen",
+		"rsa.GenerateKey(rand.Reader, bits) // want: RSA ? keygen":       "RSA ? keygen",
+		"x509 // want: RSA 2048 keygen root":                             "RSA 2048 keygen root",
+		"hashlib.md5(x)  # want: MD5":                                    "error",
+		"hashlib.md5(x)  # want: MD5 ? hash extra":                       "error",
+		"hashlib.md5(x)": "",
 	}
 	for line, want := range cases {
-		m := wantLine.FindStringSubmatch(line)
-		if want == nil {
-			assert.Nil(t, m, line)
-			continue
+		w, found, err := parseWant(7, line)
+		switch want {
+		case "":
+			assert.False(t, found, line)
+		case "error":
+			assert.True(t, found, line)
+			assert.Error(t, err, line)
+		default:
+			require.NoError(t, err, line)
+			assert.Equal(t, want, w.String(), line)
+			assert.Equal(t, 7, w.line)
 		}
-		require.NotNil(t, m, line)
-		assert.Equal(t, want, m[1:], line)
 	}
+}
+
+// TestCapabilitiesOfTheFixturesAreUnchanged pins the capabilities of the
+// crypto fixtures, with no crypto asset, to a golden file. The golden file
+// holds the output of origin/v2 at c005ff7e, so a crypto block that changes
+// a field of a capability of today fails here.
+func TestCapabilitiesOfTheFixturesAreUnchanged(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "crypto", "*"))
+	require.NoError(t, err)
+	blocks, err := signatureBlocks()
+	require.NoError(t, err)
+	got := map[string][]report.Capability{}
+	for _, path := range files {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		root := t.TempDir()
+		write(t, root, filepath.Base(path), string(data))
+		a, err := newAnalyzer(Options{})(context.Background(), root)
+		require.NoError(t, err)
+		caps := sortedCapabilities(group(a.Matches, blocks))
+		for i := range caps {
+			caps[i].CryptoAssets = nil
+		}
+		got[filepath.Base(path)] = caps
+	}
+	golden.AssertJSON(t, filepath.Join("testdata", "crypto-capabilities.golden.json"), got)
 }
