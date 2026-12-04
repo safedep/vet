@@ -20,8 +20,20 @@ var cryptoFunctions = map[string]cdx.CryptoFunction{
 // is other.
 var modes = map[string]cdx.CryptoAlgorithmMode{
 	"CBC": cdx.CryptoAlgorithmModeCBC, "ECB": cdx.CryptoAlgorithmModeECB, "CCM": cdx.CryptoAlgorithmModeCCM,
-	"GCM": cdx.CryptoAlgorithmModeGCM, "CFB": cdx.CryptoAlgorithmModeCFB, "OFB": cdx.CryptoAlgorithmModeOFB,
-	"CTR": cdx.CryptoAlgorithmModeCTR,
+	"GCM": cdx.CryptoAlgorithmModeGCM, "CFB": cdx.CryptoAlgorithmModeCFB, "CFB1": cdx.CryptoAlgorithmModeCFB,
+	"CFB8": cdx.CryptoAlgorithmModeCFB, "OFB": cdx.CryptoAlgorithmModeOFB, "CTR": cdx.CryptoAlgorithmModeCTR,
+}
+
+// aeModes make a block cipher an authenticated encryption, as the
+// CycloneDX registry gives the primitive ae for AES-GCM and AES-CCM.
+var aeModes = map[string]bool{"GCM": true, "CCM": true, "OCB": true, "EAX": true, "SIV": true, "GCM-SIV": true}
+
+// digestBits are the digest lengths of the hashes with one length. The
+// CycloneDX parameterSetIdentifier of a hash is its digest length.
+var digestBits = map[string]string{
+	"MD5": "128", "SHA-1": "160", "SHA-224": "224", "SHA-256": "256", "SHA-384": "384", "SHA-512": "512",
+	"SHA-512/224": "224", "SHA-512/256": "256", "SHA3-224": "224", "SHA3-256": "256", "SHA3-384": "384",
+	"SHA3-512": "512", "SHAKE128": "128", "SHAKE256": "256",
 }
 
 // paddings are the CycloneDX paddings of the canonical paddings of vet.
@@ -34,7 +46,7 @@ var paddings = map[string]cdx.CryptoPadding{
 // curves are the CycloneDX elliptic curve ids of the canonical curves of
 // vet, from the enumeration of cryptography-defs.schema.json.
 var curves = map[string]string{
-	"P-224": "nist/P-224", "P-256": "nist/P-256", "P-384": "nist/P-384", "P-521": "nist/P-521",
+	"P-192": "nist/P-192", "P-224": "nist/P-224", "P-256": "nist/P-256", "P-384": "nist/P-384", "P-521": "nist/P-521",
 	"Curve25519": "other/Curve25519", "Curve448": "other/Curve448", "secp256k1": "secg/secp256k1",
 	"brainpoolP256r1": "brainpool/brainpoolP256r1", "brainpoolP384r1": "brainpool/brainpoolP384r1",
 	"brainpoolP512r1": "brainpool/brainpoolP512r1", "Ed25519": "other/Ed25519", "Ed448": "other/Ed448",
@@ -49,22 +61,66 @@ func assetComponent(c *report.Capability, a *report.CryptoAsset, profile string)
 		occurrences = append(occurrences, occurrence(o.Occurrence))
 	}
 	props := tagProperties(c)
-	if a.Library != "" {
-		props = append(props, cdx.Property{Name: "safedep:crypto:library", Value: a.Library})
+	add := func(name, value string) {
+		if value != "" {
+			props = append(props, cdx.Property{Name: name, Value: value})
+		}
+	}
+	add("safedep:crypto:library", a.Library)
+	add("safedep:crypto:hash", a.Hash)
+	if curve := assetCurve(a); curve != "" && curves[curve] == "" {
+		add("safedep:crypto:curve", curve)
 	}
 	if a.Status != "" {
-		props = append(props,
-			cdx.Property{Name: "safedep:crypto:status", Value: string(a.Status)},
-			cdx.Property{Name: "safedep:crypto:rule", Value: a.Rule},
-			cdx.Property{Name: "safedep:crypto:profile", Value: profile})
+		add("safedep:crypto:status", string(a.Status))
+		add("safedep:crypto:rule", a.Rule)
+		add("safedep:crypto:profile", profile)
 	}
 	return cdx.Component{
 		BOMRef: "xbom:" + c.ID + "/" + strings.ReplaceAll(a.Key(), "|", "/"),
-		Type:   cdx.ComponentTypeCryptographicAsset, Name: a.Label(),
+		Type:   cdx.ComponentTypeCryptographicAsset, Name: assetName(a),
 		CryptoProperties: &cdx.CryptoProperties{AssetType: cdx.CryptoAssetTypeAlgorithm, AlgorithmProperties: algorithmProperties(a)},
 		Evidence:         codeEvidence(occurrences),
 		Properties:       &props,
 	}
+}
+
+// assetName is the algorithm with the parameter, the mode and the hash
+// that vet knows, as RSA-2048, AES-256-GCM or HMAC-SHA-256. The parts
+// follow the order of the CycloneDX registry patterns. An asset with no
+// algorithm is unknown.
+func assetName(a *report.CryptoAsset) string {
+	if a.Algorithm == "" {
+		return "unknown"
+	}
+	parts := []string{a.Algorithm}
+	switch {
+	case a.Parameter == "":
+	case strings.HasPrefix(a.Parameter, a.Algorithm):
+		parts = []string{a.Parameter}
+	default:
+		parts = append(parts, a.Parameter)
+	}
+	for _, p := range []string{a.Mode, a.Hash} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, "-")
+}
+
+// assetCurve is the canonical curve of an asset, or "".
+func assetCurve(a *report.CryptoAsset) string {
+	if own := cryptonames.OwnCurve(a.Algorithm); own != "" {
+		if c, ok := cryptonames.Curve(own); ok {
+			return c
+		}
+		return own
+	}
+	if cryptonames.IsCurve(a.Parameter) {
+		return a.Parameter
+	}
+	return ""
 }
 
 // algorithmProperties are the CycloneDX facts of an asset: the primitive,
@@ -72,18 +128,13 @@ func assetComponent(c *report.Capability, a *report.CryptoAsset, profile string)
 // padding, the function and the security levels that vet knows.
 func algorithmProperties(a *report.CryptoAsset) *cdx.CryptoAlgorithmProperties {
 	p := &cdx.CryptoAlgorithmProperties{Primitive: primitive(a), AlgorithmFamily: assetFamily(a)}
-	curve := a.Parameter
-	if own := cryptonames.OwnCurve(a.Algorithm); own != "" {
-		curve = own
-		if c, ok := cryptonames.Curve(own); ok {
-			curve = c
-		}
-	}
-	switch id, ok := curves[curve]; {
-	case ok:
-		p.EllipticCurve = id
-	case a.Parameter != "" && !cryptonames.IsCurve(a.Parameter):
+	switch curve := assetCurve(a); {
+	case curve != "":
+		p.EllipticCurve = curves[curve]
+	case a.Parameter != "":
 		p.ParameterSetIdentifier = a.Parameter
+	default:
+		p.ParameterSetIdentifier = digestBits[a.Algorithm]
 	}
 	if a.Mode != "" {
 		p.Mode = cdx.CryptoAlgorithmModeOther
@@ -109,18 +160,21 @@ func algorithmProperties(a *report.CryptoAsset) *cdx.CryptoAlgorithmProperties {
 	return p
 }
 
-// primitive is the CycloneDX primitive of an asset. RSA and EC have one
-// for each operation.
+// primitive is the CycloneDX primitive of an asset. A block cipher in an
+// authenticated mode is ae. RSA and EC have one primitive for each
+// operation, and an RSA padding also names it.
 func primitive(a *report.CryptoAsset) cdx.CryptoPrimitive {
-	if p := cryptonames.Primitive(a.Algorithm); p != "" {
-		return cdx.CryptoPrimitive(p)
-	}
-	switch {
-	case a.Algorithm == "RSA" && (a.Operation == "sign" || a.Operation == "verify"):
+	signs := a.Operation == "sign" || a.Operation == "verify"
+	switch p := cdx.CryptoPrimitive(cryptonames.Primitive(a.Algorithm)); {
+	case p == cdx.CryptoPrimitiveBlockCipher && aeModes[a.Mode]:
+		return cdx.CryptoPrimitiveAE
+	case p != "":
+		return p
+	case a.Algorithm == "RSA" && (signs || a.Padding == "PSS"):
 		return cdx.CryptoPrimitiveSignature
 	case a.Algorithm == "RSA":
 		return cdx.CryptoPrimitivePKE
-	case a.Algorithm == "EC" && (a.Operation == "sign" || a.Operation == "verify"):
+	case a.Algorithm == "EC" && signs:
 		return cdx.CryptoPrimitiveSignature
 	case a.Algorithm == "EC" && a.Operation == "key-agree":
 		return cdx.CryptoPrimitiveKeyAgree

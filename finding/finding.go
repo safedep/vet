@@ -506,10 +506,28 @@ func Compare(a, b *Finding) int {
 	if c := cmp.Compare(b.Severity.Rank(), a.Severity.Rank()); c != 0 {
 		return c
 	}
+	if c := cmp.Compare(a.sortGroup(), b.sortGroup()); c != 0 {
+		return c
+	}
+	if a.Crypto != nil && b.Crypto != nil {
+		if c := cmp.Compare(slices.Index(CryptoStatuses(), a.Crypto.Status), slices.Index(CryptoStatuses(), b.Crypto.Status)); c != 0 {
+			return c
+		}
+	}
 	if c := cmp.Compare(a.ControlID, b.ControlID); c != 0 {
 		return c
 	}
 	return cmp.Compare(a.ID, b.ID)
+}
+
+// sortGroup is the control id, or the crypto family for each crypto
+// finding. The crypto findings of one severity then sort by status, the
+// most severe first, whatever their control ids.
+func (f *Finding) sortGroup() string {
+	if f.Crypto != nil {
+		return string(FamilyCrypto)
+	}
+	return f.ControlID
 }
 
 // Path returns the file of the finding: the path of its locus, else of its

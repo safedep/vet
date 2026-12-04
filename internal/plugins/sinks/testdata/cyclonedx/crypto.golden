@@ -43,7 +43,7 @@
         {
           "bom-ref": "xbom:crypto.by-name.hash//////hash/",
           "type": "cryptographic-asset",
-          "name": "unknown algorithm (hash)",
+          "name": "unknown",
           "properties": [
             {
               "name": "safedep:tag",
@@ -60,10 +60,6 @@
             {
               "name": "safedep:crypto:status",
               "value": "unknown"
-            },
-            {
-              "name": "safedep:crypto:rule",
-              "value": ""
             },
             {
               "name": "safedep:crypto:profile",
@@ -155,7 +151,7 @@
         {
           "bom-ref": "xbom:crypto.ecdsa/ECDSA/P-256////keygen/",
           "type": "cryptographic-asset",
-          "name": "ECDSA P-256",
+          "name": "ECDSA-P-256",
           "properties": [
             {
               "name": "safedep:tag",
@@ -335,6 +331,7 @@
             "assetType": "algorithm",
             "algorithmProperties": {
               "primitive": "hash",
+              "parameterSetIdentifier": "128",
               "algorithmFamily": "MD5",
               "cryptoFunctions": [
                 "digest"
@@ -394,7 +391,7 @@
         {
           "bom-ref": "xbom:crypto.rsa/RSA/////sign/",
           "type": "cryptographic-asset",
-          "name": "RSA (size ?)",
+          "name": "RSA",
           "properties": [
             {
               "name": "safedep:tag",
@@ -647,6 +644,7 @@
             "assetType": "algorithm",
             "algorithmProperties": {
               "primitive": "hash",
+              "parameterSetIdentifier": "256",
               "algorithmFamily": "SHA-2",
               "cryptoFunctions": [
                 "digest"

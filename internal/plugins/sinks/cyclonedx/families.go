@@ -33,12 +33,14 @@ var cdxFamilies = map[string]string{
 }
 
 // rsaFamilies are the RSA schemes of the registry, by operation and
-// padding. The registry has no family for RSA alone.
+// padding. PSS and OAEP name their scheme with no operation. The registry
+// has no family for RSA alone.
 var rsaFamilies = map[[2]string]string{
 	{"sign", "PSS"}: "RSASSA-PSS", {"verify", "PSS"}: "RSASSA-PSS",
 	{"sign", "PKCS1v15"}: "RSASSA-PKCS1", {"verify", "PKCS1v15"}: "RSASSA-PKCS1",
 	{"encrypt", "OAEP"}: "RSAES-OAEP", {"decrypt", "OAEP"}: "RSAES-OAEP",
 	{"encrypt", "PKCS1v15"}: "RSAES-PKCS1", {"decrypt", "PKCS1v15"}: "RSAES-PKCS1",
+	{"", "PSS"}: "RSASSA-PSS", {"", "OAEP"}: "RSAES-OAEP",
 }
 
 // assetFamily is the registry family of an asset, or "".
