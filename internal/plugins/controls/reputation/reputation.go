@@ -206,7 +206,7 @@ func capabilityFinding(c *report.Capability) finding.Finding {
 	name := cmp.Or(strings.TrimSpace(strings.Join([]string{c.Product, c.Service}, " ")), c.ID)
 	f := finding.ForApplication(finding.Meta{
 		ControlID: IDAIBOM, Family: info.Family, Severity: info.Severity,
-		Title: fmt.Sprintf("The change adds a call to %s", name), Description: cmp.Or(c.Description, info.Description),
+		Title: fmt.Sprintf("The change adds a use of %s", name), Description: cmp.Or(c.Description, info.Description),
 	}, ".", c.ID)
 	f.Change = model.ChangeAdded
 	if len(c.Occurrences) > 0 {
@@ -214,7 +214,7 @@ func capabilityFinding(c *report.Capability) finding.Finding {
 		f.Locus = &finding.Locus{Path: o.File, StartLine: o.Line, EndLine: o.Line}
 		f.Evidence = []finding.Evidence{{
 			Source:  "codeusage",
-			Summary: fmt.Sprintf("%d calls match the code signature %s, the first in %s at line %d.", len(c.Occurrences), c.ID, o.File, o.Line),
+			Summary: fmt.Sprintf("%d code sites match the code signature %s, the first in %s at line %d.", len(c.Occurrences), c.ID, o.File, o.Line),
 		}}
 	}
 	f.Remediation = &finding.Remediation{Summary: "Review the use of the AI capability against the AI policy of the project."}

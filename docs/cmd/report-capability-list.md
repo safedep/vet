@@ -1,6 +1,6 @@
 # vet report capability list
 
-List the AI and crypto capabilities of a saved scan, with each call site.
+List the AI and crypto capabilities of a saved scan, with each code site.
 
 ## Synopsis
 
@@ -12,7 +12,7 @@ vet report capability list [--tag TAG]... [--scan ID|FILE] [--state-dir DIR] [-o
 
 `vet report capability list` lists the capabilities of the last scan of the current directory: the
 AI SDKs, models and agent frameworks, and the cryptographic algorithms, protocols and certificates
-that the code calls. Each call site has its own row, so you can open each place in the code. The
+that the code calls. Each code site has its own row, so you can open each place in the code. The
 list shows AI first, then weak crypto, then the other crypto.
 
 A scan of a directory or of a git clone finds capabilities, unless `plugins.codeusage.enabled` is
