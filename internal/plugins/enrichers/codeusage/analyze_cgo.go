@@ -415,15 +415,43 @@ func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Ma
 				m := Match{
 					Signature: sig, FilePath: r.FilePath, Language: string(r.MatchedLanguageCode),
 					Line: int(ev.Site.StartLine), Column: int(ev.Site.StartColumn),
+					Callee: matchedCallee(ev, c.Condition.GetValue()),
 				}
-				if ev.Callee != nil {
-					m.Callee = ev.Callee.Namespace
+				if ev.Kind == callgraph.CallLiteral {
+					m.Kind = string(ev.Kind)
 				}
 				out = append(out, m)
 			}
 		}
 	}
 	return out, nil
+}
+
+// matchedCallee returns the callee of a matched call. A Java call on an
+// object of a declared type, as g.initialize(2048) after KeyPairGenerator g,
+// gives <type>//<method>, as java//security//KeyPairGenerator//initialize.
+func matchedCallee(ev callgraph.MatchedEvidence, condition string) string {
+	if ev.Callee == nil {
+		return ""
+	}
+	if len(ev.ReceiverTypes) == 0 {
+		return ev.Callee.Namespace
+	}
+	const sep = "//"
+	method := ev.Callee.Namespace
+	if i := strings.LastIndex(method, sep); i >= 0 {
+		method = method[i+len(sep):]
+	}
+	want := strings.ReplaceAll(condition, ".", sep)
+	prefix, wildcard := strings.CutSuffix(want, sep+"*")
+	// Of two or more types, the first that the condition names wins, else the first that the call graph lists.
+	for _, typ := range ev.ReceiverTypes {
+		callee := typ + sep + method
+		if callee == want || wildcard && strings.HasPrefix(callee, prefix+sep) {
+			return callee
+		}
+	}
+	return ev.ReceiverTypes[0] + sep + method
 }
 
 func languageOf(file string) string {

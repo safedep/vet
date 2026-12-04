@@ -469,3 +469,98 @@ func TestFilePluginReadsTheCallGraphOfTheIndex(t *testing.T) {
 	assert.NotContains(t, string(data), `"ModuleName":"openai"`, "the usage comes from the tree")
 	assert.Contains(t, string(data), `"ModuleName":"os"`, "the usage comes from the tree")
 }
+
+func TestMatchesGiveTheKindAndTheReceiverType(t *testing.T) {
+	const sigs = `signatures:
+  - id: t.tls
+    vendor: V
+    product: P
+    languages:
+      go:
+        match: any
+        conditions:
+          - type: call
+            value: crypto/tls/*
+  - id: t.keypair
+    vendor: V
+    product: P
+    languages:
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: java.security.KeyPairGenerator.getInstance
+          - type: call
+            value: java.security.KeyPairGenerator.initialize
+`
+	signatures, err := readSignatures(fstest.MapFS{"t/t.yaml": {Data: []byte(sigs)}})
+	require.NoError(t, err)
+	matcher, err := callgraph.NewSignatureMatcher(signatures)
+	require.NoError(t, err)
+
+	goLang, err := lang.NewGoLanguage()
+	require.NoError(t, err)
+	javaLang, err := lang.NewJavaLanguage()
+	require.NoError(t, err)
+
+	type match struct{ Callee, Kind string }
+	cases := []struct {
+		name string
+		lang core.Language
+		file string
+		src  string
+		want []match
+	}{
+		{
+			name: "go struct literal",
+			lang: goLang,
+			file: "main.go",
+			src:  "package main\n\nimport \"crypto/tls\"\n\nvar cfg = &tls.Config{MinVersion: tls.VersionTLS12}\n",
+			want: []match{{Callee: "crypto//tls//Config", Kind: "literal"}},
+		},
+		{
+			name: "go call",
+			lang: goLang,
+			file: "main.go",
+			src:  "package main\n\nimport \"crypto/tls\"\n\nfunc main() { tls.Dial(\"tcp\", \"a:443\", nil) }\n",
+			want: []match{{Callee: "crypto//tls//Dial"}},
+		},
+		{
+			name: "java call on a receiver of a declared type",
+			lang: javaLang,
+			file: "Keys.java",
+			src: "import java.security.KeyPairGenerator;\n\nclass Keys {\n  void make() throws Exception {\n" +
+				"    KeyPairGenerator g = KeyPairGenerator.getInstance(\"RSA\");\n    g.initialize(2048);\n  }\n}\n",
+			want: []match{
+				{Callee: "java//security//KeyPairGenerator//getInstance"},
+				{Callee: "java//security//KeyPairGenerator//initialize"},
+			},
+		},
+		{
+			name: "java receiver of two types takes the type that the condition names",
+			lang: javaLang,
+			file: "Keys.java",
+			src: "import java.security.KeyPairGenerator;\n\nclass Keys {\n  KeyPairGenerator g;\n  void make() {\n" +
+				"    { Foo g = new Foo(); g.initialize(2048); }\n  }\n}\n",
+			want: []match{{Callee: "java//security//KeyPairGenerator//initialize"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			tree, err := parser.ParseBytes(ctx, tc.lang, []byte(tc.src), parser.WithFileName(tc.file))
+			require.NoError(t, err)
+			t.Cleanup(tree.Close)
+			graph, err := callgraph.Build(ctx, tree)
+			require.NoError(t, err)
+
+			ms, err := matches(matcher, graph)
+			require.NoError(t, err)
+			var got []match
+			for _, m := range ms {
+				got = append(got, match{Callee: m.Callee, Kind: m.Kind})
+			}
+			assert.ElementsMatch(t, tc.want, got)
+		})
+	}
+}

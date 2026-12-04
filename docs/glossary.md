@@ -337,7 +337,8 @@ _Avoid_: pattern, rule (when you mean a signature)
 **Capability**:
 A behavior of the application that a signature finds, with each matched call as an **occurrence**.
 `report.Capability` and `report.Occurrence`. Its id is the signature id. Tags (`ai`, `cryptography`,
-`weak`) give it a capability kind: `ai`, `crypto` or `other`.
+`weak`) give it a capability kind: `ai`, `crypto` or `other`. The occurrence kind is `literal` for a Go
+composite literal, as `tls.Config{}`, and empty for a call.
 _Avoid_: feature, signature (when you mean the result)
 
 **xBOM**:
@@ -889,7 +890,7 @@ Some words name more than one thing in the code. Qualify them.
 | cooldown | the dependency cooldown of the `dependency-cooldown` control; the release cooldown of the action | dependency cooldown; release cooldown |
 | endpoint | the machine; a SafeDep service URL | endpoint; service URL |
 | key | package key; finding key; target key | the full term |
-| kind | scan, artifact, manifest, record, subject, inventory, capability, plugin and part kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
+| kind | scan, artifact, manifest, record, subject, inventory, capability, occurrence, plugin and part kinds; the label of a finding in a markdown report (`render.Kind`) | the full term |
 | mode | scan mode (`full`, `delta`); messaging mode (`--mode`) | scan mode or pull request mode; messaging mode |
 | report | the report stream; `plugin.Report`; a report format; the `cloud` report sink | the full term |
 | root | the roots of a dependency graph; `Artifact.Root`; an application root | graph root; target root; application root |

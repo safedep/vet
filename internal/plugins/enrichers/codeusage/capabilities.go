@@ -155,7 +155,7 @@ func group(matches []Match) map[string]*report.Capability {
 			}
 			out[s.ID] = c
 		}
-		o := report.Occurrence{File: m.FilePath, Line: m.Line, Column: m.Column, Language: m.Language, Callee: m.Callee}
+		o := report.Occurrence{File: m.FilePath, Line: m.Line, Column: m.Column, Language: m.Language, Callee: m.Callee, Kind: m.Kind}
 		if seen[key{s.ID, o}] {
 			continue
 		}

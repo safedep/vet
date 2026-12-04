@@ -506,6 +506,9 @@ type Occurrence struct {
 	// Callee is the name of the called function, as the call graph
 	// resolves it, such as openai//OpenAI.
 	Callee string `json:"callee,omitempty"`
+	// Kind is "literal" when the occurrence is a Go composite literal of
+	// the type, as tls.Config{}, and empty for a call.
+	Kind string `json:"kind,omitempty"`
 }
 
 // DiagnosticLevel is the level of a diagnostic.

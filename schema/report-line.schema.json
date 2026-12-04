@@ -974,6 +974,9 @@
         },
         "callee": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string"
         }
       },
       "type": "object",

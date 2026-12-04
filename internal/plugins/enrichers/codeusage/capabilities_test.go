@@ -138,6 +138,18 @@ func TestOneCallMatchesTwoSignatures(t *testing.T) {
 	assert.Len(t, caps["openai.sync"].Occurrences, 1, "each signature lists the call")
 }
 
+func TestOccurrenceKeepsTheKind(t *testing.T) {
+	sig := Signature{ID: "crypto.tls"}
+	caps := group([]Match{
+		{Signature: sig, FilePath: "a.go", Line: 5, Language: "go", Callee: "crypto//tls//Config", Kind: "literal"},
+		{Signature: sig, FilePath: "a.go", Line: 9, Language: "go", Callee: "crypto//tls//Dial"},
+	})
+	assert.Equal(t, []report.Occurrence{
+		{File: "a.go", Line: 5, Language: "go", Callee: "crypto//tls//Config", Kind: "literal"},
+		{File: "a.go", Line: 9, Language: "go", Callee: "crypto//tls//Dial"},
+	}, caps["crypto.tls"].Occurrences)
+}
+
 func TestCapabilitiesNeedGitInPullRequestMode(t *testing.T) {
 	la := &lineAnalyzer{}
 	_, err := NewWith(t.TempDir(), Options{BaseRef: "main"}, la.analyze).Capabilities(context.Background())
