@@ -2,9 +2,12 @@
 package scan
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/safedep/vet/v2/internal/app"
+	"github.com/safedep/vet/v2/internal/config"
 	"github.com/safedep/vet/v2/internal/runner"
 )
 
@@ -27,6 +30,10 @@ manifests), installed (the packages on disk, such as node_modules and
 site-packages) or all. A directory and a git URL default to declared, an
 image to all.
 
+--preset applies a set of config keys as a layer under the config file, the
+environment and the flags. --preset cbom makes a crypto inventory: the crypto
+profile nist-ir-8547, and no call to SafeDep.
+
 --base-ref compares the target with a git ref and reports only what the
 change adds. vet saves each scan, so "vet report show" renders it again
 with no new scan, and an interrupted scan continues on the next run.`,
@@ -34,7 +41,8 @@ with no new scan, and an interrupted scan continues on the next run.`,
   vet scan . --fail-on high           # Exit 1 on a high or critical finding
   vet scan . --policy default         # Apply the policy that vet policy init wrote
   vet scan . --base-ref origin/main   # Report only what the branch changes
-  vet scan /srv/app --packages installed  # Scan the packages on disk`,
+  vet scan /srv/app --packages installed  # Scan the packages on disk
+  vet scan . --preset cbom            # Make a crypto inventory with no call to SafeDep`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.Target = "."
@@ -51,6 +59,7 @@ with no new scan, and an interrupted scan continues on the next run.`,
 	f.StringVar(&o.Reach, "reach", "", "How far vet traces the code into a vulnerable package: off, import or function")
 	f.StringArrayVar(&o.Entrypoints, "entrypoint", nil, "Start the call graph search also at this function, as cmd/app/main.go:main. Repeatable")
 	f.BoolVar(&o.EntrypointsOnly, "entrypoints-only", false, "Start the call graph search only at the --entrypoint functions")
+	f.StringVar(&o.Preset, "preset", "", "Apply a set of config keys under the config file: "+strings.Join(config.PresetNames(), ", "))
 	o.RegisterFlags(c)
 	return c
 }

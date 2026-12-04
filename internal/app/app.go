@@ -135,6 +135,8 @@ func (a *App) setMode(mode, from string) error {
 // ConfigOptions are the local flags that change the config of a run.
 type ConfigOptions struct {
 	StateDir, CacheDir string
+	// Preset is the preset of vet scan --preset, or "".
+	Preset string
 }
 
 func (o ConfigOptions) dirKeys() []string {
@@ -155,7 +157,7 @@ func (a *App) Config(o ConfigOptions) (*config.Runtime, error) {
 	a.once.Do(func() {
 		b := a.opts.Bootstrap
 		b.ConfigFile = a.Globals.ConfigFile
-		b.StateDir, b.CacheDir = o.StateDir, o.CacheDir
+		b.StateDir, b.CacheDir, b.Preset = o.StateDir, o.CacheDir, o.Preset
 		if b.LookupEnv == nil {
 			b.LookupEnv = a.opts.LookupEnv
 		}

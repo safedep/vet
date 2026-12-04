@@ -148,6 +148,12 @@
   tier: P1
   guarantee: "vet report finding show ID -o json returns the whole finding, and an unknown id gives exit 2."
   labels: [finding]
+- id: scan/preset/cbom
+  title: "--preset cbom makes a crypto inventory with no call to SafeDep"
+  category: scan
+  tier: P1
+  guarantee: "vet scan --preset cbom sets the crypto profile nist-ir-8547 and makes no insights and no malysis call. A crypto profile in the config file wins over the preset. plugins.malysis.enabled: true in the config file keeps the malware check. An unknown preset exits 2 and names the presets."
+  labels: [scan, config, crypto]
 - id: scan/determinism/same-report-twice
   title: "the same scan gives the same report"
   category: scan

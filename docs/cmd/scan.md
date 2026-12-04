@@ -9,6 +9,7 @@ vet scan [TARGET] [--base-ref REF] [--fail-on SEVERITY|attacks] [--policy FILE|N
          [--report FORMAT=PATH]... [--strict] [--resume | --fresh] [--no-cache]
          [--exclude GLOB]... [--packages declared|installed|all] [--cooldown-days N]
          [--reach off|import|function] [--entrypoint PATH:FUNCTION]... [--entrypoints-only]
+         [--preset cbom]
          [--state-dir DIR] [--cache-dir DIR] [--ephemeral]
          [-o table|plain|json|jsonl|sarif|markdown|cyclonedx|gitlab|bitbucket]
 ```
@@ -91,6 +92,25 @@ parses only the files that changed. vet parses the code while it waits for SafeD
 not in the report, and a diagnostic counts these files and tells how to give the analysis more time.
 `plugins.codeusage.enabled: false` turns off all code analysis. The code analysis needs a vet build with CGO. A static build scans with no code
 analysis.
+
+`--preset NAME` applies a set of config keys as one layer. The layer sits above the defaults and
+below the managed file, the config file, the environment and the flags, so each of them can change a
+key of the preset. `vet config show --origin` names the layer as `preset NAME`. A key that the
+managed file locks keeps the value of the managed file. An unknown preset exits with code 2 and names
+the presets. The one preset is `cbom`, a crypto inventory:
+
+| Key | Value |
+| --- | --- |
+| `plugins.crypto.options.profile` | `nist-ir-8547` |
+| `plugins.insights.enabled` | `false` |
+| `plugins.malysis.enabled` | `false` |
+| `plugins.actionrefs.enabled` | `false` |
+| `plugins.codeusage.options.reach` | `off` |
+| `plugins.codeusage.options.symbols_update` | `false` |
+
+With `--preset cbom`, vet calls no SafeDep service, so the vulnerability, license and malware
+controls find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
+check.
 
 vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
 SafeDep Threat Intel for its malware analysis. `plugins.insights.enabled: false` and
@@ -189,6 +209,7 @@ vet scan . --base-ref origin/main --report sarif=vet.sarif
 vet scan . --policy vet-policy.yml -o json
 vet scan oci://alpine:3.20 --ephemeral
 vet scan /srv/app --packages installed
+vet scan . --preset cbom
 vet scan pkg:npm/left-pad@1.3.0 -o jsonl
 ```
 

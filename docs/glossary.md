@@ -642,8 +642,13 @@ A completed scan that `vet report` commands read by id, by `last`, or from a sca
 _Avoid_: saved report (when you mean the scan)
 
 **Config layer**:
-One origin of a config value: `default`, `managed`, `file`, `env` or `flag`, from lowest to highest.
-`config.Layer`. Only one file layer applies.
+One origin of a config value: `default`, `preset`, `managed`, `file`, `env` or `flag`, from lowest to
+highest. `config.Layer`. Only one file layer applies.
+
+**Preset**:
+A built-in set of config keys that `vet scan --preset NAME` applies as the `preset` config layer, as
+`cbom`. `config.Preset`, listed by `config.Presets`. Each higher layer can change a key of the preset.
+_Avoid_: profile (a crypto profile or the SafeDep credential profile)
 
 **Option source**:
 The config layer that set a plugin option, with the file base name, the variable or the flag, as

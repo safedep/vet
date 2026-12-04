@@ -19,6 +19,9 @@ type Layer string
 
 const (
 	LayerDefault Layer = "default"
+	// LayerPreset is the preset of vet scan --preset. It sits above the
+	// defaults and below each other layer.
+	LayerPreset  Layer = "preset"
 	LayerManaged Layer = "managed"
 	LayerFile    Layer = "file"
 	LayerEnv     Layer = "env"
@@ -104,6 +107,8 @@ type LoadOptions struct {
 	// TrustManaged checks the owner of the managed file and its directories.
 	// It defaults to ManagedFileTrusted.
 	TrustManaged func(path string) bool
+	// Preset is the preset of vet scan --preset, or "".
+	Preset string
 }
 
 // Loaded is the effective config and how vet built it.
@@ -140,6 +145,11 @@ func Load(opts LoadOptions) (*Loaded, error) {
 	}
 
 	l := &Loaded{Origins: &Origins{byKey: map[string]Origin{}}, Locked: map[string]bool{}, plugins: newPluginSet(opts.Plugins)}
+	if opts.Preset != "" {
+		if err := l.applyPreset(tree, opts.Preset); err != nil {
+			return nil, err
+		}
+	}
 
 	path, layer, err := pickFile(opts)
 	if err != nil {

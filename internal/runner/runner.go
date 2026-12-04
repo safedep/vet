@@ -75,6 +75,8 @@ type Options struct {
 	EntrypointsOnly bool
 	// Packages is the --packages value, or empty.
 	Packages string
+	// Preset is the --preset value of vet scan, or empty.
+	Preset string
 
 	Strict  bool
 	Resume  bool
@@ -236,7 +238,7 @@ func cryptoDiagnostics(info *report.CryptoInfo, code bool) []*report.Diagnostic 
 // error that sets the exit code: nil, a failed gate, a stop on a signal or
 // a runtime error.
 func Scan(ctx context.Context, a *app.App, o Options) error {
-	rt, err := a.Config(app.ConfigOptions{StateDir: o.State.StateDir, CacheDir: o.State.CacheDir})
+	rt, err := a.Config(app.ConfigOptions{StateDir: o.State.StateDir, CacheDir: o.State.CacheDir, Preset: o.Preset})
 	if err != nil {
 		return err
 	}

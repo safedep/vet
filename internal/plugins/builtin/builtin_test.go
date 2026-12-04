@@ -73,3 +73,21 @@ func TestEnabledUsesTheBuiltInStateWhenNoLayerSetsIt(t *testing.T) {
 	}
 	assert.Panics(t, func() { Enabled(&cfg, "nosuch") }, "a caller names a built-in plugin")
 }
+
+func TestPresetKeysAreKnownKeys(t *testing.T) {
+	for _, p := range config.Presets() {
+		t.Run(p.Name, func(t *testing.T) {
+			l, err := config.Load(config.LoadOptions{Preset: p.Name, LookupEnv: func(string) (string, bool) { return "", false }, Plugins: ConfigPlugins()})
+			require.NoError(t, err)
+			assert.Empty(t, l.Warnings)
+			for key := range p.Keys {
+				assert.Equal(t, config.Origin{Layer: config.LayerPreset, Source: p.Name}, l.Origins.Of(key), key)
+			}
+			for _, pl := range Plugins() {
+				if pl.Check != nil {
+					assert.NoError(t, pl.Check(plugin.MapConfig(l.Config.PluginOptions(pl.Name))), "the preset gives valid options of %s", pl.Name)
+				}
+			}
+		})
+	}
+}
