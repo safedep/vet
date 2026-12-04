@@ -31,22 +31,22 @@ import (
 )
 
 func All(key []byte) {
-	md5.Sum(key)                   // want: MD5 ? hash
-	sha1.Sum(key)                  // want: SHA-1 ? hash
-	sha256.Sum256(key)             // want: SHA-256 ? hash
-	sha512.Sum512(key)             // want: SHA-512 ? hash
-	sha3.New256()                  // want: SHA3-256 ? hash
-	hmac.New(sha256.New, key)      // want: HMAC ? mac
-	block, _ := aes.NewCipher(key) // want: AES ? ?
-	cipher.NewGCM(block)           // want: AES ? ?
-	des.NewTripleDESCipher(key)    // want: 3DES ? ?
-	des.NewCipher(key)             // want: DES ? ?
-	rc4.NewCipher(key)             // want: RC4 ? ?
-	chacha20poly1305.New(key)      // want: ChaCha20-Poly1305 ? ?
-	rsa.GenerateKey(rand.Reader, 2048)
-	ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	ed25519.GenerateKey(rand.Reader)
-	ecdh.X25519().GenerateKey(rand.Reader)
+	md5.Sum(key)                                    // want: MD5 ? hash
+	sha1.Sum(key)                                   // want: SHA-1 ? hash
+	sha256.Sum256(key)                              // want: SHA-256 ? hash
+	sha512.Sum512(key)                              // want: SHA-512 ? hash
+	sha3.New256()                                   // want: SHA3-256 ? hash
+	hmac.New(sha256.New, key)                       // want: HMAC ? mac
+	block, _ := aes.NewCipher(key)                  // want: AES ? ?
+	cipher.NewGCM(block)                            // want: AES ? ?
+	des.NewTripleDESCipher(key)                     // want: 3DES ? ?
+	des.NewCipher(key)                              // want: DES ? ?
+	rc4.NewCipher(key)                              // want: RC4 ? ?
+	chacha20poly1305.New(key)                       // want: ChaCha20-Poly1305 ? ?
+	rsa.GenerateKey(rand.Reader, 2048)              // want: RSA 2048 keygen
+	ecdsa.GenerateKey(elliptic.P256(), rand.Reader) // want: ECDSA P-256 keygen
+	ed25519.GenerateKey(rand.Reader)                // want: Ed25519 ? keygen
+	ecdh.X25519().GenerateKey(rand.Reader)          // want: X25519 ? ?
 	pbkdf2.Key(key, key, 4096, 32, sha256.New)
 	bcrypt.GenerateFromPassword(key, bcrypt.DefaultCost)
 	scrypt.Key(key, key, 32768, 8, 1, 32)

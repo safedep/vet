@@ -17,28 +17,39 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key"
+            crypto: {operation: keygen, key_size: {index: 1, keyword: key_size}}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.padding.OAEP"
+            crypto: {padding: OAEP}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.padding.PSS"
+            crypto: {padding: PSS}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.padding.PKCS1v15"
+            crypto: {padding: PKCS1v15}
           - type: call
             value: "Crypto.PublicKey.RSA.generate"
+            crypto: {operation: keygen, key_size: {index: 0, keyword: bits}}
           - type: call
             value: "Crypto.PublicKey.RSA.import_key"
           - type: call
             value: "Crypto.Cipher.PKCS1_OAEP.new"
+            crypto: {padding: OAEP}
           - type: call
             value: "Crypto.Signature.pkcs1_15.new"
+            crypto: {padding: PKCS1v15}
           - type: call
             value: "Crypto.Signature.pss.new"
+            crypto: {padding: PSS}
           - type: call
             value: "rsa.newkeys"
+            crypto: {operation: keygen, key_size: {index: 0, keyword: nbits}}
           - type: call
             value: "rsa.encrypt"
+            crypto: {operation: encrypt}
           - type: call
             value: "rsa.sign"
+            crypto: {operation: sign, hash_arg: {index: 2, keyword: hash_method}}
       javascript:
         match: any
         conditions:
@@ -47,33 +58,41 @@ signatures:
             args:
               - index: 0
                 values: ["\"rsa\"", "'rsa'", "\"RSA\"", "'RSA'", "\"rsa-pss\"", "'rsa-pss'", "\"RSA-PSS\"", "'RSA-PSS'"]
+            crypto: {operation: keygen, key_size: {index: 1, property: modulusLength}}
           - type: call
             value: "crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"rsa\"", "'rsa'", "\"RSA\"", "'RSA'", "\"rsa-pss\"", "'rsa-pss'", "\"RSA-PSS\"", "'RSA-PSS'"]
+            crypto: {operation: keygen, key_size: {index: 1, property: modulusLength}}
           - type: call
             value: "node:crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"rsa\"", "'rsa'", "\"RSA\"", "'RSA'", "\"rsa-pss\"", "'rsa-pss'", "\"RSA-PSS\"", "'RSA-PSS'"]
+            crypto: {operation: keygen, key_size: {index: 1, property: modulusLength}}
           - type: call
             value: "node:crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"rsa\"", "'rsa'", "\"RSA\"", "'RSA'", "\"rsa-pss\"", "'rsa-pss'", "\"RSA-PSS\"", "'RSA-PSS'"]
+            crypto: {operation: keygen, key_size: {index: 1, property: modulusLength}}
           - type: call
             value: "crypto/publicEncrypt"
+            crypto: {operation: encrypt}
           - type: call
             value: "crypto/privateDecrypt"
+            crypto: {operation: decrypt}
           - type: call
             value: "crypto/privateEncrypt"
           - type: call
             value: "crypto/publicDecrypt"
           - type: call
             value: "node:crypto/publicEncrypt"
+            crypto: {operation: encrypt}
           - type: call
             value: "node:crypto/privateDecrypt"
+            crypto: {operation: decrypt}
           - type: call
             value: "node:crypto/privateEncrypt"
           - type: call
@@ -82,6 +101,7 @@ signatures:
             value: "node-rsa"
           - type: call
             value: "node-forge/pki/rsa/generateKeyPair"
+            crypto: {operation: keygen, key_size: {index: 0}}
           - type: call
             value: "jsencrypt"
       java:
@@ -92,31 +112,37 @@ signatures:
             args:
               - index: 0
                 values: ["\"RSA\"", "\"rsa\""]
+            crypto: {operation: keygen}
           - type: call
             value: "KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"RSA\"", "\"rsa\""]
+            crypto: {operation: keygen}
           - type: call
             value: "javax.crypto.Cipher.getInstance"
             args:
               - index: 0
                 values: ["\"RSA\"", "\"rsa\"", "\"RSA/ECB/PKCS1Padding\"", "\"rsa/ecb/pkcs1padding\"", "\"RSA/ECB/PKCS1PADDING\"", "\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\"", "\"rsa/ecb/oaepwithsha-256andmgf1padding\"", "\"RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING\"", "\"RSA/ECB/OAEPWithSHA-1AndMGF1Padding\"", "\"rsa/ecb/oaepwithsha-1andmgf1padding\"", "\"RSA/ECB/OAEPWITHSHA-1ANDMGF1PADDING\"", "\"RSA/NONE/OAEPWithSHA256AndMGF1Padding\"", "\"rsa/none/oaepwithsha256andmgf1padding\"", "\"RSA/NONE/OAEPWITHSHA256ANDMGF1PADDING\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-transformation}}
           - type: call
             value: "Cipher.getInstance"
             args:
               - index: 0
                 values: ["\"RSA\"", "\"rsa\"", "\"RSA/ECB/PKCS1Padding\"", "\"rsa/ecb/pkcs1padding\"", "\"RSA/ECB/PKCS1PADDING\"", "\"RSA/ECB/OAEPWithSHA-256AndMGF1Padding\"", "\"rsa/ecb/oaepwithsha-256andmgf1padding\"", "\"RSA/ECB/OAEPWITHSHA-256ANDMGF1PADDING\"", "\"RSA/ECB/OAEPWithSHA-1AndMGF1Padding\"", "\"rsa/ecb/oaepwithsha-1andmgf1padding\"", "\"RSA/ECB/OAEPWITHSHA-1ANDMGF1PADDING\"", "\"RSA/NONE/OAEPWithSHA256AndMGF1Padding\"", "\"rsa/none/oaepwithsha256andmgf1padding\"", "\"RSA/NONE/OAEPWITHSHA256ANDMGF1PADDING\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-transformation}}
           - type: call
             value: "java.security.Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA256withRSA\"", "\"sha256withrsa\"", "\"SHA256WITHRSA\"", "\"SHA1withRSA\"", "\"sha1withrsa\"", "\"SHA1WITHRSA\"", "\"SHA512withRSA\"", "\"sha512withrsa\"", "\"SHA512WITHRSA\"", "\"SHA384withRSA\"", "\"sha384withrsa\"", "\"SHA384WITHRSA\"", "\"RSASSA-PSS\"", "\"rsassa-pss\"", "\"SHA256withRSA/PSS\"", "\"sha256withrsa/pss\"", "\"SHA256WITHRSA/PSS\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
           - type: call
             value: "Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA256withRSA\"", "\"sha256withrsa\"", "\"SHA256WITHRSA\"", "\"SHA1withRSA\"", "\"sha1withrsa\"", "\"SHA1WITHRSA\"", "\"SHA512withRSA\"", "\"sha512withrsa\"", "\"SHA512WITHRSA\"", "\"SHA384withRSA\"", "\"sha384withrsa\"", "\"SHA384WITHRSA\"", "\"RSASSA-PSS\"", "\"rsassa-pss\"", "\"SHA256withRSA/PSS\"", "\"sha256withrsa/pss\"", "\"SHA256WITHRSA/PSS\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
           - type: call
             value: "java.security.KeyFactory.getInstance"
             args:
@@ -130,6 +156,33 @@ signatures:
       go:
         match: any
         conditions:
+          - type: call
+            value: "crypto/rsa/GenerateKey"
+            crypto: {operation: keygen, key_size: {index: 1}}
+          - type: call
+            value: "crypto/rsa/EncryptOAEP"
+            crypto: {operation: encrypt, padding: OAEP, hash_arg: {index: 0}}
+          - type: call
+            value: "crypto/rsa/DecryptOAEP"
+            crypto: {operation: decrypt, padding: OAEP, hash_arg: {index: 0}}
+          - type: call
+            value: "crypto/rsa/EncryptPKCS1v15"
+            crypto: {operation: encrypt, padding: PKCS1v15}
+          - type: call
+            value: "crypto/rsa/DecryptPKCS1v15"
+            crypto: {operation: decrypt, padding: PKCS1v15}
+          - type: call
+            value: "crypto/rsa/SignPKCS1v15"
+            crypto: {operation: sign, padding: PKCS1v15, hash_arg: {index: 2}}
+          - type: call
+            value: "crypto/rsa/SignPSS"
+            crypto: {operation: sign, padding: PSS, hash_arg: {index: 2}}
+          - type: call
+            value: "crypto/rsa/VerifyPKCS1v15"
+            crypto: {operation: verify, padding: PKCS1v15, hash_arg: {index: 1}}
+          - type: call
+            value: "crypto/rsa/VerifyPSS"
+            crypto: {operation: verify, padding: PSS, hash_arg: {index: 1}}
           - type: call
             value: "crypto/rsa/*"
       csharp:
@@ -178,6 +231,7 @@ signatures:
         conditions:
           - type: call
             value: "OpenSSL::PKey::RSA.*"
+    crypto: {algorithm: RSA}
 
   - id: crypto.ecdsa
     description: "Elliptic curve signatures (ECDSA)"
@@ -191,18 +245,23 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ec.generate_private_key"
+            crypto: {operation: keygen, curve_arg: {index: 0, keyword: curve}}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ec.ECDSA"
+            crypto: {hash_arg: {index: 0, keyword: algorithm}}
           - type: call
             value: "Crypto.PublicKey.ECC.generate"
+            crypto: {operation: keygen, curve_arg: {keyword: curve}}
           - type: call
             value: "Crypto.Signature.DSS.new"
           - type: call
             value: "ecdsa.SigningKey.generate"
+            crypto: {operation: keygen, curve_arg: {index: 0, keyword: curve}}
           - type: call
             value: "ecdsa.SigningKey.from_pem"
           - type: call
             value: "coincurve.PrivateKey"
+            crypto: {curve: secp256k1}
       javascript:
         match: any
         conditions:
@@ -211,29 +270,37 @@ signatures:
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
+            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
+            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "node:crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
+            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "node:crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ec\"", "'ec'", "\"EC\"", "'EC'"]
+            crypto: {operation: keygen, curve_arg: {index: 1, property: namedCurve}}
           - type: call
             value: "elliptic/ec"
+            crypto: {curve_arg: {index: 0}}
           - type: call
             value: "@noble/curves/secp256k1/secp256k1"
+            crypto: {curve: secp256k1}
           - type: call
             value: "@noble/curves/p256/p256"
+            crypto: {curve: P-256}
           - type: call
             value: "@noble/secp256k1/sign"
+            crypto: {operation: sign, curve: secp256k1}
       java:
         match: any
         conditions:
@@ -242,30 +309,51 @@ signatures:
             args:
               - index: 0
                 values: ["\"EC\"", "\"ec\"", "\"ECDSA\"", "\"ecdsa\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"EC\"", "\"ec\"", "\"ECDSA\"", "\"ecdsa\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "java.security.Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA256withECDSA\"", "\"sha256withecdsa\"", "\"SHA256WITHECDSA\"", "\"SHA384withECDSA\"", "\"sha384withecdsa\"", "\"SHA384WITHECDSA\"", "\"SHA512withECDSA\"", "\"sha512withecdsa\"", "\"SHA512WITHECDSA\"", "\"SHA1withECDSA\"", "\"sha1withecdsa\"", "\"SHA1WITHECDSA\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
           - type: call
             value: "Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA256withECDSA\"", "\"sha256withecdsa\"", "\"SHA256WITHECDSA\"", "\"SHA384withECDSA\"", "\"sha384withecdsa\"", "\"SHA384WITHECDSA\"", "\"SHA512withECDSA\"", "\"sha512withecdsa\"", "\"SHA512WITHECDSA\"", "\"SHA1withECDSA\"", "\"sha1withecdsa\"", "\"SHA1WITHECDSA\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
       go:
         match: any
         conditions:
           - type: call
+            value: "crypto/ecdsa/GenerateKey"
+            crypto: {operation: keygen, curve_arg: {index: 0}}
+          - type: call
+            value: "crypto/ecdsa/Sign"
+            crypto: {operation: sign}
+          - type: call
+            value: "crypto/ecdsa/SignASN1"
+            crypto: {operation: sign}
+          - type: call
+            value: "crypto/ecdsa/Verify"
+            crypto: {operation: verify}
+          - type: call
+            value: "crypto/ecdsa/VerifyASN1"
+            crypto: {operation: verify}
+          - type: call
             value: "crypto/ecdsa/*"
           - type: call
             value: "crypto/elliptic/*"
+            crypto: {skip: true}
           - type: call
             value: "github.com/decred/dcrd/dcrec/secp256k1/v4/*"
+            crypto: {curve: secp256k1}
       csharp:
         match: any
         conditions:
@@ -286,16 +374,20 @@ signatures:
         conditions:
           - type: call
             value: "p256::ecdsa::*"
+            crypto: {curve: P-256}
           - type: call
             value: "p384::ecdsa::*"
+            crypto: {curve: P-384}
           - type: call
             value: "k256::ecdsa::*"
+            crypto: {curve: secp256k1}
           - type: call
             value: "ecdsa::*"
           - type: call
             value: "ring::signature::EcdsaKeyPair::*"
           - type: call
             value: "secp256k1::*"
+            crypto: {curve: secp256k1}
       php:
         match: any
         conditions:
@@ -310,6 +402,8 @@ signatures:
             value: "OpenSSL::PKey::EC.*"
           - type: call
             value: "Secp256k1::*"
+            crypto: {curve: secp256k1}
+    crypto: {algorithm: ECDSA}
 
   - id: crypto.ed25519
     description: "Ed25519 signatures"
@@ -323,14 +417,19 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey.generate"
+            crypto: {algorithm: Ed25519, operation: keygen}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey.generate"
+            crypto: {algorithm: Ed448, operation: keygen}
           - type: call
             value: "nacl.signing.SigningKey"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "nacl.signing.SigningKey.generate"
+            crypto: {algorithm: Ed25519, operation: keygen}
           - type: call
             value: "Crypto.Signature.eddsa.new"
       javascript:
@@ -341,31 +440,40 @@ signatures:
             args:
               - index: 0
                 values: ["\"ed25519\"", "'ed25519'", "\"ED25519\"", "'ED25519'", "\"ed448\"", "'ed448'", "\"ED448\"", "'ED448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ed25519\"", "'ed25519'", "\"ED25519\"", "'ED25519'", "\"ed448\"", "'ed448'", "\"ED448\"", "'ED448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "node:crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"ed25519\"", "'ed25519'", "\"ED25519\"", "'ED25519'", "\"ed448\"", "'ed448'", "\"ED448\"", "'ED448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "node:crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"ed25519\"", "'ed25519'", "\"ED25519\"", "'ED25519'", "\"ed448\"", "'ed448'", "\"ED448\"", "'ED448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "tweetnacl/sign"
+            crypto: {algorithm: Ed25519, operation: sign}
           - type: call
             value: "tweetnacl/sign/keyPair"
+            crypto: {algorithm: Ed25519, operation: keygen}
           - type: call
             value: "@noble/ed25519/sign"
+            crypto: {algorithm: Ed25519, operation: sign}
           - type: call
             value: "@noble/curves/ed25519/ed25519"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "libsodium-wrappers/crypto_sign_keypair"
+            crypto: {algorithm: Ed25519, operation: keygen}
       java:
         match: any
         conditions:
@@ -374,62 +482,88 @@ signatures:
             args:
               - index: 0
                 values: ["\"Ed25519\"", "\"ed25519\"", "\"ED25519\"", "\"EdDSA\"", "\"eddsa\"", "\"EDDSA\"", "\"Ed448\"", "\"ed448\"", "\"ED448\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"Ed25519\"", "\"ed25519\"", "\"ED25519\"", "\"EdDSA\"", "\"eddsa\"", "\"EDDSA\"", "\"Ed448\"", "\"ed448\"", "\"ED448\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "java.security.Signature.getInstance"
             args:
               - index: 0
                 values: ["\"Ed25519\"", "\"ed25519\"", "\"ED25519\"", "\"EdDSA\"", "\"eddsa\"", "\"EDDSA\""]
+            crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: jca-signature}}
           - type: call
             value: "Signature.getInstance"
             args:
               - index: 0
                 values: ["\"Ed25519\"", "\"ed25519\"", "\"ED25519\"", "\"EdDSA\"", "\"eddsa\"", "\"EDDSA\""]
+            crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: jca-signature}}
       go:
         match: any
         conditions:
           - type: call
+            value: "crypto/ed25519/GenerateKey"
+            crypto: {algorithm: Ed25519, operation: keygen}
+          - type: call
+            value: "crypto/ed25519/Sign"
+            crypto: {algorithm: Ed25519, operation: sign}
+          - type: call
+            value: "crypto/ed25519/Verify"
+            crypto: {algorithm: Ed25519, operation: verify}
+          - type: call
             value: "crypto/ed25519/*"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "golang.org/x/crypto/ed25519/*"
+            crypto: {algorithm: Ed25519}
       csharp:
         match: any
         conditions:
           - type: call
             value: "NSec.Cryptography.SignatureAlgorithm.Ed25519"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "Org.BouncyCastle.Crypto.Signers.Ed25519Signer"
+            crypto: {algorithm: Ed25519}
       rust:
         match: any
         conditions:
           - type: call
             value: "ed25519_dalek::*"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "ed25519::*"
           - type: call
             value: "ring::signature::Ed25519KeyPair::*"
+            crypto: {algorithm: Ed25519}
       php:
         match: any
         conditions:
           - type: call
             value: "sodium_crypto_sign"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "sodium_crypto_sign_keypair"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "sodium_crypto_sign_detached"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "sodium_crypto_sign_verify_detached"
+            crypto: {algorithm: Ed25519}
       ruby:
         match: any
         conditions:
           - type: call
             value: "Ed25519::SigningKey.*"
+            crypto: {algorithm: Ed25519}
           - type: call
             value: "RbNaCl::SigningKey.*"
+            crypto: {algorithm: Ed25519}
+    crypto: {algorithm: EdDSA}
 
   - id: crypto.ecdh
     description: "Elliptic curve key agreement (ECDH, X25519)"
@@ -443,47 +577,61 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey.generate"
+            crypto: {algorithm: X25519, operation: keygen}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey"
+            crypto: {algorithm: X25519}
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.ec.ECDH"
+            crypto: {operation: key-agree}
           - type: call
             value: "nacl.public.PrivateKey.generate"
+            crypto: {algorithm: X25519, operation: keygen}
       javascript:
         match: any
         conditions:
           - type: call
             value: "crypto/createECDH"
+            crypto: {operation: key-agree, curve_arg: {index: 0}}
           - type: call
             value: "crypto/diffieHellman"
+            crypto: {algorithm: unknown, operation: key-agree}
           - type: call
             value: "node:crypto/createECDH"
+            crypto: {operation: key-agree, curve_arg: {index: 0}}
           - type: call
             value: "node:crypto/diffieHellman"
+            crypto: {algorithm: unknown, operation: key-agree}
           - type: call
             value: "crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"x25519\"", "'x25519'", "\"X25519\"", "'X25519'", "\"x448\"", "'x448'", "\"X448\"", "'X448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"x25519\"", "'x25519'", "\"X25519\"", "'X25519'", "\"x448\"", "'x448'", "\"X448\"", "'X448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "node:crypto/generateKeyPair"
             args:
               - index: 0
                 values: ["\"x25519\"", "'x25519'", "\"X25519\"", "'X25519'", "\"x448\"", "'x448'", "\"X448\"", "'X448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "node:crypto/generateKeyPairSync"
             args:
               - index: 0
                 values: ["\"x25519\"", "'x25519'", "\"X25519\"", "'X25519'", "\"x448\"", "'x448'", "\"X448\"", "'X448'"]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "tweetnacl/box/keyPair"
+            crypto: {algorithm: X25519, operation: keygen}
           - type: call
             value: "@noble/curves/ed25519/x25519"
+            crypto: {algorithm: X25519}
       java:
         match: any
         conditions:
@@ -492,28 +640,46 @@ signatures:
             args:
               - index: 0
                 values: ["\"ECDH\"", "\"ecdh\"", "\"X25519\"", "\"x25519\"", "\"XDH\"", "\"xdh\"", "\"DH\"", "\"dh\"", "\"DiffieHellman\"", "\"diffiehellman\"", "\"DIFFIEHELLMAN\""]
+            crypto: {algorithm: unknown, operation: key-agree, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "KeyAgreement.getInstance"
             args:
               - index: 0
                 values: ["\"ECDH\"", "\"ecdh\"", "\"X25519\"", "\"x25519\"", "\"XDH\"", "\"xdh\"", "\"DH\"", "\"dh\"", "\"DiffieHellman\"", "\"diffiehellman\"", "\"DIFFIEHELLMAN\""]
+            crypto: {algorithm: unknown, operation: key-agree, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "java.security.KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"X25519\"", "\"x25519\"", "\"XDH\"", "\"xdh\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
           - type: call
             value: "KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"X25519\"", "\"x25519\"", "\"XDH\"", "\"xdh\""]
+            crypto: {algorithm: unknown, operation: keygen, parse: {slot: {index: 0}, parser: algorithm-name}}
       go:
         match: any
         conditions:
           - type: call
+            value: "crypto/ecdh/P256"
+            crypto: {curve: P-256}
+          - type: call
+            value: "crypto/ecdh/P384"
+            crypto: {curve: P-384}
+          - type: call
+            value: "crypto/ecdh/P521"
+            crypto: {curve: P-521}
+          - type: call
+            value: "crypto/ecdh/X25519"
+            crypto: {algorithm: X25519}
+          - type: call
             value: "crypto/ecdh/*"
+            crypto: {skip: true}
           - type: call
             value: "golang.org/x/crypto/curve25519/*"
+            crypto: {algorithm: X25519}
       csharp:
         match: any
         conditions:
@@ -530,24 +696,31 @@ signatures:
         conditions:
           - type: call
             value: "x25519_dalek::*"
+            crypto: {algorithm: X25519}
           - type: call
             value: "ring::agreement::*"
           - type: call
             value: "p256::ecdh::*"
+            crypto: {curve: P-256}
       php:
         match: any
         conditions:
           - type: call
             value: "sodium_crypto_box_keypair"
+            crypto: {algorithm: X25519}
           - type: call
             value: "sodium_crypto_kx_keypair"
+            crypto: {algorithm: X25519}
           - type: call
             value: "sodium_crypto_scalarmult"
+            crypto: {algorithm: X25519}
       ruby:
         match: any
         conditions:
           - type: call
             value: "RbNaCl::PrivateKey.*"
+            crypto: {algorithm: X25519}
+    crypto: {algorithm: ECDH}
 
   - id: crypto.dsa
     description: "DSA signatures"
@@ -561,8 +734,10 @@ signatures:
         conditions:
           - type: call
             value: "cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key"
+            crypto: {operation: keygen, key_size: {index: 0, keyword: key_size}}
           - type: call
             value: "Crypto.PublicKey.DSA.generate"
+            crypto: {operation: keygen, key_size: {index: 0, keyword: bits}}
       java:
         match: any
         conditions:
@@ -571,21 +746,25 @@ signatures:
             args:
               - index: 0
                 values: ["\"DSA\"", "\"dsa\""]
+            crypto: {operation: keygen}
           - type: call
             value: "KeyPairGenerator.getInstance"
             args:
               - index: 0
                 values: ["\"DSA\"", "\"dsa\""]
+            crypto: {operation: keygen}
           - type: call
             value: "java.security.Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA1withDSA\"", "\"sha1withdsa\"", "\"SHA1WITHDSA\"", "\"SHA256withDSA\"", "\"sha256withdsa\"", "\"SHA256WITHDSA\"", "\"DSA\"", "\"dsa\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
           - type: call
             value: "Signature.getInstance"
             args:
               - index: 0
                 values: ["\"SHA1withDSA\"", "\"sha1withdsa\"", "\"SHA1WITHDSA\"", "\"SHA256withDSA\"", "\"sha256withdsa\"", "\"SHA256WITHDSA\"", "\"DSA\"", "\"dsa\""]
+            crypto: {parse: {slot: {index: 0}, parser: jca-signature}}
       go:
         match: any
         conditions:
@@ -617,3 +796,4 @@ signatures:
         conditions:
           - type: call
             value: "OpenSSL::PKey::DSA.*"
+    crypto: {algorithm: DSA}

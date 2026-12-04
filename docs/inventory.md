@@ -24,6 +24,36 @@ directory as SBOMs, so a `bom.json` in the project becomes part of the next scan
 The `cyclonedx` report holds each AI capability as a component and each crypto capability as a
 `cryptographic-asset`. The format is CycloneDX 1.7.
 
+## Crypto assets
+
+A crypto capability also holds its crypto assets in the JSON report (`crypto_assets`). A crypto asset
+is one algorithm with its parameter, hash, mode, padding and operation, as RSA-2048 keygen or
+AES-256-GCM encrypt, with every call that uses it. vet reads each value from the call:
+
+- a literal in the call, as `rsa.GenerateKey(rand.Reader, 2048)`,
+- a keyword argument, as `key_size=2048`,
+- a property of an object in the call, as `{ modulusLength: 2048 }`,
+- a local name with a literal value in the same file, as `bits = 3072`,
+- a name that a library gives, as `elliptic.P256()` or `hashlib.sha256`,
+- a string that names the algorithm, as `Cipher.getInstance("AES/GCM/NoPadding")`,
+  `createCipheriv('aes-256-gcm', ...)` or `hashlib.new("md5")`.
+
+A value that vet does not know is absent, and the label of the asset says so, as `RSA (size ?)` or
+`unknown algorithm`. When the code can give two or more key sizes, vet keeps the smallest. vet does
+not know:
+
+- a value from a function parameter, from another file or from a field,
+- a value that a second call sets, as the key size of `KeyPairGenerator.initialize(2048)` in Java,
+- the default of a library or of a toolchain, as the curve that a TLS library offers,
+- the crypto inside a dependency, TLS settings, and certificates and keys in files.
+
+A call that names its use, as `hashlib.md5(data, usedforsecurity=False)`, has `not_security` on its
+occurrence. vet reads the parameters for Python, Go, JavaScript, TypeScript and Java. For C#, Rust,
+PHP and Ruby it gives the algorithm and the values that the callee fixes.
+
+With no crypto profile, vet judges nothing: an asset has no status. [crypto-rules.md](crypto-rules.md)
+describes the crypto profiles. No finding does not mean that the code is quantum-safe.
+
 ## Read the capabilities
 
 In a terminal, the scan view shows an "AI and crypto" table under the findings. The table shows AI

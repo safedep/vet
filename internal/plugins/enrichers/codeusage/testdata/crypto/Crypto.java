@@ -22,10 +22,10 @@ class Crypto {
     Cipher.getInstance("AES/GCM/NoPadding"); // want: AES ? ?
     Cipher.getInstance("DESede/CBC/PKCS5Padding"); // want: 3DES ? ?
     new SecretKeySpec(key, "DES"); // want: DES ? ?
-    KeyPairGenerator.getInstance("RSA");
-    KeyPairGenerator.getInstance("EC");
-    Signature.getInstance("Ed25519");
-    KeyAgreement.getInstance("ECDH");
+    KeyPairGenerator.getInstance("RSA"); // want: RSA ? keygen
+    KeyPairGenerator.getInstance("EC"); // want: ? ? keygen
+    Signature.getInstance("Ed25519"); // want: Ed25519 ? ?
+    KeyAgreement.getInstance("ECDH"); // want: ECDH ? key-agree
     SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
     BCrypt.hashpw("p", BCrypt.gensalt());
     new SecureRandom();

@@ -367,3 +367,49 @@ func TestEachCryptoAlgorithmHasARule(t *testing.T) {
 		assert.NotEqual(t, rules.Unknown, status, "the algorithm %s of a crypto block has no row in nist-ir-8547", a)
 	}
 }
+
+// TestWeakTagAgreesWithTheRules keeps the weak tag of the signatures equal
+// to the rules: the signature algorithms of the signatures with the tag
+// are the block algorithms that nist-ir-8547 judges broken or not approved
+// with no parameter. A default scan keeps the tag, because it has no
+// profile (review decision Q2).
+func TestWeakTagAgreesWithTheRules(t *testing.T) {
+	set, err := loadSignatures()
+	require.NoError(t, err)
+	p, err := rules.ProfileNamed("nist-ir-8547")
+	require.NoError(t, err)
+	tagged := map[string]bool{}
+	for _, s := range set.signatures {
+		if slices.Contains(s.GetTags(), report.TagWeak) {
+			b, ok := set.blocks[blockKey{id: s.GetId(), condition: -1}]
+			require.True(t, ok, "the weak signature %s has no signature block", s.GetId())
+			tagged[b.Algorithm] = true
+		}
+	}
+	judged := map[string]bool{}
+	for _, b := range set.blocks {
+		if b.Algorithm == "" || b.Algorithm == unknownAlgorithm {
+			continue
+		}
+		if st := p.Judge(rules.Use{Algorithm: b.Algorithm}).Status; st == rules.Broken || st == rules.NotApproved {
+			judged[b.Algorithm] = true
+		}
+	}
+	assert.Equal(t, judged, tagged)
+}
+
+// TestEachAlgorithmHasOneSignature keeps each crypto asset in one
+// capability: no two signatures name one algorithm at the signature level.
+func TestEachAlgorithmHasOneSignature(t *testing.T) {
+	set, err := loadSignatures()
+	require.NoError(t, err)
+	owner := map[string]string{}
+	for k, b := range set.blocks {
+		if k.condition != -1 || b.Algorithm == "" || b.Algorithm == unknownAlgorithm {
+			continue
+		}
+		assert.NotContains(t, owner, b.Algorithm, "signatures %s and %s both name %s", owner[b.Algorithm], k.id, b.Algorithm)
+		owner[b.Algorithm] = k.id
+	}
+	assert.Len(t, owner, 19)
+}

@@ -106,6 +106,10 @@ func (f *assetFacts) parse(parser, s string) {
 		if h, ok := cryptonames.ParseJCAMac(s); ok {
 			f.Algorithm, f.Hash = "HMAC", h
 		}
+	case "algorithm-name":
+		if a, ok := cryptonames.Algorithm(s); ok {
+			f.Algorithm = a
+		}
 	case "hash-name":
 		if h, ok := cryptonames.Hash(s); ok {
 			f.Algorithm = h

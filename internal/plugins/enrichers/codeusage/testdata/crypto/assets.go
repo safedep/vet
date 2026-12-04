@@ -4,7 +4,12 @@ package crypto
 // line states the asset of the call on its line.
 
 import (
+	"crypto"
+	"crypto/dsa"
+	"crypto/ecdh"
 	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -28,4 +33,11 @@ func Assets(key []byte) {
 	hmac.Equal(key, key)
 	blowfish.NewCipher(key)                     // want: Blowfish ? ?
 	chacha20.NewUnauthenticatedCipher(key, key) // want: ChaCha20 ? ?
+}
+
+func Keys(bits int, priv *rsa.PrivateKey, digest []byte) {
+	rsa.GenerateKey(rand.Reader, bits)                       // want: RSA ? keygen
+	rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA1, digest) // want: RSA ? sign
+	ecdh.P384().GenerateKey(rand.Reader)                     // want: ECDH P-384 ?
+	dsa.GenerateParameters(nil, rand.Reader, dsa.L1024N160)  // want: DSA ? ?
 }

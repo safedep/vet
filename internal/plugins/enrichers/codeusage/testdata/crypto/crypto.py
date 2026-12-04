@@ -26,10 +26,10 @@ def ciphers(key):
     ChaCha20Poly1305(key)  # want: ChaCha20-Poly1305 ? ?
     DES.new(key, DES.MODE_ECB)  # want: DES ? ?
     ARC4.new(key)  # want: RC4 ? ?
-    rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    ec.generate_private_key(ec.SECP256R1())
-    ed25519.Ed25519PrivateKey.generate()
-    x25519.X25519PrivateKey.generate()
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)  # want: RSA 2048 keygen
+    ec.generate_private_key(ec.SECP256R1())  # want: ECDSA P-256 keygen
+    ed25519.Ed25519PrivateKey.generate()  # want: Ed25519 ? keygen
+    x25519.X25519PrivateKey.generate()  # want: X25519 ? keygen
     PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=key, iterations=600000)
     HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"x")
     bcrypt.hashpw(key, bcrypt.gensalt())

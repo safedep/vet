@@ -14,4 +14,7 @@ export function assets(data, key, iv, alg) {
   crypto.createCipheriv('bf-cbc', key, iv); // want: Blowfish ? encrypt
   crypto.createCipheriv('chacha20-poly1305', key, iv); // want: ChaCha20-Poly1305 ? encrypt
   crypto.createDecipheriv('aes-128-ecb', key, iv); // want: AES 128 decrypt
+  crypto.generateKeyPairSync('x25519'); // want: X25519 ? keygen
+  crypto.createECDH('secp384r1'); // want: ECDH P-384 key-agree
+  crypto.publicEncrypt(key, data); // want: RSA ? encrypt
 }

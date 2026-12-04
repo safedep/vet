@@ -1,0 +1,25 @@
+# With no crypto profile, a scan writes the crypto assets of each crypto
+# capability in the JSON report: the algorithm, the parameter and the
+# operation of each call. It judges nothing: no asset has a status, and no
+# finding has the crypto family.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+cd proj
+exec vet scan . -o json --mode agent
+stdout '"kind": ?"capability"'
+stdout '"crypto_assets"'
+stdout '"algorithm": ?"RSA"'
+stdout '"parameter": ?"2048"'
+stdout '"operation": ?"keygen"'
+stdout '"algorithm": ?"MD5"'
+! stdout '"status": ?"(broken|not-approved|quantum-vulnerable|acceptable|unknown)"'
+! stdout '"family": ?"crypto"'
+! stdout '"rules_version"'
+
+-- proj/keys.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make(data):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return hashlib.md5(data).hexdigest()

@@ -18,10 +18,10 @@ export async function ciphers(key, iv) {
   const c = crypto.createCipheriv('aes-256-gcm', key, iv); // want: AES 256 encrypt
   crypto.createCipheriv('des-ede3-cbc', key, iv); // want: 3DES ? encrypt
   CryptoJS.RC4.encrypt('x', 'k'); // want: RC4 ? encrypt
-  crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-  crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  crypto.generateKeyPairSync('ed25519');
-  crypto.createECDH('prime256v1');
+  crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }); // want: RSA 2048 keygen
+  crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }); // want: ECDSA P-256 keygen
+  crypto.generateKeyPairSync('ed25519'); // want: Ed25519 ? keygen
+  crypto.createECDH('prime256v1'); // want: ECDH P-256 key-agree
   crypto.pbkdf2Sync('p', 's', 100000, 32, 'sha256');
   crypto.scryptSync('p', 's', 32);
   crypto.hkdfSync('sha256', key, 's', 'i', 32);

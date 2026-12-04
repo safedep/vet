@@ -28,3 +28,19 @@ def ciphers(key, mode):
     Blowfish.new(key, Blowfish.MODE_ECB)  # want: Blowfish ? ?
     ChaCha20.new(key=key)  # want: ChaCha20 ? ?
     algorithms.ChaCha20(key, key)  # want: ChaCha20 ? ?
+
+
+from cryptography.hazmat.primitives.asymmetric import rsa, ec, dsa, padding
+from Crypto.PublicKey import RSA
+
+bits = 3072
+
+
+def keys(key_size):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)  # want: RSA 2048 keygen
+    rsa.generate_private_key(65537, bits)  # want: RSA 3072 keygen
+    rsa.generate_private_key(65537, key_size)  # want: RSA ? keygen
+    RSA.generate(1024)  # want: RSA 1024 keygen
+    padding.OAEP(mgf=None, algorithm=hashes.SHA256(), label=None)  # want: RSA ? ?
+    ec.generate_private_key(ec.SECP384R1())  # want: ECDSA P-384 keygen
+    dsa.generate_private_key(key_size=1024)  # want: DSA 1024 keygen

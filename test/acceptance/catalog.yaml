@@ -434,6 +434,12 @@
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, each code signature that matches is a capability record in the JSON report and an xbom:<signature id> component with source code analysis evidence in the CycloneDX BOM."
   labels: [enrichers, config, sinks]
+- id: enrichers/codeusage/crypto-assets
+  title: "a scan with no crypto profile writes the crypto assets and judges nothing"
+  category: enrichers
+  tier: P1
+  guarantee: "With the code analysis on and no crypto profile, the JSON report holds the crypto assets of each crypto capability with the algorithm, the parameter and the operation of each call. No asset has a status, no finding has the crypto family, and the header has no rules version."
+  labels: [enrichers, crypto, sinks]
 - id: enrichers/codeusage/literal-kind
   title: "a Go struct literal of an imported type is a capability occurrence of kind literal"
   category: enrichers
