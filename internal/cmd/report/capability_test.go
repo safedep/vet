@@ -30,7 +30,7 @@ func TestCapabilityRows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rows := capabilityRows(caps, tc.delta)
 			assert.Equal(t, tc.headers, rows.Headers)
-			require.Len(t, rows.Rows, 3, "one row for each call site, and one for a capability with none")
+			require.Len(t, rows.Rows, 3, "one row for each code site, and one for a capability with none")
 			assert.Equal(t, tc.first, rows.Rows[0])
 			assert.Equal(t, "b.py:7", rows.Rows[1][len(tc.headers)-2])
 			assert.Equal(t, "CRYPTO", rows.Rows[2][0])
