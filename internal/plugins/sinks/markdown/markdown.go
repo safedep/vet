@@ -101,10 +101,9 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 
 func (p page) delta() bool { return p.header.Scan.Mode == report.ScanModeDelta }
 
-// crypto reports a scan with a crypto profile and no preset. Its
-// quantum-vulnerable uses that the change did not add collapse into one
-// summary.
-func (p page) crypto() bool { return p.header.Scan.Crypto != nil && p.header.Scan.Preset == "" }
+// crypto reports a scan with a crypto profile. Its quantum-vulnerable uses
+// that the change did not add collapse into one summary.
+func (p page) crypto() bool { return p.header.Scan.Crypto != nil }
 
 // cryptoSummary writes the counts of the collapsed crypto uses and the
 // command that lists them.

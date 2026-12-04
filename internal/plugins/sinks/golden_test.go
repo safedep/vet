@@ -158,6 +158,21 @@ func TestTableListsEachCryptoFindingWithAll(t *testing.T) {
 	golden.Assert(t, filepath.Join("testdata", "table", "crypto-all-plain.golden"), got)
 }
 
+// TestTableShowsTheCryptoTableOfAPreset pins the table of a scan with
+// --preset cbom: the crypto table in place of the summary line.
+func TestTableShowsTheCryptoTableOfAPreset(t *testing.T) {
+	output.SetWidthOverride(120)
+	t.Cleanup(func() { output.SetWidthOverride(0) })
+	s, err := sinks.Builtin().New("table", nil)
+	require.NoError(t, err)
+	s = sinks.WithMode(s, output.Plain)
+	r := plugintest.CryptoReport()
+	h := *r.Header()
+	h.Scan.Preset = "cbom"
+	r.HeaderValue = &h
+	golden.Assert(t, filepath.Join("testdata", "table", "crypto-preset-plain.golden"), plugintest.TestSink(t, s, r))
+}
+
 func TestJSONFormatsReadBack(t *testing.T) {
 	for _, format := range []string{"json", "jsonl"} {
 		t.Run(format, func(t *testing.T) {

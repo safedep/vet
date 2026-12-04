@@ -110,7 +110,10 @@ the presets. The one preset is `cbom`, a crypto inventory:
 
 With `--preset cbom`, vet calls no SafeDep service, so the vulnerability, license and malware
 controls find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
-check.
+check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
+skipped the vulnerability, license, malware and action ref checks`. With a policy, vet also warns
+that a rule on the findings of those checks matches nothing. The report header names the preset in
+`header.scan.preset`, and the table shows the crypto table in place of the crypto summary line.
 
 vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
 SafeDep Threat Intel for its malware analysis. `plugins.insights.enabled: false` and

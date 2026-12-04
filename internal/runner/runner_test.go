@@ -370,3 +370,24 @@ func TestCryptoProfileIsInTheOptionsHash(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(b), "crypto", "a scan with no profile keeps the hash of a scan before the crypto engine")
 }
+
+func TestPresetWithAPolicyWarns(t *testing.T) {
+	all := []string{"insights", "malysis", "actionrefs"}
+	assert.Equal(t, "the preset cbom turns off the vulnerability, license, malware and action ref checks, so a policy rule on those findings matches nothing",
+		presetWarning("cbom", all, true))
+	assert.Equal(t, "the preset cbom turns off the vulnerability, license and action ref checks, so a policy rule on those findings matches nothing",
+		presetWarning("cbom", []string{"insights", "actionrefs"}, true))
+	assert.Empty(t, presetWarning("cbom", all, false), "no policy, no warning")
+	assert.Empty(t, presetWarning("", all, true), "no preset, no warning")
+	assert.Empty(t, presetWarning("cbom", nil, true), "a preset that turns off nothing gives no warning")
+}
+
+func TestSkippedEnrichersOfAPreset(t *testing.T) {
+	d := config.Default()
+	cfg := &d
+	assert.Empty(t, skippedEnrichers(cfg, ""))
+	assert.Empty(t, skippedEnrichers(cfg, "cbom"), "the defaults turn off nothing")
+	off := false
+	cfg.Plugins = map[string]config.PluginConfig{"malysis": {Enabled: &off}}
+	assert.Equal(t, []string{"malysis"}, skippedEnrichers(cfg, "cbom"))
+}

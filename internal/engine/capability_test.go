@@ -145,3 +145,11 @@ func TestHeaderNamesTheCryptoProfile(t *testing.T) {
 	res := runScan(t, o)
 	assert.Equal(t, o.Crypto, res.Scan.Header().Scan.Crypto)
 }
+
+func TestHeaderNamesThePreset(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Preset = "cbom"
+	res := runScan(t, o)
+	assert.Equal(t, "cbom", res.Scan.Header().Scan.Preset)
+}

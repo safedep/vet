@@ -1,6 +1,7 @@
 package table
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -445,4 +446,42 @@ func TestCryptoSummaryInTheTable(t *testing.T) {
 	h.Scan.Crypto = nil
 	none.HeaderValue = &h
 	assert.NotContains(t, write(t, nil, none), "Crypto  ", "with no profile in the header there is no summary line")
+}
+
+// presetReport is the crypto report of a scan with --preset cbom and n
+// broken MD5 assets in n files.
+func presetReport(n int) *plugintest.MemState {
+	r := plugintest.CryptoReport()
+	h := *r.Header()
+	h.Scan.Preset = "cbom"
+	r.HeaderValue = &h
+	var assets []report.CryptoAsset
+	for i := range n {
+		assets = append(assets, report.CryptoAsset{
+			Algorithm: "MD5", Parameter: strconv.Itoa(i), Operation: "hash", Status: finding.CryptoBroken,
+			Occurrences: []report.CryptoOccurrence{{Occurrence: report.Occurrence{File: fmt.Sprintf("f%02d.py", i), Line: 1}}},
+		})
+	}
+	if n > 0 {
+		r.CapabilityList = append(r.CapabilityList, &report.Capability{ID: "crypto.extra", Tags: []string{"cryptography"}, CryptoAssets: assets})
+	}
+	return r
+}
+
+func TestCryptoTableShowsAtMost20Rows(t *testing.T) {
+	withWidth(t, 200)
+	output.SetMode(output.Plain)
+	got := write(t, nil, presetReport(25))
+	assert.Contains(t, got, "Crypto: 32 uses in 29 files, 30 need action (profile nist-ir-8547)")
+	assert.Equal(t, maxCryptoRows, strings.Count(got, "| broken ")+strings.Count(got, "| quantum-vulnerable ")+strings.Count(got, "| unknown "))
+	assert.Contains(t, got, "10 more assets. vet report capability list lists each one.")
+	assert.Contains(t, got, "1 more use is acceptable: vet report capability list --tag cryptography")
+	assert.NotContains(t, got, "Crypto  quantum-vulnerable", "the crypto table replaces the summary line")
+}
+
+func TestCryptoTableOnlyWithAPreset(t *testing.T) {
+	withWidth(t, 200)
+	output.SetMode(output.Plain)
+	assert.Contains(t, write(t, nil, presetReport(0)), "Crypto: 7 uses in 4 files, 5 need action (profile nist-ir-8547)")
+	assert.NotContains(t, write(t, nil, plugintest.CryptoReport()), "Crypto: 7 uses")
 }

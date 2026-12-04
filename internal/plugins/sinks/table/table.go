@@ -138,9 +138,11 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	// all findings.
 	var cryptoLines []string
 	listed := open
-	if h.Scan.Crypto != nil && h.Scan.Preset == "" && !s.all {
-		cryptoLines = overview.SummarizeCrypto(open, caps).Lines()
+	if h.Scan.Crypto != nil && !s.all {
 		listed = slices.DeleteFunc(slices.Clone(open), overview.Collapsed)
+		if h.Scan.Preset == "" {
+			cryptoLines = overview.SummarizeCrypto(open, caps).Lines()
+		}
 	}
 	rows := s.rows(listed)
 	shown := rows
@@ -178,6 +180,9 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 			cryptoLines[i] = render.Text(l)
 		}
 		parts = append(parts, strings.Join(cryptoLines, "\n"))
+	}
+	if h.Scan.Crypto != nil && h.Scan.Preset != "" {
+		parts = append(parts, s.cryptoTable(overview.CryptoInventory(caps, h.Scan.Crypto.Profile))...)
 	}
 	if len(tools) > 0 {
 		parts = append(parts, s.toolTable(tools)...)
@@ -546,6 +551,37 @@ func (s Sink) capabilityTable(caps []*report.Capability, delta bool) []string {
 	parts := []string{s.page.Heading("AI and crypto: " + kindCounts(caps)), tbl.Render()}
 	if more := len(caps) - len(shown); more > 0 {
 		parts = append(parts, s.page.Hint(plural(more, "more capability", "more capabilities")+". vet report capability list lists each one."))
+	}
+	return parts
+}
+
+// maxCryptoRows is the most rows of the crypto table of a preset.
+const maxCryptoRows = 20
+
+// cryptoTable renders the crypto inventory of a scan with a preset: one row
+// for each asset that is not acceptable, the most severe first.
+func (s Sink) cryptoTable(t overview.CryptoTable) []string {
+	tbl := s.page.Table().Headers("STATUS", "ALGORITHM", "OPERATION", "WHERE", "LIBRARY")
+	shown := t.Rows[:min(len(t.Rows), maxCryptoRows)]
+	for _, r := range shown {
+		tbl.Row(string(r.Status), render.Text(r.Label), r.Operation, render.Text(r.Where), render.Text(r.Library))
+	}
+	parts := []string{s.page.Heading(t.Heading())}
+	if len(shown) > 0 {
+		parts = append(parts, tbl.Render())
+	}
+	var hints []string
+	if more := len(t.Rows) - len(shown); more > 0 {
+		hints = append(hints, s.page.Hint(plural(more, "more asset", "more assets")+". vet report capability list lists each one."))
+	}
+	switch {
+	case t.Acceptable == 1:
+		hints = append(hints, s.page.Hint("1 more use is acceptable: vet report capability list --tag cryptography"))
+	case t.Acceptable > 1:
+		hints = append(hints, s.page.Hint(fmt.Sprintf("%d more uses are acceptable: vet report capability list --tag cryptography", t.Acceptable)))
+	}
+	if len(hints) > 0 {
+		parts = append(parts, strings.Join(hints, "\n"))
 	}
 	return parts
 }

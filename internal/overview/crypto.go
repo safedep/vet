@@ -137,3 +137,80 @@ func uses(n int) string {
 	}
 	return fmt.Sprintf("%d uses", n)
 }
+
+// CryptoRow is one crypto asset in the crypto table of a preset.
+type CryptoRow struct {
+	Status    finding.CryptoStatus
+	Label     string
+	Operation string
+	// Where is file:line of the first call, with the count of the others.
+	Where   string
+	Library string
+}
+
+// CryptoTable is the crypto inventory that a person reads after a scan
+// with a preset.
+type CryptoTable struct {
+	Profile string
+	// Uses counts the calls of all crypto assets, and Files the files that
+	// hold them. Action counts the calls that are broken, not approved or
+	// quantum-vulnerable, and Acceptable the calls that are acceptable.
+	Uses, Files, Action, Acceptable int
+	// Rows are the assets that are not acceptable: broken, not approved,
+	// quantum-vulnerable, then unknown, and then by label.
+	Rows []CryptoRow
+}
+
+// CryptoInventory builds the crypto table of the capabilities. A removed
+// capability is not in it.
+func CryptoInventory(caps []*report.Capability, profile string) CryptoTable {
+	t := CryptoTable{Profile: profile}
+	files := map[string]bool{}
+	for _, c := range caps {
+		if c.Change == model.ChangeRemoved {
+			continue
+		}
+		for i := range c.CryptoAssets {
+			a := &c.CryptoAssets[i]
+			n := len(a.Occurrences)
+			t.Uses += n
+			for _, o := range a.Occurrences {
+				files[o.File] = true
+			}
+			switch a.Status {
+			case finding.CryptoAcceptable:
+				t.Acceptable += n
+				continue
+			case finding.CryptoBroken, finding.CryptoNotApproved, finding.CryptoQuantumVulnerable:
+				t.Action += n
+			}
+			if n == 0 {
+				continue
+			}
+			where := fmt.Sprintf("%s:%d", a.Occurrences[0].File, a.Occurrences[0].Line)
+			if n > 1 {
+				where += fmt.Sprintf(" (+%d)", n-1)
+			}
+			t.Rows = append(t.Rows, CryptoRow{Status: a.Status, Label: a.Label(), Operation: a.Operation, Where: where, Library: a.Library})
+		}
+	}
+	t.Files = len(files)
+	rank := func(s finding.CryptoStatus) int { return slices.Index(finding.CryptoStatuses(), s) }
+	slices.SortStableFunc(t.Rows, func(a, b CryptoRow) int {
+		return cmp.Or(cmp.Compare(rank(a.Status), rank(b.Status)), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Where, b.Where))
+	})
+	return t
+}
+
+// Heading is the heading of the crypto table, as "Crypto: 23 uses in 5
+// files, 4 need action (profile nist-ir-8547)".
+func (t CryptoTable) Heading() string {
+	return fmt.Sprintf("Crypto: %s in %d %s, %d need action (profile %s)", uses(t.Uses), t.Files, plural(t.Files, "file", "files"), t.Action, t.Profile)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}

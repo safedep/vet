@@ -446,6 +446,12 @@
   tier: P0
   guarantee: "With no crypto profile, a scan of code with MD5 and RSA gives no finding of the crypto family. The header has no crypto profile and does not list crypto-broken or crypto-quantum-vulnerable, the table has no Crypto line, and a call that names its algorithm by a variable adds no capability."
   labels: [controls, crypto]
+- id: controls/crypto/inventory
+  title: "--preset cbom prints the crypto inventory and calls no SafeDep service"
+  category: controls
+  tier: P1
+  guarantee: "vet scan . --preset cbom prints the crypto table with the heading of uses, files and uses that need action, one row for each asset that is not acceptable, and a hint for the acceptable uses. stderr names the checks that the preset skipped, the agent mode prints one INFO line, and a policy gives a warning. The scan calls no SafeDep service."
+  labels: [controls, crypto, scan]
 - id: controls/crypto/not-security
   title: "a crypto call that is not a security use gives an info finding"
   category: controls

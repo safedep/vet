@@ -367,3 +367,35 @@ func TestStepLineGivesTheRunTimeOfASlowStage(t *testing.T) {
 		})
 	}
 }
+
+func TestPresetLineNamesTheSkippedChecks(t *testing.T) {
+	sample := plugintest.SampleReport()
+	h := *sample.Header()
+	h.Scan.Preset = "cbom"
+	cases := []struct {
+		name    string
+		mode    output.Mode
+		skipped []string
+		want    string
+	}{
+		{"plain", output.Plain, []string{"insights", "malysis", "actionrefs"}, "Preset cbom: vet skipped the vulnerability, license, malware and action ref checks"},
+		{"plain with the malware check kept", output.Plain, []string{"insights", "actionrefs"}, "Preset cbom: vet skipped the vulnerability, license and action ref checks"},
+		{"agent", output.Agent, []string{"insights", "malysis", "actionrefs"}, "INFO: preset name=cbom skipped=insights,malysis,actionrefs"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := capture(t, tc.mode, func() {
+				v := newScan(Options{Target: ".", Skipped: tc.skipped})
+				run(v)
+				v.Finish(&h, sample.Trailer(), overview.Overview{})
+			})
+			assert.Contains(t, got, tc.want)
+		})
+	}
+	got := capture(t, output.Plain, func() {
+		v := newScan(Options{Target: "."})
+		run(v)
+		v.Finish(&h, sample.Trailer(), overview.Overview{})
+	})
+	assert.NotContains(t, got, "Preset", "a preset that skips nothing gives no line")
+}

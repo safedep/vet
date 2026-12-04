@@ -218,6 +218,35 @@ func (h hashed) withCrypto(info *report.CryptoInfo) hashed {
 	return h
 }
 
+// presetEnrichers are the enrichers that a preset can turn off, in the
+// order that the preset line names them.
+var presetEnrichers = []string{insights.Name, malysis.Name, actionrefs.Name}
+
+// skippedEnrichers returns the enrichers that the config of a preset scan
+// has off. A scan with no preset names none.
+func skippedEnrichers(cfg *config.Config, preset string) []string {
+	if preset == "" {
+		return nil
+	}
+	var out []string
+	for _, name := range presetEnrichers {
+		if !builtin.Enabled(cfg, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// presetWarning says that a policy rule on the findings of the checks that
+// a preset turns off matches nothing. It is "" with no preset, no policy
+// or no check off.
+func presetWarning(preset string, skipped []string, policy bool) string {
+	if preset == "" || !policy || len(skipped) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("the preset %s turns off the %s checks, so a policy rule on those findings matches nothing", preset, view.SkippedChecks(skipped))
+}
+
 // CodeCryptoNoCode is the diagnostic code of a crypto profile in a scan
 // with no code analysis.
 const CodeCryptoNoCode = "crypto_no_code"
@@ -315,6 +344,10 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		cryptoProfile = nil
 	}
 	cryptoInfo := cryptoctl.Info(cryptoProfile)
+	skipped := skippedEnrichers(cfg, o.Preset)
+	if w := presetWarning(o.Preset, skipped, gate.File != ""); w != "" {
+		tui.Warning("%s", w)
+	}
 
 	dirs, err := state.PrepareDirs(state.DirRequest{Dirs: rt.Dirs, Ephemeral: ephemeral})
 	if err != nil {
@@ -374,7 +407,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			mode = report.ScanModeDelta
 		}
 		banner.Print(version.Version())
-		v := view.NewScan(view.Options{Target: git.Redact(o.Target), BaseRef: o.BaseRef, Kind: kind, Animate: animate()})
+		v := view.NewScan(view.Options{Target: git.Redact(o.Target), BaseRef: o.BaseRef, Kind: kind, Animate: animate(), Skipped: skipped})
 		eo := engine.Options{
 			Store: store, Cache: cache, NoCacheRead: o.NoCache, Source: src,
 			Extractors: func(k plugin.ArtifactKind) ([]plugin.Extractor, error) {
@@ -384,7 +417,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Kind: kind, Mode: mode, BaseRef: o.BaseRef, OptionsHash: hash, VetVersion: version.Version(), TrustActionsLock: trustLock,
 			Resume: o.Resume, Fresh: o.Fresh, ContinueWithin: within, Strict: o.Strict || cfg.Scan.Strict,
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, code.on)...),
-			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo,
+			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
 				if err := syncInventory(ctx, cfg, creds, store, s); err != nil {
 					return report.Gate{}, err

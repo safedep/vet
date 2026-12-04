@@ -137,6 +137,8 @@ type Options struct {
 	// Crypto names the crypto profile and the rules version of the scan,
 	// or is nil when the scan has no crypto profile.
 	Crypto *report.CryptoInfo
+	// Preset is the preset of vet scan --preset, or "".
+	Preset string
 
 	Finalize Finalizer
 	Observer Observer
@@ -306,7 +308,7 @@ func open(ctx context.Context, o Options, first plugin.Artifact) (*Result, error
 		Tool:          report.Tool{Name: "vet", Version: o.VetVersion},
 		Scan: report.ScanInfo{
 			ID: entry.ID, Kind: o.Kind, Mode: o.Mode, Target: first.Label, TargetKey: first.Key,
-			StartedAt: entry.StartedAt, BaseRef: o.BaseRef, Crypto: o.Crypto,
+			StartedAt: entry.StartedAt, BaseRef: o.BaseRef, Crypto: o.Crypto, Preset: o.Preset,
 		},
 		Controls: controlNames(o.Controls),
 	}

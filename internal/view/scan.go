@@ -36,6 +36,26 @@ type Options struct {
 	Animate bool
 	// Saved renders a saved report: there is no start line and no stage.
 	Saved bool
+	// Skipped are the enrichers that the config of a preset scan has off,
+	// as insights, malysis and actionrefs.
+	Skipped []string
+}
+
+// skippedChecks names the checks that need the data of each enricher.
+var skippedChecks = map[string][]string{
+	"insights":   {"vulnerability", "license"},
+	"malysis":    {"malware"},
+	"actionrefs": {"action ref"},
+}
+
+// SkippedChecks names the checks that need the data of the enrichers, as
+// "vulnerability, license and malware" for insights and malysis.
+func SkippedChecks(enrichers []string) string {
+	var checks []string
+	for _, e := range enrichers {
+		checks = append(checks, skippedChecks[e]...)
+	}
+	return joinAnd(checks)
 }
 
 // Scan is the stderr view of one scan. It implements engine.Observer.
@@ -203,8 +223,21 @@ func (v *Scan) Finish(h *report.Header, t *report.Trailer, s overview.Overview) 
 	v.noManifest(h, t)
 	v.reach(h, s)
 	v.diagnostics(h, s.Diagnostics)
+	v.preset(h)
 	v.gate(t)
 	v.next(h, t, s)
+}
+
+// preset names the checks that the preset of the scan skipped.
+func (v *Scan) preset(h *report.Header) {
+	if h.Scan.Preset == "" || len(v.o.Skipped) == 0 {
+		return
+	}
+	if v.mode == output.Agent {
+		v.line(fmt.Sprintf("INFO: preset name=%s skipped=%s", field(h.Scan.Preset), strings.Join(v.o.Skipped, ",")))
+		return
+	}
+	v.line(section.Hint(fmt.Sprintf("Preset %s: vet skipped the %s checks", escape.Line(h.Scan.Preset), SkippedChecks(v.o.Skipped))))
 }
 
 // noManifest warns about a scan that read no manifest. Such a scan has no

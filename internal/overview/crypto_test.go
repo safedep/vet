@@ -125,3 +125,35 @@ func TestCryptoSummaryLine(t *testing.T) {
 		})
 	}
 }
+
+func asset(alg, param, op string, status finding.CryptoStatus, files ...string) report.CryptoAsset {
+	a := report.CryptoAsset{Algorithm: alg, Parameter: param, Operation: op, Status: status, Library: "stdlib"}
+	for i, f := range files {
+		a.Occurrences = append(a.Occurrences, report.CryptoOccurrence{Occurrence: report.Occurrence{File: f, Line: i + 1}})
+	}
+	return a
+}
+
+func TestCryptoTableOrder(t *testing.T) {
+	caps := []*report.Capability{
+		{ID: "crypto.rsa", CryptoAssets: []report.CryptoAsset{
+			asset("RSA", "2048", "keygen", finding.CryptoQuantumVulnerable, "k.py", "k.py", "j.py"),
+			asset("RSA", "1024", "keygen", finding.CryptoBroken, "old.py"),
+		}},
+		{ID: "crypto.sha256", CryptoAssets: []report.CryptoAsset{asset("SHA-256", "", "hash", finding.CryptoAcceptable, "a.py", "b.py")}},
+		{ID: "crypto.dsa", CryptoAssets: []report.CryptoAsset{asset("DSA", "2048", "sign", finding.CryptoNotApproved, "d.py")}},
+		{ID: "crypto.by-name.hash", CryptoAssets: []report.CryptoAsset{asset("", "", "hash", finding.CryptoUnknown, "n.py")}},
+		{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{asset("MD5", "", "hash", finding.CryptoBroken, "m.py")}},
+		{ID: "crypto.gone", Change: model.ChangeRemoved, CryptoAssets: []report.CryptoAsset{asset("DES", "", "encrypt", finding.CryptoBroken, "x.py")}},
+	}
+	got := CryptoInventory(caps, "nist-ir-8547")
+	assert.Equal(t, "Crypto: 9 uses in 8 files, 6 need action (profile nist-ir-8547)", got.Heading())
+	assert.Equal(t, 2, got.Acceptable)
+	assert.Equal(t, []CryptoRow{
+		{Status: finding.CryptoBroken, Label: "MD5", Operation: "hash", Where: "m.py:1", Library: "stdlib"},
+		{Status: finding.CryptoBroken, Label: "RSA-1024", Operation: "keygen", Where: "old.py:1", Library: "stdlib"},
+		{Status: finding.CryptoNotApproved, Label: "DSA-2048", Operation: "sign", Where: "d.py:1", Library: "stdlib"},
+		{Status: finding.CryptoQuantumVulnerable, Label: "RSA-2048", Operation: "keygen", Where: "k.py:1 (+2)", Library: "stdlib"},
+		{Status: finding.CryptoUnknown, Label: "unknown algorithm (hash)", Operation: "hash", Where: "n.py:1", Library: "stdlib"},
+	}, got.Rows)
+}

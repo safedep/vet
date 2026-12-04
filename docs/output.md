@@ -125,6 +125,16 @@ Crypto  quantum-vulnerable: 23 uses (RSA 12, ECDSA P-256 8, X25519 3), 5 with un
         vet report capability list --tag quantum-vulnerable
 ```
 
+A scan with a preset, as `vet scan --preset cbom`, shows a crypto table in place of the summary:
+
+```text
+Crypto: 23 uses in 5 files, 4 need action (profile nist-ir-8547)
+```
+
+The table has one row for each crypto asset that is not acceptable, with the columns `STATUS`,
+`ALGORITHM`, `OPERATION`, `WHERE` and `LIBRARY`. It lists broken, then not approved, then
+quantum-vulnerable, then unknown assets, and at most 20 rows. A hint counts the acceptable uses.
+
 A label names the algorithm, and the curve when the parameter is a curve. The line names at most 3
 labels. A broken or a not approved use stays in the table, and so does a use that the change adds or
 that fails the gate. Each quantum-vulnerable use is still a `low` finding in JSON, SARIF and the
