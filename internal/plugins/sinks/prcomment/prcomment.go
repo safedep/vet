@@ -69,7 +69,7 @@ type Sink struct {
 	key         string
 	artifact    string
 	diagnostics bool
-	getenv   func(string) string
+	getenv      func(string) string
 	// commenter returns the adapter of the platform of a run.
 	commenter func(ctx context.Context, c ci.Context) (ci.Commenter, error)
 	// proxy returns the adapter of the comment proxy, or nil when the
