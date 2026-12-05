@@ -44,7 +44,7 @@ import (
 const Name = "codeusage"
 
 // Version changes when the mapping or the signatures change.
-const Version = "18"
+const Version = "19"
 
 // maxFiles bounds the files that a package usage lists.
 const maxFiles = 20
@@ -101,6 +101,9 @@ type Match struct {
 	// Slots holds the raw values of the arguments that the crypto block
 	// names, by slot name.
 	Slots map[string][]SlotValue `json:",omitempty"`
+	// Outer is the crypto call that takes the call of a hash descriptor as
+	// an argument. It is nil for any other match.
+	Outer *OuterCall `json:",omitempty"`
 	// Root marks a match in a function that makes a CA certificate.
 	// Capabilities sets it, so the code index does not hold it.
 	Root bool `json:"-"`
@@ -111,6 +114,14 @@ type Match struct {
 type SlotValue struct {
 	Text    string
 	Literal bool `json:",omitempty"`
+}
+
+// OuterCall is the site of a crypto call that takes a hash descriptor as an
+// argument. Direct says that the descriptor is an argument of the call
+// itself, not of a call in its arguments, as the MGF1 of OAEP.
+type OuterCall struct {
+	Line, Column int
+	Direct       bool `json:",omitempty"`
 }
 
 // ExternalCall is one call of a source file into an imported module.
@@ -390,8 +401,8 @@ type Enricher struct {
 	hints    map[module]string
 	own      []string
 	provider provider
-	// pkgs are the packages of the scan, from Enrich, for the library of
-	// a crypto asset.
+	// pkgs are the packages of the last Enrich or Capabilities, for the
+	// library of a crypto asset.
 	pkgs []*model.Package
 	err  error
 
@@ -542,17 +553,7 @@ func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
 	if err := e.load(ctx); err != nil {
 		return e.err
 	}
-	e.pkgs = pkgs
-	e.provider.goModules, e.provider.goImports = nil, map[model.PackageKey]string{}
-	for _, p := range pkgs {
-		if p.ID.Ecosystem() != model.EcosystemGo {
-			continue
-		}
-		e.provider.goModules = append(e.provider.goModules, cmp.Or(p.Replaces, p.ID.Name()))
-		if p.Replaces != "" {
-			e.provider.goImports[p.ID.Key()] = p.Replaces
-		}
-	}
+	e.usePackages(pkgs)
 	byModule := e.callModules()
 	for _, p := range pkgs {
 		if _, ok := ecosystemLanguages[p.ID.Ecosystem()]; !ok {
@@ -576,6 +577,21 @@ func (e *Enricher) Enrich(ctx context.Context, pkgs []*model.Package) error {
 	}
 	e.lookupSymbols(pkgs)
 	return e.functionReach(ctx, pkgs)
+}
+
+// usePackages sets the packages that provide the modules of the code.
+func (e *Enricher) usePackages(pkgs []*model.Package) {
+	e.pkgs = pkgs
+	e.provider.goModules, e.provider.goImports = nil, map[model.PackageKey]string{}
+	for _, p := range pkgs {
+		if p.ID.Ecosystem() != model.EcosystemGo {
+			continue
+		}
+		e.provider.goModules = append(e.provider.goModules, cmp.Or(p.Replaces, p.ID.Name()))
+		if p.Replaces != "" {
+			e.provider.goImports[p.ID.Key()] = p.Replaces
+		}
+	}
 }
 
 // symbolLanguages are the languages that the symbol data covers.

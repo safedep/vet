@@ -401,3 +401,65 @@ func TestCallFactsJoinsEachMatchOfASharedSite(t *testing.T) {
 	got := callFacts([]Match{des, aes, des2, aes2}, severalBlocks)
 	assert.Equal(t, map[int]assetFacts{1: {}}, got, "the first match of the first signature in id order holds the call, with no algorithm")
 }
+
+var descriptorBlocks = cryptoBlocks{
+	{id: "crypto.rsa", condition: -1}:    {Algorithm: "RSA", Padding: "OAEP"},
+	{id: "crypto.hmac", condition: -1}:   {Algorithm: "HMAC", Operation: "mac", Hash: "SHA-256"},
+	{id: "crypto.sha1", condition: -1}:   {Algorithm: "SHA-1", Operation: "hash", Descriptor: true},
+	{id: "crypto.sha256", condition: -1}: {Algorithm: "SHA-256", Operation: "hash", Descriptor: true},
+}
+
+// descriptor returns the match of a hash descriptor at column of line 3,
+// in the call at column 1 of line 3.
+func descriptor(id string, column int, direct bool) Match {
+	m := cryptoMatch(id, "a.py", 3, 0, "", nil)
+	m.Column = column
+	m.Outer = &OuterCall{Line: 3, Column: 1, Direct: direct}
+	return m
+}
+
+func TestADescriptorIsTheHashOfItsOuterCall(t *testing.T) {
+	cases := []struct {
+		name string
+		ms   []Match
+		want map[int]assetFacts
+	}{
+		{
+			name: "an argument of the call gives the hash",
+			ms:   []Match{cryptoMatch("crypto.rsa", "a.py", 3, 0, "", nil), descriptor("crypto.sha1", 20, true)},
+			want: map[int]assetFacts{0: {Algorithm: "RSA", Padding: "OAEP", Hash: "SHA-1"}},
+		},
+		{
+			name: "an argument of a call in the arguments gives no hash",
+			ms:   []Match{cryptoMatch("crypto.rsa", "a.py", 3, 0, "", nil), descriptor("crypto.sha1", 20, false)},
+			want: map[int]assetFacts{0: {Algorithm: "RSA", Padding: "OAEP"}},
+		},
+		{
+			name: "the argument wins over the argument of a call in the arguments",
+			ms: []Match{
+				cryptoMatch("crypto.rsa", "a.py", 3, 0, "", nil), descriptor("crypto.sha256", 20, false), descriptor("crypto.sha1", 40, true),
+			},
+			want: map[int]assetFacts{0: {Algorithm: "RSA", Padding: "OAEP", Hash: "SHA-1"}},
+		},
+		{
+			name: "the hash of the call stays",
+			ms:   []Match{cryptoMatch("crypto.hmac", "a.py", 3, 0, "", nil), descriptor("crypto.sha1", 20, true)},
+			want: map[int]assetFacts{0: {Algorithm: "HMAC", Operation: "mac", Hash: "SHA-256"}},
+		},
+		{
+			name: "an outer call with no asset keeps the descriptor",
+			ms:   []Match{cryptoMatch("crypto.pbkdf2", "a.py", 3, -1, "", nil), descriptor("crypto.sha1", 20, true)},
+			want: map[int]assetFacts{1: {Algorithm: "SHA-1", Operation: "hash"}},
+		},
+		{
+			name: "an outer call in another file keeps the descriptor",
+			ms:   []Match{cryptoMatch("crypto.rsa", "b.py", 3, 0, "", nil), descriptor("crypto.sha1", 20, true)},
+			want: map[int]assetFacts{0: {Algorithm: "RSA", Padding: "OAEP"}, 1: {Algorithm: "SHA-1", Operation: "hash"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, callFacts(tc.ms, descriptorBlocks))
+		})
+	}
+}

@@ -54,7 +54,8 @@ func Keys(bits int, priv *rsa.PrivateKey, digest []byte) {
 
 func More(key []byte, priv *rsa.PrivateKey, pub *rsa.PublicKey, epriv *ecdsa.PrivateKey, epub *ecdsa.PublicKey, digest []byte) {
 	rsa.SignPSS(rand.Reader, priv, crypto.SHA256, digest, nil)    // want: RSA ? sign hash=SHA-256 padding=PSS
-	rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, digest, nil) // want: RSA ? decrypt hash=SHA-256 padding=OAEP; want: SHA-256 ? hash
+	rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, digest, nil) // want: RSA ? decrypt hash=SHA-256 padding=OAEP
+	rsa.EncryptOAEP(sha1.New(), rand.Reader, pub, digest, nil)    // want: RSA ? encrypt hash=SHA-1 padding=OAEP
 	rsa.VerifyPKCS1v15(pub, crypto.SHA384, digest, digest)        // want: RSA ? verify hash=SHA-384 padding=PKCS1v15
 	rsa.VerifyPSS(pub, crypto.SHA512, digest, digest, nil)        // want: RSA ? verify hash=SHA-512 padding=PSS
 	ecdsa.SignASN1(rand.Reader, epriv, digest)                    // want: ECDSA ? sign

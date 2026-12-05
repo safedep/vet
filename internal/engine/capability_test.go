@@ -4,22 +4,29 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
-// capabilityEnricher finds one capability, or fails.
+// capabilityEnricher finds one capability, or fails. It keeps the packages
+// that Capabilities gets.
 type capabilityEnricher struct {
 	fakeEnricher
 	capErr error
+	pkgs   []string
 }
 
-func (c *capabilityEnricher) Capabilities(context.Context) ([]report.Capability, error) {
+func (c *capabilityEnricher) Capabilities(_ context.Context, pkgs []*model.Package) ([]report.Capability, error) {
+	for _, p := range pkgs {
+		c.pkgs = append(c.pkgs, p.ID.String())
+	}
 	if c.capErr != nil {
 		return nil, c.capErr
 	}
@@ -63,6 +70,25 @@ func TestCapabilitiesAndApplicationControls(t *testing.T) {
 	}
 	assert.Equal(t, []finding.SubjectKind{finding.SubjectApplication}, subjects)
 	assert.Equal(t, 1, res.Scan.Trailer().Summary.Capabilities)
+}
+
+// TestCapabilitiesGetEachPackageInAContinuedScan continues a scan whose
+// first run enriched one package. Enrich gets the other packages only, and
+// Capabilities gets all of them.
+func TestCapabilitiesGetEachPackageInAContinuedScan(t *testing.T) {
+	f := newFixture(t)
+	dir := project(t)
+	interrupt(t, f, dir)
+
+	en := &capabilityEnricher{}
+	o := f.options(t, dir, nil)
+	o.Cache = nil
+	o.Enrichers = []Enricher{{Name: "fake", Version: "1", TTL: time.Hour, Plugin: en}}
+	res := runScan(t, o)
+
+	require.True(t, res.Continued)
+	assert.Equal(t, 3, en.seen)
+	assert.ElementsMatch(t, []string{"npm/left-pad@1.3.0", "npm/evil@1.0.0", "pypi/requests@2.31.0", "pypi/flask@3.0.0"}, en.pkgs)
 }
 
 func TestCapabilityFinderErrorIsADiagnostic(t *testing.T) {

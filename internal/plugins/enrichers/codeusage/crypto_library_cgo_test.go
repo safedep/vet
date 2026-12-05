@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/report"
 )
 
 func TestLibraryOfAnAsset(t *testing.T) {
@@ -44,15 +45,33 @@ func TestLibraryOfAnAsset(t *testing.T) {
 			write(t, dir, tc.file, tc.code)
 			e := NewWith(dir, Options{}, newAnalyzer(Options{}))
 			require.NoError(t, e.Enrich(context.Background(), tc.pkgs))
-			caps, err := e.Capabilities(context.Background())
+			caps, err := e.Capabilities(context.Background(), tc.pkgs)
 			require.NoError(t, err)
-			got := map[string]string{}
-			for _, c := range caps {
-				for _, a := range c.CryptoAssets {
-					got[a.Label()] = a.Library
-				}
-			}
+			got := librariesOf(caps)
 			assert.Equal(t, tc.want, got[tc.label], "%v", got)
 		})
 	}
+}
+
+// TestLibraryOfAnAssetInAContinuedScan runs Capabilities with no Enrich, as
+// a continued scan does when an earlier run enriched each package.
+func TestLibraryOfAnAssetInAContinuedScan(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.py", "from cryptography.hazmat.primitives.asymmetric import rsa\n\nrsa.generate_private_key(65537, 2048)\n")
+	e := NewWith(dir, Options{}, newAnalyzer(Options{}))
+	cryptography := &model.Package{ID: model.MustPackageVersion(model.EcosystemPyPI, "cryptography", "43.0.1")}
+	caps, err := e.Capabilities(context.Background(), []*model.Package{cryptography})
+	require.NoError(t, err)
+	assert.Equal(t, "cryptography 43.0.1", librariesOf(caps)["RSA-2048"])
+}
+
+// librariesOf returns the library of each crypto asset, by label.
+func librariesOf(caps []report.Capability) map[string]string {
+	out := map[string]string{}
+	for _, c := range caps {
+		for _, a := range c.CryptoAssets {
+			out[a.Label()] = a.Library
+		}
+	}
+	return out
 }

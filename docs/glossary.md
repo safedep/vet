@@ -869,6 +869,12 @@ key size, the curve or the hash of a call. `cryptoBlock` in the `codeusage` enri
 signature level is the default of each condition, and a block of a condition overrides its fields.
 The call graph schema has no such key, so the enricher takes it out before it decodes the entry.
 
+**Hash descriptor**:
+A call that makes a hash object for another crypto call, as pyca `hashes.SHA1()` or Bouncy Castle
+`new SHA1Digest()`. The condition has `descriptor: true` in its crypto block. When a call with a
+crypto asset takes it as an argument, `markOuterCalls` and `carryHashes` in the `codeusage` enricher
+give its hash to that asset, and the descriptor gives no asset of its own.
+
 **Marker signature**:
 A crypto signature with the tag `marker-only`, as `crypto.ca-marker` of `markers.yaml`. Its `ca`
 block marks the function of a call that makes a CA certificate, so a key that the same function makes

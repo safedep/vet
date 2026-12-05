@@ -268,7 +268,8 @@ func (as cryptoAssets) add(m Match, f assetFacts, o report.Occurrence, test bool
 // the first of the signatures in id order holds it, with the facts that
 // all the matches give. A name with several values, or a callee with
 // several targets, matches the signature of each one, so the algorithm of
-// the call is unknown.
+// the call is unknown. A hash descriptor in a crypto call gives no asset of
+// its own.
 func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
 	out := make(map[int]assetFacts, len(ms))
 	signatureAt := map[callSite]string{}
@@ -297,8 +298,16 @@ func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
 		}
 		out[i] = f
 	}
+	joinSharedSites(ms, out, shared)
+	carryHashes(ms, out)
+	return out
+}
+
+// joinSharedSites keeps one asset at each site that two or more signatures
+// match, with the facts that all the matches give.
+func joinSharedSites(ms []Match, out map[int]assetFacts, shared map[callSite][]int) {
 	if len(shared) == 0 {
-		return out
+		return
 	}
 	for i := range ms {
 		if _, ok := out[i]; !ok {
@@ -325,7 +334,37 @@ func callFacts(ms []Match, blocks cryptoBlocks) map[int]assetFacts {
 			}
 		}
 	}
-	return out
+}
+
+// carryHashes removes the asset of each hash descriptor whose outer call
+// has an asset. A descriptor that is an argument of the outer call itself
+// gives its algorithm as the hash of that asset, when the asset has no
+// hash. A descriptor in a call in the arguments, as the MGF1 of OAEP,
+// gives no hash. A descriptor whose outer call has no asset keeps its own
+// asset, so the inventory keeps the hash.
+func carryHashes(ms []Match, out map[int]assetFacts) {
+	at := map[callSite]int{}
+	var descriptors []int
+	for i := range out {
+		if ms[i].Outer != nil {
+			descriptors = append(descriptors, i)
+		} else {
+			at[callSite{ms[i].FilePath, ms[i].Line, ms[i].Column}] = i
+		}
+	}
+	slices.Sort(descriptors)
+	for _, i := range descriptors {
+		o := ms[i].Outer
+		j, ok := at[callSite{ms[i].FilePath, o.Line, o.Column}]
+		if !ok {
+			continue
+		}
+		if f := out[j]; o.Direct && f.Hash == "" {
+			f.Hash = out[i].Algorithm
+			out[j] = f
+		}
+		delete(out, i)
+	}
 }
 
 // common keeps the facts that f and o share.

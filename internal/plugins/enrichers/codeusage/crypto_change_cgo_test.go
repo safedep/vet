@@ -21,7 +21,7 @@ const md5Once = "import hashlib\n\n\ndef f(data):\n    return hashlib.md5(data)\
 // occurrence by asset label, in line order.
 func occurrenceChanges(t *testing.T, dir string, o Options) map[string][]model.Change {
 	t.Helper()
-	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	out := map[string][]model.Change{}
 	for _, c := range caps {

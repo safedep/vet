@@ -479,14 +479,14 @@ func TestNameByAVariableNeedsAProfile(t *testing.T) {
 	write(t, dir, "c.js", "const crypto = require('crypto');\nexport function f(alg, key, iv) {\n  crypto.createCipheriv(alg, key, iv);\n}\n")
 	write(t, dir, "C.java", "import javax.crypto.Cipher;\nclass C {\n  void f() throws Exception {\n    Cipher.getInstance(\"SM4/CBC/PKCS5Padding\");\n  }\n}\n")
 
-	caps, err := NewWith(dir, Options{}, newAnalyzer(Options{})).Capabilities(context.Background())
+	caps, err := NewWith(dir, Options{}, newAnalyzer(Options{})).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Empty(t, caps, "with no profile the scan is the scan of v2")
 
 	p, err := rules.ProfileNamed("nist-ir-8547")
 	require.NoError(t, err)
 	o := Options{Crypto: p}
-	caps, err = NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	caps, err = NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	got := map[string][]string{}
 	for _, c := range caps {

@@ -237,6 +237,7 @@ type filePlugin struct {
 	graphPlugin graphAnalyzer
 	version     string
 	languages   []core.LanguageCode
+	blocks      cryptoBlocks
 
 	file    fileResult
 	usage   []Evidence
@@ -271,7 +272,7 @@ func newFilePlugin() (*filePlugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &filePlugin{version: Version + "-" + hash + "-" + codeModuleVersion()}
+	p := &filePlugin{version: Version + "-" + hash + "-" + codeModuleVersion(), blocks: set.blocks}
 	p.usagePlugin = depsusage.NewDependencyUsagePlugin(func(_ context.Context, ev *depsusage.UsageEvidence) error {
 		p.file.Usage = append(p.file.Usage, Evidence{
 			PackageHint: ev.PackageHint, ModuleName: ev.ModuleName, Language: languageOf(ev.FilePath), FilePath: ev.FilePath, Line: ev.Line,
@@ -352,6 +353,7 @@ func (p *filePlugin) analyze(ctx context.Context, tree core.ParseTree, cg *callg
 		}
 	}
 	p.file.Usage = firstUses(p.file.Usage)
+	markOuterCalls(p.file.Matches, tree.Tree(), p.blocks)
 	p.keep(p.file)
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

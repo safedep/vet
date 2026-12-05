@@ -128,23 +128,47 @@ func (p *enrichProgress) add(checks int) {
 // them in place of those of an earlier run. A finder that fails adds a
 // diagnostic, as a failed batch does, and the scan goes on.
 func (r *run) findCapabilities(ctx context.Context) error {
-	var caps []report.Capability
+	var finders []Enricher
 	for _, e := range r.o.Enrichers {
-		f, ok := e.Plugin.(plugin.CapabilityFinder)
-		if !ok {
-			continue
+		if _, ok := e.Plugin.(plugin.CapabilityFinder); ok {
+			finders = append(finders, e)
 		}
-		cs, err := f.Capabilities(ctx)
+	}
+	var caps []report.Capability
+	if len(finders) > 0 {
+		pkgs, err := r.scanPackages(ctx)
 		if err != nil {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return ctxErr
-			}
-			r.enrichError(e.Name, err)
-			continue
+			return err
 		}
-		caps = append(caps, cs...)
+		for _, e := range finders {
+			cs, err := e.Plugin.(plugin.CapabilityFinder).Capabilities(ctx, pkgs)
+			if err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return ctxErr
+				}
+				r.enrichError(e.Name, err)
+				continue
+			}
+			caps = append(caps, cs...)
+		}
 	}
 	return r.res.Scan.ReplaceCapabilities(ctx, caps)
+}
+
+// scanPackages returns each package of the scan one time.
+func (r *run) scanPackages(ctx context.Context) ([]*model.Package, error) {
+	out := []*model.Package{}
+	seen := map[model.PackageKey]bool{}
+	for p, err := range r.res.Scan.Packages(ctx, plugin.PackageQuery{}) {
+		if err != nil {
+			return nil, err
+		}
+		if !seen[p.ID.Key()] {
+			seen[p.ID.Key()] = true
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (r *run) enrichWith(ctx context.Context, e Enricher, p *enrichProgress) error {

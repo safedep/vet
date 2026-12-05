@@ -113,9 +113,11 @@ type State interface {
 
 // CapabilityFinder is an enricher that also finds the capabilities of the
 // target (the xBOM). The engine calls it once for each scan, after the
-// enrichers.
+// enrichers, with each package of the scan. A continued scan gives Enrich
+// only the packages that lack a result, so pkgs also holds the packages
+// that an earlier run enriched.
 type CapabilityFinder interface {
-	Capabilities(ctx context.Context) ([]report.Capability, error)
+	Capabilities(ctx context.Context, pkgs []*model.Package) ([]report.Capability, error)
 }
 
 // Diagnoser is an enricher or a control that reports the limits of its

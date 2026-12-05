@@ -46,11 +46,13 @@ crypto API needs one signature entry and one fixture line, and no Go code in the
    The fields are `algorithm`, `operation`, `hash`, `mode`, `padding`, `curve`, the slots
    `key_size`, `curve_arg`, `hash_arg` and `mode_arg`, `parse` (with the parser `jca-transformation`,
    `jca-signature`, `jca-mac`, `openssl-cipher`, `forge-cipher`, `hash-name` or `algorithm-name`),
-   `not_security`, `ca` and `skip`. A slot is `{index: N, keyword: NAME, property: NAME}` or `{field: NAME}`. Each
+   `not_security`, `ca`, `skip` and `descriptor`. A slot is `{index: N, keyword: NAME, property: NAME}` or `{field: NAME}`. Each
    name must be a canonical name of `internal/crypto/names`. `algorithm: unknown` says that the
    call form does not tell the algorithm. Leave `operation` out when the call cannot tell it, as
    `Cipher.getInstance` cannot tell encrypt from decrypt. A parser with a default algorithm needs
-   an `args` check of the parsed argument.
+   an `args` check of the parsed argument. `descriptor: true` marks a call that makes a hash object,
+   as pyca `hashes.SHA1()`. When a call with an asset takes it as an argument, the hash object gives
+   that asset its hash and gives no asset of its own.
 
    A signature with the tag `profile-only` matches only when the scan has a crypto profile. Use it
    for a call that takes the algorithm by name, as `MessageDigest.getInstance(alg)`, so that a

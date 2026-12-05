@@ -10,6 +10,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.bouncycastle.crypto.digests.Blake2bDigest;
 import org.bouncycastle.crypto.digests.Blake3Digest;
+import org.bouncycastle.crypto.digests.SHA1Digest;
+import org.bouncycastle.crypto.macs.HMac;
 
 class Assets {
   void all(byte[] key) throws Exception {
@@ -17,6 +19,8 @@ class Assets {
     MessageDigest.getInstance("SHA3-512"); // want: SHA3-512 ? hash
     new Blake2bDigest(); // want: BLAKE2b ? hash
     new Blake3Digest(); // want: BLAKE3 ? hash
+    new SHA1Digest(); // want: SHA-1 ? hash
+    new HMac(new SHA1Digest()); // want: HMAC ? mac hash=SHA-1
     Mac.getInstance("HmacSHA1"); // want: HMAC ? mac hash=SHA-1
     Cipher.getInstance("AES"); // want: AES ? ? mode=ECB padding=PKCS5
     Cipher.getInstance("RC4"); // want: RC4 ? ?

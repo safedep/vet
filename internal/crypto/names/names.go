@@ -130,11 +130,13 @@ var modeSpellings = [][]string{
 }
 
 // modes reads the mode names of pyca and PyCryptodome, as modes.GCM and
-// AES.MODE_GCM.
+// AES.MODE_GCM. PyCryptodome installs as Crypto, and pycryptodomex as
+// Cryptodome.
 var modes = newTable(withModePrefix(modeSpellings), nil,
 	"modes", "cryptography.hazmat.primitives.ciphers.modes",
 	"AES", "DES", "DES3", "Blowfish", "ARC2",
 	"Crypto.Cipher.AES", "Crypto.Cipher.DES", "Crypto.Cipher.DES3", "Crypto.Cipher.Blowfish", "Crypto.Cipher.ARC2",
+	"Cryptodome.Cipher.AES", "Cryptodome.Cipher.DES", "Cryptodome.Cipher.DES3", "Cryptodome.Cipher.Blowfish", "Cryptodome.Cipher.ARC2",
 )
 
 // withModePrefix adds the PyCryptodome spelling MODE_X of each mode.

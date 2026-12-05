@@ -175,7 +175,7 @@ func TestNoSourceGivesNoUsage(t *testing.T) {
 	pkgs := []*model.Package{{ID: model.MustPackageVersion(model.EcosystemNpm, "a", "1.0.0")}}
 	require.NoError(t, e.Prepare(context.Background()))
 	require.NoError(t, e.Enrich(context.Background(), pkgs))
-	caps, err := e.Capabilities(context.Background())
+	caps, err := e.Capabilities(context.Background(), pkgs)
 	require.NoError(t, err)
 	assert.Nil(t, pkgs[0].Usage)
 	assert.Empty(t, caps)

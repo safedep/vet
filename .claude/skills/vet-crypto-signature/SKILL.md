@@ -31,6 +31,8 @@ operation. A crypto profile of `internal/crypto/rules` judges each asset. Read
    `hashing.yaml`, `mac.yaml`, `ciphers.yaml` or `asymmetric.yaml`. Add the condition of the call
    with its `crypto` block, as the contributing guide shows. Put a fixed value in the block, and a
    slot (`key_size`, `curve_arg`, `hash_arg`, `mode_arg` or `parse`) for a value from an argument.
+   Add `descriptor: true` to a call that makes a hash object for another crypto call, as
+   `hashes.SHA256()` or `new SHA256Digest()`.
 2. Add one call for each language to a fixture in `codeusage/testdata/crypto/`, with a `want`
    comment that states the whole asset, as `# want: RSA 2048 keygen`. Write `?` for a value that the
    call does not give.

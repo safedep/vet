@@ -28,7 +28,7 @@ func judgedAssets(t *testing.T, profile *rules.Profile) map[string]report.Crypto
 	dir := t.TempDir()
 	write(t, dir, "a.py", md5AndRSA)
 	o := Options{Crypto: profile}
-	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	out := map[string]report.CryptoAsset{}
 	for _, c := range caps {
@@ -81,7 +81,7 @@ func TestRemovedCapabilityKeepsItsVerdict(t *testing.T) {
 	dir := gitbasetest.Repo(t, map[string]string{"a.py": "import hashlib\n\nhashlib.md5(b'x')\n", "b.py": "x = 1\n"})
 	require.NoError(t, os.Remove(filepath.Join(dir, "a.py")))
 	o := Options{Crypto: p, BaseRef: "HEAD"}
-	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	require.Len(t, caps, 1)
 	assert.Equal(t, model.ChangeRemoved, caps[0].Change)
@@ -98,7 +98,7 @@ func TestJCASignatureWithAWeakHashIsNotOnlyQuantumVulnerable(t *testing.T) {
 	p, err := rules.ProfileNamed("nist-ir-8547")
 	require.NoError(t, err)
 	o := Options{Crypto: p}
-	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+	caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	got := map[int]string{}
 	for _, c := range caps {
@@ -128,7 +128,7 @@ func TestScanWithNoProfileKeepsAtMostTheReportCallsOfAnAsset(t *testing.T) {
 	}
 	write(t, dir, "a.py", b.String())
 	count := func(o Options) (int, int) {
-		caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background())
+		caps, err := NewWith(dir, o, newAnalyzer(o)).Capabilities(context.Background(), nil)
 		require.NoError(t, err)
 		for _, c := range caps {
 			for _, a := range c.CryptoAssets {

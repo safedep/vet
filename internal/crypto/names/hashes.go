@@ -33,6 +33,7 @@ var hashModules = append([]string{
 	"hashes",
 	"cryptography.hazmat.primitives.hashes",
 	"Crypto.Hash",
+	"Cryptodome.Hash",
 	"crypto",
 }, nobleHashModules()...)
 

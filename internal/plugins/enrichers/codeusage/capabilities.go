@@ -29,14 +29,16 @@ const maxBaseFile = 4 << 20
 // Capabilities returns one capability for each signature that matches the
 // code of the target, in id order. In pull request mode each capability
 // gets its change against the base commit, and a capability of the base
-// that the head does not have is removed.
-func (e *Enricher) Capabilities(ctx context.Context) ([]report.Capability, error) {
+// that the head does not have is removed. pkgs are all the packages of the
+// scan, which give the library of each crypto asset.
+func (e *Enricher) Capabilities(ctx context.Context, pkgs []*model.Package) ([]report.Capability, error) {
 	if e.dir == "" {
 		return nil, nil
 	}
 	if err := e.load(ctx); err != nil {
 		return nil, err
 	}
+	e.usePackages(pkgs)
 	blocks, err := signatureBlocks()
 	if err != nil {
 		return nil, err

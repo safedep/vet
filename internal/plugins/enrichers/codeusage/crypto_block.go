@@ -54,6 +54,11 @@ type cryptoBlock struct {
 	// Skip says that the condition gives no asset, as crypto/elliptic/*,
 	// which only makes a curve value.
 	Skip bool `yaml:"skip"`
+	// Descriptor says that the call makes a hash object that another
+	// crypto call can take as an argument, as hashes.SHA1() in
+	// hmac.HMAC(key, hashes.SHA1()). There the call gives the hash of the
+	// other call, and no asset of its own.
+	Descriptor bool `yaml:"descriptor"`
 	// Checks are the args list of the condition. The signature file sets
 	// them in args, not in the block.
 	Checks *argChecks `yaml:"-"`
@@ -145,6 +150,7 @@ func (b cryptoBlock) with(o cryptoBlock) cryptoBlock {
 	b.NotSecurity = cmpOr(o.NotSecurity, b.NotSecurity)
 	b.CA = cmpOr(o.CA, b.CA)
 	b.Skip = b.Skip || o.Skip
+	b.Descriptor = b.Descriptor || o.Descriptor
 	b.Checks = cmpOr(o.Checks, b.Checks)
 	return b
 }

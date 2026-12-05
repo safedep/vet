@@ -59,7 +59,7 @@ func rootLabels(t *testing.T, name, code string) map[string]bool {
 	t.Helper()
 	dir := t.TempDir()
 	write(t, dir, name, code)
-	caps, err := NewWith(dir, Options{}, newAnalyzer(Options{})).Capabilities(context.Background())
+	caps, err := NewWith(dir, Options{}, newAnalyzer(Options{})).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	out := map[string]bool{}
 	for _, c := range caps {

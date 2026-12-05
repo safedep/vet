@@ -51,6 +51,7 @@ signatures:
         conditions:
           - type: call
             value: "OpenSSL::Digest.new"
+            crypto: {descriptor: true}
     crypto: {algorithm: unknown, operation: hash, parse: {slot: {index: 0}, parser: hash-name}}
 
   - id: crypto.by-name.cipher

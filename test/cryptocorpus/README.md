@@ -198,13 +198,14 @@ name to DES, DESede or AES, and vet gives one asset with an unknown algorithm.
 | Language | Occurrences | Need a key size or curve | Unknown parameter | Share of all | Share of those that need one | Unknown algorithm |
 | --- | --- | --- | --- | --- | --- | --- |
 | Go | 546 | 267 | 38 | 7.0 % | 14.2 % | 6 |
-| Python | 265 | 95 | 65 | 24.5 % | 68.4 % | 4 |
+| Python | 252 | 95 | 65 | 25.8 % | 68.4 % | 4 |
 | JavaScript, TypeScript | 57 | 21 | 1 | 1.8 % | 4.8 % | 4 |
 | Java | 155 | 28 | 28 | 18.1 % | 100.0 % | 65 |
-| Total | 1,023 | 411 | 132 | 12.9 % | 32.1 % | 79 |
+| Total | 1,010 | 411 | 132 | 13.1 % | 32.1 % | 79 |
 
-Java gives each key size and curve in a second call, `initialize`, so vet knows none of them. Most
-Python unknowns are a key size from a parameter or a field, as `key_size=self.size`.
+Java gives each key size and curve in a second call, `initialize`, so vet knows none of them. A pyca
+hash descriptor in a crypto call, as `hashes.SHA256()` in `hmac.HMAC`, is the hash of that call and
+no occurrence of its own, so Python has 13 occurrences less than before. Most Python unknowns are a key size from a parameter or a field, as `key_size=self.size`.
 
 ### E4
 

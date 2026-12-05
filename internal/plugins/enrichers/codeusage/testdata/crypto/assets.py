@@ -45,7 +45,7 @@ def keys(key_size):
     rsa.generate_private_key(65537, bits)  # want: RSA 3072 keygen
     rsa.generate_private_key(65537, key_size)  # want: RSA ? keygen
     RSA.generate(1024)  # want: RSA 1024 keygen
-    padding.OAEP(mgf=None, algorithm=hashes.SHA256(), label=None)  # want: RSA ? ? padding=OAEP; want: SHA-256 ? hash
+    padding.OAEP(mgf=None, algorithm=hashes.SHA256(), label=None)  # want: RSA ? ? hash=SHA-256 padding=OAEP
     ec.generate_private_key(ec.SECP384R1())  # want: EC P-384 keygen
     dsa.generate_private_key(key_size=1024)  # want: DSA 1024 keygen
 

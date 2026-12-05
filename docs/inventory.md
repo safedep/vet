@@ -71,6 +71,13 @@ variable that a `switch` sets to `"DES"`, `"DESede"` or `"AES"`, or a call of a 
 `hashes.SHA256`, `hashes.SHA384` or `hashes.SHA512`. The call is one asset with the facts that all
 its values share, as the operation.
 
+A hash object that a crypto call takes as an argument is the hash of that call, not an asset of its
+own: `hashes.SHA1()` in `hmac.HMAC(key, hashes.SHA1())`, `sha256.New()` in `rsa.EncryptOAEP`, `new
+SHA1Digest()` in `new HMac(...)` and `OpenSSL::Digest.new('SHA1')` in `OpenSSL::HMAC.hexdigest`. The
+hash of an MGF1 in an OAEP or PSS padding is not the hash of the padding, so the asset does not get
+it. A hash object in a call that gives no asset, as `hashes.Hash(hashes.SHA1())` or
+`PBKDF2HMAC(algorithm=hashes.SHA256(), ...)`, stays a hash asset.
+
 A call that takes the algorithm by name from a variable, as `hashlib.new(name)`,
 `MessageDigest.getInstance(alg)` or `crypto.createCipheriv(alg, key, iv)`, gives an asset with an
 unknown algorithm only when the scan has a crypto profile. A name that vet cannot read, as
@@ -90,7 +97,7 @@ vet does not know:
   asset. For a pyca `key.sign(...)` call, vet reads the padding or the `ec.ECDSA(...)` argument, not
   the call.
 
-On the 31 repositories of the crypto corpus, vet did not know the key size or curve of 12.9 % of the
+On the 31 repositories of the crypto corpus, vet did not know the key size or curve of 13.1 % of the
 crypto uses, and of 32.1 % of the uses that take one. A Java key gets its size or curve in a second
 call, `initialize`, so vet knows none of them. A Python key size often comes from a parameter or a
 field, as `key_size=self.size`. [test/cryptocorpus](../test/cryptocorpus/README.md) has the numbers

@@ -30,6 +30,7 @@ signatures:
             value: "Cryptodome.Hash.MD5.new"
           - type: call
             value: "cryptography.hazmat.primitives.hashes.MD5"
+            crypto: {descriptor: true}
       javascript:
         match: any
         conditions:
@@ -74,6 +75,7 @@ signatures:
             value: "org.apache.commons.codec.digest.DigestUtils.md5"
           - type: call
             value: "org.bouncycastle.crypto.digests.MD5Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "com.google.common.hash.Hashing.md5"
       go:
@@ -81,6 +83,7 @@ signatures:
         conditions:
           - type: call
             value: "crypto/md5/*"
+            crypto: {descriptor: true}
       csharp:
         match: any
         conditions:
@@ -143,6 +146,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"md5\"", "'md5'", "\"MD5\"", "'MD5'"]
+            crypto: {descriptor: true}
     crypto: {algorithm: MD5, operation: hash}
 
   - id: crypto.sha1
@@ -170,6 +174,7 @@ signatures:
             value: "Cryptodome.Hash.SHA1.new"
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA1"
+            crypto: {descriptor: true}
       javascript:
         match: any
         conditions:
@@ -210,6 +215,7 @@ signatures:
             value: "org.apache.commons.codec.digest.DigestUtils.sha1"
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA1Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "com.google.common.hash.Hashing.sha1"
       go:
@@ -217,6 +223,7 @@ signatures:
         conditions:
           - type: call
             value: "crypto/sha1/*"
+            crypto: {descriptor: true}
       csharp:
         match: any
         conditions:
@@ -277,6 +284,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha1\"", "'sha1'", "\"SHA1\"", "'SHA1'"]
+            crypto: {descriptor: true}
     crypto: {algorithm: SHA-1, operation: hash}
 
   - id: crypto.sha256
@@ -304,6 +312,7 @@ signatures:
             value: "Cryptodome.Hash.SHA256.new"
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA256"
+            crypto: {descriptor: true}
       javascript:
         match: any
         conditions:
@@ -352,6 +361,7 @@ signatures:
             value: "org.apache.commons.codec.digest.DigestUtils.sha256"
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA256Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "com.google.common.hash.Hashing.sha256"
       go:
@@ -359,11 +369,12 @@ signatures:
         conditions:
           - type: call
             value: "crypto/sha256/New"
+            crypto: {descriptor: true}
           - type: call
             value: "crypto/sha256/Sum256"
           - type: call
             value: "crypto/sha256/New224"
-            crypto: {algorithm: SHA-224}
+            crypto: {algorithm: SHA-224, descriptor: true}
           - type: call
             value: "crypto/sha256/Sum224"
             crypto: {algorithm: SHA-224}
@@ -422,6 +433,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha256\"", "'sha256'", "\"SHA256\"", "'SHA256'", "\"SHA-256\"", "'SHA-256'", "\"sha-256\"", "'sha-256'"]
+            crypto: {descriptor: true}
     crypto: {algorithm: SHA-256, operation: hash}
 
   - id: crypto.sha384
@@ -449,6 +461,7 @@ signatures:
             value: "Cryptodome.Hash.SHA384.new"
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA384"
+            crypto: {descriptor: true}
       javascript:
         match: any
         conditions:
@@ -497,6 +510,7 @@ signatures:
             value: "org.apache.commons.codec.digest.DigestUtils.sha384"
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA384Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "com.google.common.hash.Hashing.sha384"
       go:
@@ -504,6 +518,7 @@ signatures:
         conditions:
           - type: call
             value: "crypto/sha512/New384"
+            crypto: {descriptor: true}
           - type: call
             value: "crypto/sha512/Sum384"
       csharp:
@@ -558,6 +573,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha384\"", "'sha384'", "\"SHA384\"", "'SHA384'", "\"SHA-384\"", "'SHA-384'", "\"sha-384\"", "'sha-384'"]
+            crypto: {descriptor: true}
     crypto: {algorithm: SHA-384, operation: hash}
 
   - id: crypto.sha512
@@ -585,6 +601,7 @@ signatures:
             value: "Cryptodome.Hash.SHA512.new"
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA512"
+            crypto: {descriptor: true}
       javascript:
         match: any
         conditions:
@@ -633,6 +650,7 @@ signatures:
             value: "org.apache.commons.codec.digest.DigestUtils.sha512"
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA512Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "com.google.common.hash.Hashing.sha512"
       go:
@@ -640,11 +658,12 @@ signatures:
         conditions:
           - type: call
             value: "crypto/sha512/New"
+            crypto: {descriptor: true}
           - type: call
             value: "crypto/sha512/Sum512"
           - type: call
             value: "crypto/sha512/New512_256"
-            crypto: {algorithm: SHA-512/256}
+            crypto: {algorithm: SHA-512/256, descriptor: true}
       csharp:
         match: any
         conditions:
@@ -697,6 +716,7 @@ signatures:
             args:
               - index: 0
                 values: ["\"sha512\"", "'sha512'", "\"SHA512\"", "'SHA512'", "\"SHA-512\"", "'SHA-512'", "\"sha-512\"", "'sha-512'"]
+            crypto: {descriptor: true}
     crypto: {algorithm: SHA-512, operation: hash}
 
   - id: crypto.sha3
@@ -735,10 +755,10 @@ signatures:
             crypto: {algorithm: SHA3-512}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA3_256"
-            crypto: {algorithm: SHA3-256}
+            crypto: {algorithm: SHA3-256, descriptor: true}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.SHA3_512"
-            crypto: {algorithm: SHA3-512}
+            crypto: {algorithm: SHA3-512, descriptor: true}
       javascript:
         match: any
         conditions:
@@ -783,23 +803,25 @@ signatures:
             crypto: {parse: {slot: {index: 0}, parser: hash-name}}
           - type: call
             value: "org.bouncycastle.crypto.digests.SHA3Digest"
+            crypto: {descriptor: true}
           - type: call
             value: "org.bouncycastle.crypto.digests.KeccakDigest"
+            crypto: {descriptor: true}
       go:
         match: any
         conditions:
           - type: call
             value: "golang.org/x/crypto/sha3/New224"
-            crypto: {algorithm: SHA3-224}
+            crypto: {algorithm: SHA3-224, descriptor: true}
           - type: call
             value: "golang.org/x/crypto/sha3/New256"
-            crypto: {algorithm: SHA3-256}
+            crypto: {algorithm: SHA3-256, descriptor: true}
           - type: call
             value: "golang.org/x/crypto/sha3/New384"
-            crypto: {algorithm: SHA3-384}
+            crypto: {algorithm: SHA3-384, descriptor: true}
           - type: call
             value: "golang.org/x/crypto/sha3/New512"
-            crypto: {algorithm: SHA3-512}
+            crypto: {algorithm: SHA3-512, descriptor: true}
           - type: call
             value: "golang.org/x/crypto/sha3/Sum224"
             crypto: {algorithm: SHA3-224}
@@ -826,16 +848,16 @@ signatures:
             crypto: {algorithm: SHAKE256}
           - type: call
             value: "crypto/sha3/New224"
-            crypto: {algorithm: SHA3-224}
+            crypto: {algorithm: SHA3-224, descriptor: true}
           - type: call
             value: "crypto/sha3/New256"
-            crypto: {algorithm: SHA3-256}
+            crypto: {algorithm: SHA3-256, descriptor: true}
           - type: call
             value: "crypto/sha3/New384"
-            crypto: {algorithm: SHA3-384}
+            crypto: {algorithm: SHA3-384, descriptor: true}
           - type: call
             value: "crypto/sha3/New512"
-            crypto: {algorithm: SHA3-512}
+            crypto: {algorithm: SHA3-512, descriptor: true}
           - type: call
             value: "crypto/sha3/Sum224"
             crypto: {algorithm: SHA3-224}
@@ -940,10 +962,10 @@ signatures:
             crypto: {algorithm: BLAKE2s, not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.BLAKE2b"
-            crypto: {algorithm: BLAKE2b}
+            crypto: {algorithm: BLAKE2b, descriptor: true}
           - type: call
             value: "cryptography.hazmat.primitives.hashes.BLAKE2s"
-            crypto: {algorithm: BLAKE2s}
+            crypto: {algorithm: BLAKE2s, descriptor: true}
           - type: call
             value: "nacl.hash.blake2b"
             crypto: {algorithm: BLAKE2b}
@@ -976,10 +998,10 @@ signatures:
         conditions:
           - type: call
             value: "org.bouncycastle.crypto.digests.Blake2bDigest"
-            crypto: {algorithm: BLAKE2b}
+            crypto: {algorithm: BLAKE2b, descriptor: true}
           - type: call
             value: "org.bouncycastle.crypto.digests.Blake2sDigest"
-            crypto: {algorithm: BLAKE2s}
+            crypto: {algorithm: BLAKE2s, descriptor: true}
       go:
         match: any
         conditions:
@@ -1047,6 +1069,7 @@ signatures:
         conditions:
           - type: call
             value: "org.bouncycastle.crypto.digests.Blake3Digest"
+            crypto: {descriptor: true}
       go:
         match: any
         conditions:
