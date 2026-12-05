@@ -141,7 +141,7 @@ with the profile, or when one repository is slower by more than 25 % and 2 s.
 
 ## Numbers
 
-Runs of 4 December 2026 on the corpus of `safedep/code` at `36a2ed7`. The base binary is `origin/v2`
+Runs of 5 December 2026 on the corpus of `safedep/code` at `36a2ed7`. The base binary is `origin/v2`
 at `c005ff7e`. The machine has 4 cores (`Intel(R) Xeon(R) Processor @ 2.10GHz`, a virtual machine),
 15 GiB of memory, Linux 6.18 amd64 and go1.27.3.
 
@@ -151,13 +151,15 @@ at `c005ff7e`. The machine has 4 cores (`Intel(R) Xeon(R) Processor @ 2.10GHz`, 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Go | 229 | 229 (100.0 %) | 0 | 0 | 0 | 0 | 135 |
 | Python | 29 | 29 (100.0 %) | 0 | 0 | 0 | 2 | 94 |
-| JavaScript, TypeScript | 49 | 48 (98.0 %) | 0 | 0 | 1 | 2 | 136 |
-| Java | 79 | 77 (97.5 %) | 0 | 0 | 2 | 2 | 116 |
-| Total | 386 | 383 (99.2 %) | 0 (0.0 %) | 0 | 3 | 6 | 481 |
+| JavaScript, TypeScript | 50 | 49 (98.0 %) | 0 | 0 | 1 | 1 | 136 |
+| Java | 79 | 76 (96.2 %) | 0 | 1 | 2 | 2 | 116 |
+| Total | 387 | 383 (99.0 %) | 0 (0.0 %) | 1 | 3 | 5 | 481 |
 
 The slots with no asset: `KeyFactory.getInstance("DSA")` and `("EC")` in netty `SslContext.java`
 (the signature takes only the RSA names), and `crypto.createHmac('sha1', ...)` in parse-server
-`OAuth1Client.js` (the call graph does not give the callee).
+`OAuth1Client.js` (the call graph does not give the callee). The unknown slot is
+`KeyPairGenerator.getInstance(algorithm)` in netty `SelfSignedCertificate.java`: the field holds
+"RSA" or "EC", so vet does not know the algorithm. MD4 is now a canonical name, so its slot counts.
 
 ### E8
 
@@ -166,10 +168,10 @@ The slots with no asset: `KeyFactory.getInstance("DSA")` and `("EC")` in netty `
 | Language | Algorithm | Operation | Use | Status `nist-ir-8547` | Status `nsa-2026-12` |
 | --- | --- | --- | --- | --- | --- |
 | Go | 29/30 (96.7 %) | 30/30 (100.0 %) | 23/23 | 28/28 | 28/28 |
-| Python | 29/30 (96.7 %) | 26/30 (86.7 %) | 22/22 | 26/26 | 26/26 |
+| Python | 29/30 (96.7 %) | 26/30 (86.7 %) | 22/22 | 26/26 | 24/26 |
 | JavaScript, TypeScript | 29/30 (96.7 %) | 30/30 (100.0 %) | 22/22 | 28/28 | 28/28 |
-| Java | 28/30 (93.3 %) | 30/30 (100.0 %) | 11/12 | 19/20 | 18/20 |
-| Total | 115/120 (95.8 %) | 116/120 (96.7 %) | 78/79 (98.7 %) | 101/102 (99.0 %) | 100/102 (98.0 %) |
+| Java | 29/30 (96.7 %) | 30/30 (100.0 %) | 10/11 | 19/19 | 18/19 |
+| Total | 116/120 (96.7 %) | 116/120 (96.7 %) | 77/78 (98.7 %) | 101/101 (100.0 %) | 98/101 (97.0 %) |
 
 The labels that vet does not match:
 
@@ -179,8 +181,8 @@ The labels that vet does not match:
 | authlib `_jwe_enc_cryptodome.py:50` | algorithm | XChaCha20-Poly1305 | none | The nonce length decides between ChaCha20-Poly1305 and XChaCha20-Poly1305 |
 | parse-server `GridFSBucketAdapter.js:114` | algorithm | AES | none | The name is in `this._algorithm`, which the constructor sets |
 | spring-security `RsaSecretEncryptor.java:184` | algorithm | RSA | none | The name comes from a method of an enum |
-| tomcat `PEMFile.java:470` | algorithm, status | ? | 3DES, broken | A switch sets DES, DESede or AES. vet gives one asset for each name that the code can give |
 | 4 Python sites | operation | sign, verify | none | `ec.ECDSA(...)` and `padding.PKCS1v15()` as arguments of `sign` and `verify` |
+| community.crypto `tests/create-certificates.py:162` and `:270` | status `nsa-2026-12` | not-approved | quantum-vulnerable | The script makes its root keys at the top level of the file, which is no function, so vet marks no root key |
 | netty `Digester.java:40` | use | not-security | security | The directory is `example`, and the rule names `examples` |
 | spring-security `NimbusJwtEncoderDecoderTests.java:90` | status `nsa-2026-12` | not-approved | quantum-vulnerable | `initialize` on the next line sets the curve |
 
@@ -188,17 +190,18 @@ The first run gave the algorithm right on 113 of 120 labels. It showed that the 
 `algorithm-name` did not read `KeyGenerator.getInstance("HmacSHA256")`. The parser now reads a JCA
 HMAC name. One label changed after a second read of the code: the line
 `django tests/utils_tests/test_crypto.py:219` has `hashlib.pbkdf2_hmac` and `hashlib.sha256()`, and
-only the hash call has a crypto block.
+only the hash call has a crypto block. tomcat `PEMFile.java:470` is now right: a switch sets the
+name to DES, DESede or AES, and vet gives one asset with an unknown algorithm.
 
 ### E9
 
 | Language | Occurrences | Need a key size or curve | Unknown parameter | Share of all | Share of those that need one | Unknown algorithm |
 | --- | --- | --- | --- | --- | --- | --- |
 | Go | 546 | 267 | 38 | 7.0 % | 14.2 % | 6 |
-| Python | 267 | 95 | 65 | 24.3 % | 68.4 % | 3 |
-| JavaScript, TypeScript | 57 | 21 | 1 | 1.8 % | 4.8 % | 5 |
-| Java | 160 | 29 | 29 | 18.1 % | 100.0 % | 66 |
-| Total | 1,030 | 412 | 133 | 12.9 % | 32.3 % | 80 |
+| Python | 265 | 95 | 65 | 24.5 % | 68.4 % | 4 |
+| JavaScript, TypeScript | 57 | 21 | 1 | 1.8 % | 4.8 % | 4 |
+| Java | 155 | 28 | 28 | 18.1 % | 100.0 % | 65 |
+| Total | 1,023 | 411 | 132 | 12.9 % | 32.1 % | 79 |
 
 Java gives each key size and curve in a second call, `initialize`, so vet knows none of them. Most
 Python unknowns are a key size from a parameter or a field, as `key_size=self.size`.
@@ -214,38 +217,38 @@ Median of 3 runs, in seconds.
 
 | Repository | Base | Head | Head `nist-ir-8547` | Head against base | `nist-ir-8547` against base |
 | --- | --- | --- | --- | --- | --- |
-| go/caddy | 3.34 | 3.50 | 3.43 | +4.5 % | +2.5 % |
-| go/certificates | 4.16 | 4.28 | 4.26 | +3.0 % | +2.5 % |
-| go/cfssl | 1.44 | 1.45 | 1.47 | +0.8 % | +1.7 % |
-| go/dex | 3.90 | 3.92 | 4.17 | +0.5 % | +6.9 % |
-| go/jwt | 0.28 | 0.28 | 0.35 | +0.4 % | +24.1 % |
-| go/lego | 4.83 | 4.79 | 4.84 | -0.9 % | +0.2 % |
-| go/minio | 8.96 | 8.94 | 9.11 | -0.2 % | +1.7 % |
-| go/mkcert | 0.19 | 0.21 | 0.20 | +13.8 % | +7.4 % |
-| java/commons-codec | 1.21 | 1.31 | 1.31 | +8.3 % | +8.1 % |
-| java/java-jwt | 0.54 | 0.56 | 0.57 | +3.3 % | +5.4 % |
-| java/jjwt | 1.00 | 1.01 | 1.01 | +1.4 % | +0.8 % |
-| java/netty | 21.98 | 20.85 | 22.45 | -5.1 % | +2.2 % |
-| java/shiro | 4.38 | 4.32 | 4.34 | -1.3 % | -0.8 % |
-| java/spring-security | 14.65 | 16.37 | 15.23 | +11.7 % | +3.9 % |
-| java/tomcat | 14.12 | 15.95 | 15.08 | +12.9 % | +6.8 % |
-| js/feathers | 4.88 | 5.08 | 4.98 | +4.3 % | +2.1 % |
-| js/jose | 1.32 | 1.30 | 1.27 | -1.9 % | -4.2 % |
-| js/next-auth | 3.15 | 3.21 | 3.20 | +1.9 % | +1.5 % |
-| js/node-jsonwebtoken | 0.44 | 0.47 | 0.47 | +6.8 % | +6.2 % |
-| js/nodemailer | 3.13 | 3.51 | 3.18 | +12.2 % | +1.7 % |
-| js/parse-server | 13.00 | 12.90 | 12.16 | -0.8 % | -6.4 % |
-| js/session | 0.61 | 0.59 | 0.71 | -3.1 % | +16.7 % |
-| js/uptime-kuma | 3.81 | 3.76 | 3.66 | -1.4 % | -4.0 % |
-| python/authlib | 1.74 | 1.84 | 1.92 | +5.9 % | +10.7 % |
-| python/certbot | 2.71 | 2.79 | 2.70 | +3.1 % | -0.1 % |
-| python/community.crypto | 0.90 | 1.01 | 0.97 | +12.0 % | +7.3 % |
-| python/django | 17.92 | 18.22 | 18.42 | +1.7 % | +2.8 % |
-| python/mitmproxy | 43.79 | 44.35 | 45.65 | +1.3 % | +4.3 % |
-| python/paramiko | 0.74 | 0.72 | 0.70 | -2.3 % | -4.9 % |
-| python/pyjwt | 0.44 | 0.46 | 0.46 | +4.7 % | +4.3 % |
-| python/python-jose | 0.36 | 0.34 | 0.34 | -6.0 % | -7.7 % |
-| Sum | 183.93 | 188.33 | 188.62 | +2.4 % | +2.6 % |
+| go/caddy | 3.14 | 3.24 | 3.31 | +3.3 % | +5.5 % |
+| go/certificates | 4.02 | 4.17 | 3.99 | +3.8 % | -0.8 % |
+| go/cfssl | 1.33 | 1.36 | 1.36 | +2.0 % | +2.0 % |
+| go/dex | 3.47 | 3.90 | 3.69 | +12.2 % | +6.3 % |
+| go/jwt | 0.27 | 0.30 | 0.27 | +11.3 % | -0.4 % |
+| go/lego | 4.23 | 4.17 | 4.26 | -1.4 % | +0.7 % |
+| go/minio | 7.85 | 7.68 | 7.87 | -2.2 % | +0.2 % |
+| go/mkcert | 0.16 | 0.18 | 0.19 | +12.8 % | +15.2 % |
+| java/commons-codec | 1.19 | 1.21 | 1.25 | +2.4 % | +5.3 % |
+| java/java-jwt | 0.49 | 0.53 | 0.53 | +7.9 % | +7.5 % |
+| java/jjwt | 0.81 | 0.83 | 0.86 | +3.1 % | +6.9 % |
+| java/netty | 20.32 | 19.76 | 19.53 | -2.8 % | -3.9 % |
+| java/shiro | 3.83 | 3.62 | 3.68 | -5.6 % | -3.9 % |
+| java/spring-security | 13.12 | 13.32 | 13.50 | +1.5 % | +2.9 % |
+| java/tomcat | 13.29 | 13.27 | 13.38 | -0.1 % | +0.7 % |
+| js/feathers | 4.82 | 4.86 | 4.68 | +0.9 % | -2.9 % |
+| js/jose | 1.14 | 1.20 | 1.17 | +4.9 % | +2.2 % |
+| js/next-auth | 2.93 | 2.87 | 2.90 | -2.2 % | -1.0 % |
+| js/node-jsonwebtoken | 0.38 | 0.39 | 0.39 | +1.8 % | +1.6 % |
+| js/nodemailer | 2.90 | 2.96 | 2.75 | +2.0 % | -5.2 % |
+| js/parse-server | 11.76 | 11.33 | 11.38 | -3.6 % | -3.2 % |
+| js/session | 0.55 | 0.58 | 0.56 | +7.1 % | +2.6 % |
+| js/uptime-kuma | 3.38 | 3.46 | 3.64 | +2.6 % | +7.9 % |
+| python/authlib | 1.60 | 1.68 | 1.77 | +5.1 % | +10.7 % |
+| python/certbot | 2.46 | 2.44 | 2.62 | -0.6 % | +6.8 % |
+| python/community.crypto | 0.84 | 0.87 | 0.84 | +3.9 % | -0.6 % |
+| python/django | 15.68 | 15.96 | 16.48 | +1.8 % | +5.1 % |
+| python/mitmproxy | 42.49 | 42.81 | 42.67 | +0.8 % | +0.4 % |
+| python/paramiko | 0.65 | 0.66 | 0.69 | +2.3 % | +7.1 % |
+| python/pyjwt | 0.38 | 0.42 | 0.43 | +9.7 % | +11.8 % |
+| python/python-jose | 0.30 | 0.31 | 0.32 | +1.6 % | +3.9 % |
+| Sum | 169.77 | 170.35 | 170.95 | +0.3 % | +0.7 % |
 
-No repository is slower by more than 25 % and 2 s. The largest step is `java/tomcat`, +1.83 s with no
+No repository is slower by more than 25 % and 2 s. The largest step is `go/dex`, +0.43 s with no
 profile.

@@ -91,7 +91,7 @@ vet does not know:
   the call.
 
 On the 31 repositories of the crypto corpus, vet did not know the key size or curve of 12.9 % of the
-crypto uses, and of 32.3 % of the uses that take one. A Java key gets its size or curve in a second
+crypto uses, and of 32.1 % of the uses that take one. A Java key gets its size or curve in a second
 call, `initialize`, so vet knows none of them. A Python key size often comes from a parameter or a
 field, as `key_size=self.size`. [test/cryptocorpus](../test/cryptocorpus/README.md) has the numbers
 of each language.
