@@ -192,6 +192,7 @@ The comment ends with a closed "For AI agents" block. It is YAML with these keys
 | `vet-agent` | The version of the block, `v1`. A change that renames or removes a key gets a new version |
 | `gate` | `pass`, `fail` or `none` |
 | `head` | The head commit that vet checked |
+| `skipped` | The enrichers that the config turned off, as `[insights, malysis]`. The checks that need their data did not run |
 | `report` | The `gh run download` command that writes the JSON report to `vet-report/report.json` |
 | `finding` | The command that shows one finding of that report as JSON |
 | `causes` | The causes that the comment shows. Each one has `gate` (`fail`, `warn` or `none`), `control`, `rules`, `fail_on`, `subject` (a PURL or a path), `place` (`file:line`), `fix` (the fix summary of the lead), `fixed_version`, `command`, `wait_until` (RFC 3339, the end of the wait of the cause) and `findings` (the finding ids) |
@@ -359,6 +360,11 @@ the change. The push run scans the full checkout, and the attacks gate fails on 
 `sarif: true` uploads the findings to GitHub code scanning. The job needs `security-events: write`. A
 private repository needs GitHub Advanced Security for code scanning. A failed upload prints a warning
 and does not fail the job.
+
+The upload uses the category `vet`. A scan with skipped checks, as with `plugins.insights.enabled:
+false` or `--preset cbom`, writes its own category in the SARIF log, as `vet/skipped-insights/`.
+The category names the checks that did not run. So its upload does not close the alerts of the full
+scan.
 
 ## Badge
 

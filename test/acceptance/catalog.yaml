@@ -148,6 +148,12 @@
   tier: P1
   guarantee: "vet report finding show ID -o json returns the whole finding, and an unknown id gives exit 2."
   labels: [finding]
+- id: scan/preset/cbom
+  title: "--preset cbom makes a crypto inventory with no call to SafeDep"
+  category: scan
+  tier: P1
+  guarantee: "vet scan --preset cbom sets the crypto profile nist-ir-8547 and makes no insights and no malysis call. A crypto profile in the config file wins over the preset. plugins.malysis.enabled: true in the config file keeps the malware check. An unknown preset exits 2 and names the presets."
+  labels: [scan, config, crypto]
 - id: scan/determinism/same-report-twice
   title: "the same scan gives the same report"
   category: scan
@@ -434,12 +440,60 @@
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, each code signature that matches is a capability record in the JSON report and an xbom:<signature id> component with source code analysis evidence in the CycloneDX BOM."
   labels: [enrichers, config, sinks]
+- id: controls/crypto/default-off
+  title: "a scan with no crypto profile judges no crypto use"
+  category: controls
+  tier: P0
+  guarantee: "With no crypto profile, a scan of code with MD5 and RSA gives no finding of the crypto family. The header has no crypto profile and does not list crypto-broken or crypto-quantum-vulnerable, the table has no Crypto line, and a call that names its algorithm by a variable adds no capability."
+  labels: [controls, crypto]
+- id: controls/crypto/inventory
+  title: "--preset cbom prints the crypto inventory and calls no SafeDep service"
+  category: controls
+  tier: P1
+  guarantee: "vet scan . --preset cbom prints the crypto table with the heading of uses, files and uses that need action, one row for each asset that is not acceptable, and a hint for the acceptable uses. stderr names the checks that the preset skipped, the agent mode prints one INFO line, and a policy rule on a skipped check gives a warning. --report cyclonedx=FILE writes one cryptographic-asset component for each crypto asset, nested under its capability, with parameterSetIdentifier and the rule. The scan calls no SafeDep service."
+  labels: [controls, crypto, scan]
+- id: controls/crypto/not-security
+  title: "a crypto call that is not a security use gives an info finding"
+  category: controls
+  tier: P1
+  guarantee: "With a crypto profile, hashlib.md5(x, usedforsecurity=False) and an MD5 call in a test file give info findings with the reason in the evidence, so --fail-on low and the example crypto policy do not fail on them. A security use of MD5 gives a low finding and fails the gate."
+  labels: [controls, crypto, policy]
+- id: controls/crypto/pr-policy
+  title: "the example crypto policy fails only on the crypto uses that a change adds"
+  category: controls
+  tier: P0
+  guarantee: "In pull request mode with a crypto profile and the example crypto policy, a change that adds a second MD5 call and an RSA key generation exits 1, and the gate fails on those two findings. The MD5 call of the base gives no finding. A scan of the base commit alone passes the gate."
+  labels: [controls, crypto, policy]
+- id: controls/crypto/profile-switch
+  title: "the crypto profile decides the status of a crypto use"
+  category: controls
+  tier: P1
+  guarantee: "ECDSA P-256 is quantum-vulnerable from crypto-quantum-vulnerable under nist-ir-8547, and not-approved from crypto-broken under nsa-2026-12. The header names the profile and the rules version. An RSA-2048 key that a Python function makes with a CA certificate is a root key, quantum-vulnerable under nist-ir-8547 and not-approved from nsa-2026-12/root-rsa under nsa-2026-12. With a profile, a call that names its algorithm by a variable is an asset with an unknown algorithm. With no profile, it adds nothing."
+  labels: [controls, crypto]
+- id: controls/crypto/unknown-profile
+  title: "an unknown or a reserved crypto profile is a config error"
+  category: controls
+  tier: P1
+  guarantee: "An unknown crypto profile and the reserved profile cnsa-2.0 make vet scan exit with code 2, from the environment and from the config file, and the message names the valid profiles."
+  labels: [controls, crypto, config]
+- id: enrichers/codeusage/crypto-assets
+  title: "a scan with no crypto profile writes the crypto assets and judges nothing"
+  category: enrichers
+  tier: P1
+  guarantee: "With the code analysis on and no crypto profile, the JSON report holds the crypto assets of each crypto capability with the algorithm, the parameter and the operation of each call. No asset has a status, no finding has the crypto family, and the header has no rules version."
+  labels: [enrichers, crypto, sinks]
 - id: enrichers/codeusage/literal-kind
   title: "a Go struct literal of an imported type is a capability occurrence of kind literal"
   category: enrichers
   tier: P2
   guarantee: "With the code analysis on, as by default on a build with CGO, a Go struct literal of an imported type, as &tls.Config{}, matches a code signature. In the JSON report, the occurrence of a literal has the kind literal, and the occurrence of a call has no kind. The calls come before the literals in the occurrences of a capability."
   labels: [enrichers, config, sinks]
+- id: report/capability/crypto-status
+  title: "report capability list shows and filters the crypto status"
+  category: report
+  tier: P1
+  guarantee: "With no crypto profile, vet report capability list ends with the hint to set plugins.crypto.options.profile, and -o json has no hint. With a profile, the table has the asset and the status of each call, and --tag quantum-vulnerable lists only those uses."
+  labels: [report, crypto]
 - id: report/capability/list
   title: "the scan view and report capability list show the AI and crypto capabilities"
   category: report
@@ -590,6 +644,12 @@
   tier: P1
   guarantee: "With no credentials, a scan completes, sends no authorization header and makes no upload."
   labels: [scan, credentials]
+- id: scan/output/crypto-summary
+  title: "the table counts the quantum-vulnerable crypto uses in one line"
+  category: scan
+  tier: P1
+  guarantee: "With a crypto profile, the table lists a broken crypto use in full and gives one Crypto quantum-vulnerable line with the count of each label and the command that lists the uses. The markdown report has the same summary. vet report show --all lists each finding and has no summary line."
+  labels: [scan, sinks, crypto]
 - id: scan/output/no-library-logs
   title: "scan: no library log lines on stderr"
   category: scan
@@ -734,6 +794,12 @@
   tier: P1
   guarantee: "With other scan options, vet starts a new scan and prints the reason."
   labels: [state]
+- id: state/continue/crypto-profile
+  title: "a crypto profile starts a new scan"
+  category: state
+  tier: P1
+  guarantee: "A stopped scan with no crypto profile does not continue when the next scan sets a crypto profile. vet starts a new scan and prints the reason."
+  labels: [state, crypto]
 - id: state/continue/superseded
   title: "a newer scan supersedes a stopped scan"
   category: state
@@ -818,6 +884,12 @@
   tier: P1
   guarantee: "vet config set with a typo exits 2 and suggests the closest key."
   labels: [config]
+- id: config/plugins/safedep-enrichers-off
+  title: "the insights and malysis switches stop the calls to SafeDep"
+  category: config
+  tier: P1
+  guarantee: "plugins.insights.enabled and plugins.malysis.enabled are true by default. With both false, a scan makes no insights and no malysis call and exits 0. stderr, the gate line, header.scan.skipped, the table and vet report show of the saved scan say which checks did not run, a policy rule on those checks gets a warning, and vet doctor says that each one is off. With only malysis off, the scan still calls insights."
+  labels: [config, enrichers]
 - id: config/plugins/switches
   title: "config lists the plugin switches and rejects plugin keys that vet does not read"
   category: config
@@ -983,6 +1055,12 @@
   tier: P0
   guarantee: "A scan of pkg:golang/github.com/Masterminds/goutils@v1.1.0 against production reports GHSA-xg2h-wx96-xgxr."
   labels: [live, identity, enrichers]
+- id: ci/pr-comment/crypto-added
+  title: "the pull request comment names an added crypto use with its fix"
+  category: ci
+  tier: P2
+  guarantee: "In pull request mode with a crypto profile and the example crypto policy, the pull request comment of a change that adds an MD5 call names the file, the fix and the rule, and names no crypto use of the base."
+  labels: [ci, crypto, sinks]
 - id: ci/pr-comment/same-repo
   title: "A pull request gets one comment that vet edits"
   category: ci

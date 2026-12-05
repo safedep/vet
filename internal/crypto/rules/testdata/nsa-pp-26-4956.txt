@@ -1,0 +1,459 @@
+NSA Cybersecurity Advisory PP-26-4956, December 2026, Ver 1.0, "Immediate Actions to Push Toward Post-Quantum" (CSA_Immediate_Actions_Push_Toward_PQC.PDF, SHA-256 5a77407358a0a585ac3821895e3aeba12503cc3f55a0ee152f4c0d1ebbce786a). Text from pdftotext 24.02.0 with no options. A form feed ends each page.
+National Security Agency | Cybersecurity Advisory
+
+Immediate Actions to Push Toward Post-Quantum
+Introduction
+As organizations push to post-quantum cryptography (PQC)1, there are various steps
+between planning and fully transitioned that can provide interim security boosts. The
+following actions are ordered to emphasize quick wins with the broadest reach first:
+starting with gaining visibility, updating TLS and trust/signing dependencies, enabling
+needed capabilities through updates and upgrades, and containing what cannot yet be
+remediated.
+These actions need to be part of the organization’s planned, coordinated effort in
+accelerating PQC transition in line with Executive Order 14412.
+
+1) Inventory where cryptography is currently used
+Prioritize completing the identification of where algorithms are used that need to be
+replaced or hardened. This inventory gives every subsequent action a target list and
+helps prioritize the broadest-reach systems first. [3]
+•
+
+Enumerate internet-facing and internal systems that use cryptography, including
+TLS, IPsec, SSH, PKI/certificates, code signing, Wi-Fi, and identity credentials.
+
+•
+
+Record which algorithms each system uses for key establishment, signatures,
+and certificates, particularly checking for algorithms not approved in CNSA 2.0
+or CNSA 1.0 (e.g., DSA, elliptic curves other than P-384 or P-521 for ECDH or
+ECDSA, EdDSA, deprecated Diffie-Hellman groups, pairing-based
+cryptography).
+
+•
+
+Flag systems with data needing long term protection that are mission critical,
+internet-facing, or widely depended on by others.
+
+•
+
+Produce a simple list of products (make/model/patch level), owners, and where
+the algorithms are operationally used.
+
+•
+
+Use this inventory to prioritize remediation of the flagged systems first.
+
+1 The Commercial National Security Algorithm Suite 2.0 (CNSA 2.0) is the suite of post-quantum cryptography (PQC) approved
+
+for national security systems (NSS). When noting PQC throughout, CNSA 2.0 is the guidance specific for NSS. [1], [2]
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+2) Move TLS services to TLS 1.3 with approved crypto
+profiles
+Transport Layer Security (TLS) is the broadest-reach protocol in environments for many
+organizations. Updating TLS servers often delivers immediate risk reduction through
+configuration changes without waiting on major redesigns and without significant vendor
+dependencies.
+•
+
+Identify all TLS-enabled servers and load balancers from the inventory.
+
+•
+
+Upgrade and configure them, where possible, to use TLS 1.32. [4] This includes:
+▪
+
+Enabling PQC settings where available; otherwise configure to the
+strongest approved classical options. See the Appendix for CNSA 1.0approved algorithms.
+ If needing a hybrid key exchange, configure according to IETF RFC
+10024 specifications. [5]
+
+▪
+
+Removing all weaker elliptic-curve and deprecated DH options (e.g., IKE
+groups 22-24) from cipher suite and key exchange preferences.
+
+▪
+
+Validating the resulting server configuration and documenting the change.
+
+•
+
+Where TLS 1.3 is not possible, ensure use of TLS 1.2 and follow CNSA suite 1.0
+guidelines.
+
+•
+
+Record servers that cannot update to TLS 1.3 or TLS 1.2 and include them in the
+mitigation plan.
+
+3) Stand up PQC Certificate Authorities and roots of trust
+To use PQC, organizations must have updated infrastructure in place that can process
+the cryptography. For organizations who do not manage their own infrastructure,
+engage with the relevant provider on updated certificate authorities (CAs) and roots of
+trust. Verify the use of RSA 3K3 or P-384 as the base size for roots when updating
+infrastructure.
+
+2 Note that TLS 1.3 selects algorithms differently than TLS 1.2. In particular, the key establishment mechanism must be
+
+separately configured.
+3 2K may be required for legacy support in certain instances.
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+2
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+4) Replace or reconfigure certificates, PKI, and code
+signing
+Certificates and signatures are a common dependency across many systems. Updating
+them reaches identity, TLS, software distribution, and trust chains all at once.
+•
+
+Review all X.509 certificates, certificate authorities, trust chains, ICAM identities,
+and other credentials in use.
+
+•
+
+Replace or reissue certificates that rely on deprecated algorithms with approved
+algorithms and PQC algorithms as new hardware allows.
+
+•
+
+Re-sign software, firmware, and update packages using the new algorithms.
+Install necessary software, firmware, and update packages from external vendors
+to ensure that systems recognize future updates signed with the new certificates.
+
+•
+
+Update configurations to remove references to old certificate chains or trust
+anchors.
+
+•
+
+Track which teams own each certificate or signing process so renewals and
+future updates stay aligned.
+
+•
+
+Include any credentials that cannot be updated in the mitigation plan.
+
+5) Update and upgrade software and firmware to enable
+PQC
+Many immediate implementations depend on features already available in vendor or
+product updates. Applying those updates can unlock TLS, IPsec, certificate, and codesigning changes with minimal engineering.
+•
+
+For each product, update software or firmware to enable PQC if available.
+▪
+
+For products with no available updates, contact vendors to assess
+products’ PQC readiness to assist in procurement and other decisions
+within mitigation plans. [6]
+
+•
+
+Prioritize updates for widely deployed products, internet-facing systems, and
+shared infrastructure.
+
+•
+
+Apply the update in a test environment where possible, prior to production.
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+3
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+•
+
+After upgrading, configure the product to exclusively use the approved
+cryptography profile. Do not leave non-PQC defaults in place.
+
+•
+
+Record products that cannot be upgraded as a risk and escalate them to the
+mitigation plans.
+
+6) Triage non-upgradable systems and add live detection
+for residual weak cryptography
+Some systems cannot be remediated immediately. Teams can still make progress by
+isolating those systems and monitoring for lingering weak algorithms in live traffic.
+•
+
+Identify any remaining systems in the inventory that cannot currently be
+appropriately configured or upgraded.
+
+•
+
+Starting with the highest-use, highest-impact systems, create a simple mitigation
+plan that includes the product, affected algorithm, mission criticality, and
+proposed path forward (e.g., plan of action and milestones [POA&M], hardware
+refresh, or both).
+▪
+
+An interim solution may be to update to use CNSA 1.0 algorithms. See the
+Appendix for details.
+
+•
+
+Apply isolation measures everywhere practical, such as segmenting the system
+or restricting the traffic path.
+
+•
+
+Deploy live traffic detection tuned to identify weak, legacy cryptography still in
+use.
+
+•
+
+Use the detection results to drive follow-on remediation and verify that changes
+are having the intended effect.
+
+•
+
+Use the inventory and mitigation plans to prioritize future upgrades.
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+4
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+Resources
+[1] Committee on National Security Systems. CNSS Policy 15: Use of Public Standards for Secure
+Information Sharing. March 2025. https://www.cnss.gov/CNSS/issuances/Policies.cfm
+[2] NSA. CNSA 2.0 and Quantum Computing FAQ. October 2026.
+https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0__FAQ_v2.2.PDF
+[3] Cybersecurity and Infrastructure Security Agency (CISA), NSA, National Institute of Standards
+and Technology (NIST). Strategy for Migrating to Automated Post-Quantum Cryptography
+Discovery and Inventory Tools. 2023. https://www.cisa.gov/resources-tools/resources/quantumreadiness-migration-post-quantum-cryptography
+[4] Internet Engineering Task Force (IETF). Internet-Draft Commercial National Security Algorithm
+(CNSA) Suite 2.0 Profile for TLS 1.3. 2026. https://datatracker.ietf.org/doc/draft-becker-cnsa2-tlsprofile/
+[5] IETF. RFC 10024: Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS
+1.3. https://datatracker.ietf.org/doc/rfc10024/
+[6] Australian Signals Directorate’s Australian Cyber Security Centre (ASD’s ACSC), CISA, NSA.
+Post-quantum questions to ask your vendors: Evaluating third-party readiness for post-quantum
+cryptography. 2026. https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-yourvendors
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+5
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+Appendix: CNSA 2.0 and CNSA 1.0 Algorithms
+The following tables summarize the algorithms, functions, related standards and
+specifications, and parameters.
+Table I: CNSA 2.0 algorithms from CNSS Policy 15 (March 2025)
+Algorithm
+
+Function
+
+Specification
+
+Parameters
+
+General Purpose Algorithms
+Advanced Encryption
+Standard (AES)
+
+Symmetric block cipher for
+information protection
+
+FIPS PUB 197
+
+Use 256-bit keys for all
+classification levels.
+
+ML-KEM (previously
+CRYSTALS-Kyber)
+
+Asymmetric algorithm for
+key establishment
+
+FIPS PUB 203
+
+ML-KEM-1024 for all
+classification levels.
+
+ML-DSA (previously
+CRYSTALS-Dilithium)
+
+Asymmetric algorithm for
+digital signatures in any
+use case, including signing
+firmware and software
+
+FIPS PUB 204
+
+ML-DSA-87 for all
+classification levels.
+
+Secure Hash Algorithm
+(SHA)
+
+Algorithm for computing a
+condensed representation
+of information
+
+FIPS PUB 180-4
+
+Use SHA-384 or SHA-512
+for all classification levels.
+
+Algorithms Allowed in Specific Applications
+Leighton-Micali Signature
+(LMS) & Xtended Merkle
+Signature Scheme (XMSS)
+
+Secure Hash Algorithm 3
+(SHA-3)
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+Asymmetric algorithm for
+digitally signing firmware
+and software
+Algorithm used for
+computing a condensed
+representation of
+information as part of
+hardware integrity
+
+NIST SP 800-208
+
+FIPS PUB 202
+
+All parameters approved
+for all classification levels.
+LMS SHA-256/192 is
+recommended.
+SHA3-384 or SHA3-512
+allowed for internal
+hardware functionality only
+(e.g., boot-up integrity
+checks)
+
+6
+
+NSA | Immediate Actions to Push Toward Post-Quantum
+
+Table II: CNSA 1.0 algorithms from CNSS Policy 15 (October 2016)
+Algorithm
+Advanced Encryption
+Standard (AES)
+Elliptic Curve DiffieHellman (ECDH) Key
+Exchange
+Elliptic Curve Digital
+Signature Algorithm
+(ECDSA)
+
+Function
+
+Specification
+
+Symmetric block cipher
+
+Parameters
+
+FIPS PUB 197
+
+Use 256-bit keys for all
+classification levels.
+
+Asymmetric algorithm
+for key establishment
+
+NIST SP 800-56A
+
+Use Curve P-384 for all
+classification levels.
+
+Asymmetric algorithm
+for digital signatures
+
+FIPS PUB 186-4
+
+Use Curve P-384 for all
+classification levels.
+
+for information
+protection
+
+Algorithm for
+Secure Hash Algorithm
+(SHA)
+
+computing a
+condensed
+representation of
+
+FIPS PUB 180-4
+
+Use SHA-384 for all
+classification levels.
+
+information
+Diffie-Hellman (DH)
+
+Asymmetric algorithm
+
+Key Exchange
+
+for key establishment
+
+RSA
+
+RSA
+
+Asymmetric algorithm
+for key establishment
+Asymmetric algorithm
+for digital signatures
+
+IETF RFC 3526
+
+Minimum 3072-bit
+modulus for all
+classification levels
+
+FIPS SP 800-56B
+
+Minimum 3072-bit
+modulus for all
+classification levels
+
+FIPS PUB 186-4
+
+Minimum 3072-bit
+modulus for all
+classification levels.
+
+Disclaimer of endorsement
+The information and opinions contained in this document are provided "as is" and without any warranties or
+guarantees. Reference herein to any specific commercial products, process, or service by trade name, trademark,
+manufacturer, or otherwise, does not constitute or imply its endorsement, recommendation, or favoring by the United
+States Government, and this guidance shall not be used for advertising or product endorsement purposes.
+
+Purpose
+This document was developed in furtherance of NSA’s cybersecurity and super intelligence (SI) missions, including
+its responsibilities to identify and disseminate threats to National Security Systems, Department of War, and Defense
+Industrial Base information systems, and to develop and issue cybersecurity specifications and mitigations. This
+information may be shared broadly to reach all appropriate stakeholders.
+
+Contact
+Cybersecurity Report Feedback: CybersecurityReports@nsa.gov
+Defense Industrial Base Inquiries and Cybersecurity Services: DIB_Defense@cyber.nsa.gov
+Media Inquiries / Press Desk: 443-634-0721, MediaRelations@nsa.gov
+
+PP-26- 4956 | December 2026 Ver 1.0
+
+7
+
+

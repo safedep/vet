@@ -7,9 +7,11 @@ package falsepositive
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/report"
 	"github.com/safedep/vet/v2/test/internal/scantest"
 )
 
@@ -120,4 +123,90 @@ func cell(lines []string) string {
 		return "none"
 	}
 	return strings.Join(lines, "<br>")
+}
+
+// cryptoProfiles are the crypto profiles of the crypto run.
+var cryptoProfiles = []string{"nist-ir-8547", "nsa-2026-12"}
+
+// TestCryptoFindings scans each project of crypto.yaml with the codeusage
+// enricher and each crypto profile, in full and against the first parent of
+// each change. It fails only on a crypto finding above low or with an
+// attack. It writes one table, so a reviewer sees the noise of the crypto
+// controls before a severity goes up. VET_FP_CRYPTO_REPORT names a file for
+// the table.
+func TestCryptoFindings(t *testing.T) {
+	data, err := os.ReadFile("crypto.yaml")
+	require.NoError(t, err)
+	var lists struct {
+		Repos   []repo `yaml:"repos"`
+		Changes []repo `yaml:"changes"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &lists))
+	var table strings.Builder
+	table.WriteString("## Crypto\n\n| Project | Mode | Profile | Findings | Info share | Unknown parameter |\n| --- | --- | --- | --- | --- | --- |\n")
+	for _, mode := range []struct {
+		name  string
+		list  []repo
+		depth int
+		base  string
+	}{{"full", lists.Repos, 1, ""}, {"pull request", lists.Changes, 2, "HEAD^"}} {
+		for _, r := range mode.list {
+			require.Len(t, r.Commit, 40, "%s: pin a full commit hash", r.Name)
+			name := r.Name + "@" + r.Commit[:8]
+			t.Run(mode.name+"/"+name, func(t *testing.T) {
+				dir := checkout(t, r, mode.depth)
+				for _, profile := range cryptoProfiles {
+					res := scantest.ScanCrypto(t, scantest.Directory(t, dir), profile, mode.base)
+					counts, info, total := cryptoCounts(t, res.Findings)
+					share := "-"
+					if total > 0 {
+						share = fmt.Sprintf("%.0f %%", 100*float64(info)/float64(total))
+					}
+					fmt.Fprintf(&table, "| %s | %s | %s | %s | %s | %d |\n", name, mode.name, profile, cell(counts), share, unknownParameters(res.Capabilities))
+				}
+			})
+		}
+	}
+	t.Log("\n" + table.String())
+	if p := os.Getenv("VET_FP_CRYPTO_REPORT"); p != "" {
+		require.NoError(t, os.WriteFile(p, []byte(table.String()), 0o644))
+	}
+}
+
+// cryptoCounts counts the crypto findings by control id and status, as
+// "`crypto-broken` broken: 3", and the info findings among them. A crypto
+// finding above low or with an attack fails the test.
+func cryptoCounts(t *testing.T, fs []*finding.Finding) (lines []string, info, total int) {
+	t.Helper()
+	counts := map[string]int{}
+	for _, f := range fs {
+		if f.Family != finding.FamilyCrypto {
+			continue
+		}
+		total++
+		if f.Severity == finding.SeverityInfo {
+			info++
+		}
+		assert.Nil(t, f.Attack, "a crypto finding with an attack: %s %s", f.ControlID, f.Path())
+		assert.LessOrEqual(t, f.Severity.Rank(), finding.SeverityLow.Rank(), "a crypto finding above low: %s %s", f.ControlID, f.Path())
+		counts[fmt.Sprintf("`%s` %s", f.ControlID, f.Crypto.Status)]++
+	}
+	for _, k := range slices.Sorted(maps.Keys(counts)) {
+		lines = append(lines, fmt.Sprintf("%s: %d", k, counts[k]))
+	}
+	return lines, info, total
+}
+
+// unknownParameters counts the crypto occurrences whose algorithm takes a
+// key size or a curve and has none.
+func unknownParameters(cs []*report.Capability) int {
+	n := 0
+	for _, c := range cs {
+		for _, a := range c.CryptoAssets {
+			if report.NeedsParameter(a.Algorithm) && a.Parameter == "" {
+				n += len(a.Occurrences)
+			}
+		}
+	}
+	return n
 }

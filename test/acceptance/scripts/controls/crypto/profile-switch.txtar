@@ -1,0 +1,72 @@
+# The crypto profile decides the status of a use. ECDSA P-256 is
+# quantum-vulnerable from crypto-quantum-vulnerable under nist-ir-8547, and
+# not-approved from crypto-broken under nsa-2026-12. The header names the
+# profile and the rules version. An RSA-2048 key of a CA certificate is
+# not-approved only under nsa-2026-12. With a profile, a call that names its
+# algorithm by a variable is an asset with an unknown algorithm.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+cd proj
+
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+exec vet scan . -o json --mode plain
+stdout '"crypto":\{"profile":"nist-ir-8547","rules_version":[0-9]+\}'
+stdout '"control_id":"crypto-quantum-vulnerable","family":"crypto"'
+stdout '"title":"ECDSA P-256 \(keygen\) is quantum-vulnerable"'
+stdout '"crypto":\{"algorithm":"ECDSA","parameter":"P-256","operation":"keygen","status":"quantum-vulnerable","rule":"ir8547/ecdsa","profile":"nist-ir-8547"'
+! stdout '"control_id":"crypto-broken"'
+stdout '"id":"crypto.by-name.hash"'
+stdout '"crypto_assets":\[\{"operation":"hash","library":"stdlib","status":"unknown"'
+stdout '"algorithm":"RSA","parameter":"2048","key_bits":2048,"operation":"keygen","root":true,"library":"[^"]*","status":"quantum-vulnerable","rule":"ir8547/rsa"'
+! stdout 'nsa-2026-12/root-rsa'
+
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nsa-2026-12
+exec vet scan . -o json --mode plain
+stdout '"crypto":\{"profile":"nsa-2026-12","rules_version":[0-9]+\}'
+stdout '"control_id":"crypto-broken","family":"crypto"'
+stdout '"title":"ECDSA P-256 \(keygen\) is not approved under nsa-2026-12"'
+stdout '"status":"not-approved","rule":"nsa-2026-12/curves-signature","profile":"nsa-2026-12"'
+stdout '"crypto":\{"algorithm":"RSA","parameter":"2048","key_bits":2048,"operation":"keygen","status":"not-approved","rule":"nsa-2026-12/root-rsa","profile":"nsa-2026-12"'
+! stdout '"control_id":"crypto-quantum-vulnerable"'
+
+# A profile with no code analysis judges nothing and says so.
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+exec vet --config $WORK/nocode.yml scan . -o json --mode plain
+stderr 'the crypto profile nist-ir-8547 needs the code analysis, and this scan has none'
+! stdout '"family":"crypto"'
+
+# With no profile, the call by name adds nothing.
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=
+exec vet scan . -o json --mode plain
+! stdout 'crypto.by-name'
+! stdout '"family":"crypto"'
+
+-- nocode.yml --
+plugins:
+  codeusage:
+    enabled: false
+-- proj/keys.go --
+package keys
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+)
+
+func Make() {
+	ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+}
+-- proj/digest.py --
+import hashlib
+
+
+def digest(name, data):
+    return hashlib.new(name, data)
+-- proj/ca.py --
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make_ca():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return x509.BasicConstraints(ca=True, path_length=None), key

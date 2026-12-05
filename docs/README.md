@@ -5,6 +5,7 @@
 - [install.md](install.md): the install channels of vet v2, and how to verify a release.
 - [cmd/README.md](cmd/README.md): every command, with its flags, examples and exit codes.
 - [controls.md](controls.md): the controls, their families, severities and options.
+- [crypto-rules.md](crypto-rules.md): the crypto rules and crypto profiles that judge the crypto uses of a scan.
 - [policy.md](policy.md): how to write a policy, test it and use it as a gate.
 - [output.md](output.md): the report formats, the saved scans and the configuration.
 - [github-action.md](github-action.md): the vet GitHub Action, its inputs, the comment and the gate.

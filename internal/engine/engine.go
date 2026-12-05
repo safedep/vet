@@ -134,6 +134,13 @@ type Options struct {
 	// Reach is the reach level of the scan. A Status that the caller sets,
 	// such as unavailable, stays. Else the engine sets it from the target.
 	Reach report.ReachInfo
+	// Crypto names the crypto profile and the rules version of the scan,
+	// or is nil when the scan has no crypto profile.
+	Crypto *report.CryptoInfo
+	// Preset is the preset of vet scan --preset, or "".
+	Preset string
+	// Skipped names the enrichers that the config turned off.
+	Skipped []string
 
 	Finalize Finalizer
 	Observer Observer
@@ -303,7 +310,7 @@ func open(ctx context.Context, o Options, first plugin.Artifact) (*Result, error
 		Tool:          report.Tool{Name: "vet", Version: o.VetVersion},
 		Scan: report.ScanInfo{
 			ID: entry.ID, Kind: o.Kind, Mode: o.Mode, Target: first.Label, TargetKey: first.Key,
-			StartedAt: entry.StartedAt, BaseRef: o.BaseRef,
+			StartedAt: entry.StartedAt, BaseRef: o.BaseRef, Crypto: o.Crypto, Preset: o.Preset, Skipped: o.Skipped,
 		},
 		Controls: controlNames(o.Controls),
 	}

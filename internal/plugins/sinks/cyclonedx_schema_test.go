@@ -9,8 +9,10 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 
+	cryptonames "github.com/safedep/vet/v2/internal/crypto/names"
 	"github.com/safedep/vet/v2/internal/plugins/sinks"
 	"github.com/safedep/vet/v2/plugin/plugintest"
+	"github.com/safedep/vet/v2/report"
 )
 
 // TestCycloneDXMatchesSchema checks the cyclonedx report against the
@@ -33,6 +35,8 @@ func TestCycloneDXMatchesSchema(t *testing.T) {
 		"sample":       plugintest.SampleReport,
 		"pull-request": pullRequest,
 		"clean":        clean,
+		"crypto":       plugintest.CryptoReport,
+		"crypto-names": everyCryptoName,
 	}
 	for name, build := range reports {
 		t.Run(name, func(t *testing.T) {
@@ -43,4 +47,42 @@ func TestCycloneDXMatchesSchema(t *testing.T) {
 			require.NoError(t, schema.Validate(bom))
 		})
 	}
+}
+
+// everyCryptoName is a report with one crypto asset for each canonical
+// algorithm with each operation, curve, mode and padding of vet, so the
+// schema test sees each value that the CycloneDX sink can write.
+func everyCryptoName() *plugintest.MemState {
+	var assets []report.CryptoAsset
+	occ := []report.CryptoOccurrence{{Occurrence: report.Occurrence{File: "a.go", Line: 1, Callee: "x//y"}}}
+	add := func(a report.CryptoAsset) {
+		a.Occurrences = occ
+		assets = append(assets, a)
+	}
+	for _, alg := range cryptonames.Known() {
+		add(report.CryptoAsset{Algorithm: alg})
+		for _, op := range cryptonames.Operations() {
+			add(report.CryptoAsset{Algorithm: alg, Operation: op, Hash: "SHA-256"})
+		}
+	}
+	for _, c := range cryptonames.Curves() {
+		for _, alg := range []string{"ECDSA", "ECDH", "EC"} {
+			add(report.CryptoAsset{Algorithm: alg, Parameter: c})
+		}
+	}
+	for _, m := range cryptonames.Modes() {
+		add(report.CryptoAsset{Algorithm: "AES", Parameter: "256", Mode: m})
+	}
+	for _, pd := range cryptonames.Paddings() {
+		add(report.CryptoAsset{Algorithm: "RSA", Parameter: "2048", Padding: pd})
+		add(report.CryptoAsset{Algorithm: "RSA", Padding: pd, Operation: "sign"})
+		add(report.CryptoAsset{Algorithm: "RSA", Padding: pd, Operation: "encrypt"})
+	}
+	add(report.CryptoAsset{})
+	s := &plugintest.MemState{}
+	s.CapabilityList = []*report.Capability{{
+		ID: "crypto.all", Product: "all", Service: "all", Tags: []string{"cryptography"},
+		Occurrences: []report.Occurrence{{File: "a.go", Line: 1, Callee: "x//y"}}, CryptoAssets: assets,
+	}}
+	return s
 }

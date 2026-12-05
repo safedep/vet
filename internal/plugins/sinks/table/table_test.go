@@ -1,6 +1,7 @@
 package table
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -424,4 +425,106 @@ func TestNarrowReachWithARowOfNoReach(t *testing.T) {
 	got := write(t, nil, r)
 	assert.Contains(t, got, "REACH")
 	assert.Contains(t, got, finding.ReachCalled.Text())
+}
+
+func TestCryptoSummaryInTheTable(t *testing.T) {
+	withWidth(t, 160)
+	output.SetMode(output.Plain)
+	got := write(t, nil, plugintest.CryptoReport())
+	assert.Contains(t, got, "MD5 (hash) is broken", "a broken use stays in the table")
+	assert.NotContains(t, got, "is quantum-vulnerable", "a quantum-vulnerable use of a full scan collapses")
+	assert.Contains(t, got, "Crypto  broken or not approved: 1 use\n"+
+		"        quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size or curve\n"+
+		"        unknown algorithm: 1 use\n"+
+		"        vet report capability list --tag quantum-vulnerable\n"+
+		"        vet report capability list --tag unknown\n")
+
+	all := write(t, plugin.MapConfig{"all": true}, plugintest.CryptoReport())
+	assert.Contains(t, all, "RSA-2048 (keygen) is quantum-vulnerable", "--all lists each finding")
+	assert.NotContains(t, all, "Crypto  ")
+
+	none := plugintest.CryptoReport()
+	h := *none.Header()
+	h.Scan.Crypto = nil
+	none.HeaderValue = &h
+	assert.NotContains(t, write(t, nil, none), "Crypto  ", "with no profile in the header there is no summary line")
+}
+
+// presetReport is the crypto report of a scan with --preset cbom and n
+// broken MD5 assets in n files.
+func presetReport(n int) *plugintest.MemState {
+	r := plugintest.CryptoReport()
+	h := *r.Header()
+	h.Scan.Preset = "cbom"
+	r.HeaderValue = &h
+	var assets []report.CryptoAsset
+	for i := range n {
+		assets = append(assets, report.CryptoAsset{
+			Algorithm: "MD5", Parameter: strconv.Itoa(i), Operation: "hash", Status: finding.CryptoBroken,
+			Occurrences: []report.CryptoOccurrence{{Occurrence: report.Occurrence{File: fmt.Sprintf("f%02d.py", i), Line: 1}}},
+		})
+	}
+	if n > 0 {
+		r.CapabilityList = append(r.CapabilityList, &report.Capability{ID: "crypto.extra", Tags: []string{"cryptography"}, CryptoAssets: assets})
+	}
+	return r
+}
+
+func TestCryptoTableShowsAtMost20Rows(t *testing.T) {
+	withWidth(t, 200)
+	output.SetMode(output.Plain)
+	got := write(t, nil, presetReport(25))
+	assert.Contains(t, got, "Crypto: 32 uses in 29 files, 30 need action (profile nist-ir-8547)")
+	assert.Equal(t, maxCryptoRows, strings.Count(got, "| broken ")+strings.Count(got, "| quantum-vulnerable ")+strings.Count(got, "| unknown "))
+	assert.Contains(t, got, "10 more assets. vet report capability list lists each one.")
+	assert.Contains(t, got, "1 more use is acceptable: vet report capability list --tag acceptable")
+	assert.NotContains(t, got, "Crypto  quantum-vulnerable", "the crypto table replaces the summary line")
+}
+
+func TestCryptoTableOnlyWithAPreset(t *testing.T) {
+	withWidth(t, 200)
+	output.SetMode(output.Plain)
+	assert.Contains(t, write(t, nil, presetReport(0)), "Crypto: 7 uses in 4 files, 5 need action (profile nist-ir-8547)")
+	assert.NotContains(t, write(t, nil, plugintest.CryptoReport()), "Crypto: 7 uses")
+}
+
+func TestNoFindingsSaysWhichChecksDidNotRun(t *testing.T) {
+	withWidth(t, 120)
+	output.SetMode(output.Plain)
+	r := plugintest.SampleReport()
+	r.FindingList = nil
+	h := *r.Header()
+	h.Scan.Skipped = []string{"insights", "malysis"}
+	r.HeaderValue = &h
+	assert.Contains(t, write(t, nil, r), "No findings. 2 packages checked. The vulnerability, license and malware checks did not run.")
+}
+
+func TestBrokenUsesBelowTheRowLimitAreCounted(t *testing.T) {
+	withWidth(t, 200)
+	output.SetMode(output.Plain)
+	r := plugintest.CryptoReport()
+	for i := range 10 {
+		f := finding.ForFile(finding.Meta{ControlID: "unpinned-action", Family: finding.FamilyWorkflow, Severity: finding.SeverityHigh, Title: "unpinned"},
+			finding.Locus{Path: ".github/workflows/ci.yml", StartLine: i + 1}, finding.Key{Discriminator: strconv.Itoa(i)})
+		r.FindingList = append(r.FindingList, &f)
+	}
+	got := write(t, nil, r)
+	assert.NotContains(t, got, "MD5 (hash) is broken", "the row limit cuts the broken row")
+	assert.Contains(t, got, "Crypto  broken or not approved: 1 use, 1 not in the table\n")
+	assert.Contains(t, got, "        vet report capability list --tag broken --tag not-approved\n")
+}
+
+func TestCryptoTableKeepsStatusAndWhereOnANarrowTerminal(t *testing.T) {
+	for _, width := range []int{80, 120} {
+		withWidth(t, width)
+		output.SetMode(output.Plain)
+		r := presetReport(0)
+		r.CapabilityList[3].CryptoAssets[1].Occurrences[0].File = "src/very/long/package/path/of/the/keys/module/keys.py"
+		got := write(t, nil, r)
+		assert.Contains(t, got, "quantum-vulnerable", width)
+		assert.Contains(t, got, "keys.py:4 (+1)", width)
+		for _, l := range strings.Split(got, "\n") {
+			assert.LessOrEqual(t, ansi.StringWidth(l), width, l)
+		}
+	}
 }

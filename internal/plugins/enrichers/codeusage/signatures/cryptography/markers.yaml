@@ -1,0 +1,27 @@
+version: 0.1
+# This file is the source of these signatures. Each one marks a function
+# and gives no capability: the tag marker-only drops its matches from the
+# report, so a default scan does not change. crypto.ca-marker marks a
+# function that makes a CA certificate. A key that the code makes in the
+# same file and function is a root key.
+
+signatures:
+  - id: crypto.ca-marker
+    description: "Call that makes a CA certificate"
+    vendor: ""
+    product: "CA certificate"
+    service: "CA certificate"
+    tags: [cryptography, marker-only]
+    languages:
+      go:
+        match: any
+        conditions:
+          - type: call
+            value: "crypto/x509/Certificate"
+            crypto: {ca: {slot: {field: IsCA}, value: "true"}}
+      python:
+        match: any
+        conditions:
+          - type: call
+            value: "cryptography.x509.BasicConstraints"
+            crypto: {ca: {slot: {index: 0, keyword: ca}, value: "True"}}

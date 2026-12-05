@@ -9,6 +9,7 @@ vet scan [TARGET] [--base-ref REF] [--fail-on SEVERITY|attacks] [--policy FILE|N
          [--report FORMAT=PATH]... [--strict] [--resume | --fresh] [--no-cache]
          [--exclude GLOB]... [--packages declared|installed|all] [--cooldown-days N]
          [--reach off|import|function] [--entrypoint PATH:FUNCTION]... [--entrypoints-only]
+         [--preset cbom]
          [--state-dir DIR] [--cache-dir DIR] [--ephemeral]
          [-o table|plain|json|jsonl|sarif|markdown|cyclonedx|gitlab|bitbucket]
 ```
@@ -91,6 +92,42 @@ parses only the files that changed. vet parses the code while it waits for SafeD
 not in the report, and a diagnostic counts these files and tells how to give the analysis more time.
 `plugins.codeusage.enabled: false` turns off all code analysis. The code analysis needs a vet build with CGO. A static build scans with no code
 analysis.
+
+`--preset NAME` applies a set of config keys as one layer. The layer sits above the defaults and
+below the managed file, the config file, the environment and the flags, so each of them can change a
+key of the preset. A key that the
+managed file locks keeps the value of the managed file. An unknown preset exits with code 2 and names
+the presets. The one preset is `cbom`, a crypto inventory:
+
+| Key | Value |
+| --- | --- |
+| `plugins.crypto.options.profile` | `nist-ir-8547` |
+| `plugins.insights.enabled` | `false` |
+| `plugins.malysis.enabled` | `false` |
+| `plugins.actionrefs.enabled` | `false` |
+| `plugins.codeusage.options.reach` | `off` |
+| `plugins.codeusage.options.symbols_update` | `false` |
+
+With `--preset cbom`, vet calls no SafeDep service, so the vulnerability, license and malware
+controls find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
+check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
+skipped the vulnerability, license, malware and action commit checks`. The report header names the preset in
+`header.scan.preset`, and the table shows the crypto table in place of the crypto summary line.
+A SARIF log of the preset has the code scanning category
+`vet/preset-cbom-skipped-insights-malysis-actionrefs/`. The category names the checks that did not
+run, so its upload does not close the alerts of a full scan or of a preset run that keeps a check. Two uploads with the same skipped checks share one category, and
+the second one replaces the alerts of the first. See [output formats](../output.md).
+
+vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
+SafeDep Threat Intel for its malware analysis. `plugins.insights.enabled: false` and
+`plugins.malysis.enabled: false` stop these calls. The controls that read the data then find nothing
+in it: the vulnerability, license, hygiene and reputation controls without Insights, and the malware
+control without Threat Intel. A scan with either one off says so: stderr warns, the gate line and
+the table say which checks did not run, and the report lists the enrichers in `header.scan.skipped`.
+With both off and no other part of the scan that calls SafeDep Cloud, vet makes no workload
+identity exchange. With a policy rule that names a family of the skipped checks, as
+`finding.family == "malware"`, vet warns that the rule matches nothing. A SARIF log of the scan
+has its own code scanning category, as `vet/skipped-insights-malysis/`.
 
 Each vulnerability finding gets a reach. It says how far the code of the project reaches the
 vulnerable package.
@@ -183,6 +220,7 @@ vet scan . --base-ref origin/main --report sarif=vet.sarif
 vet scan . --policy vet-policy.yml -o json
 vet scan oci://alpine:3.20 --ephemeral
 vet scan /srv/app --packages installed
+vet scan . --preset cbom
 vet scan pkg:npm/left-pad@1.3.0 -o jsonl
 ```
 

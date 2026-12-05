@@ -1,6 +1,8 @@
 version: 0.1
-# Generated from crypto_sigs.py. One id for each algorithm, with the call forms
-# of each language. The tags hold the CycloneDX crypto primitive.
+# This file is the source of these signatures. One id for each algorithm, with
+# the call forms of each language. The tags hold the CycloneDX crypto primitive.
+# A crypto block says what crypto a call uses. CONTRIBUTING-DETECTIONS.md
+# describes it.
 
 signatures:
   - id: crypto.tls

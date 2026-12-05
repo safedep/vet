@@ -62,7 +62,7 @@ func TestOwnCallsAreNotCapabilities(t *testing.T) {
 			match("vendored.client", "github.com//vendored//x//New"),
 		}}, nil
 	}
-	caps, err := NewWith(dir, Options{}, analyzer).Capabilities(context.Background())
+	caps, err := NewWith(dir, Options{}, analyzer).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	var got []string
 	for _, c := range caps {

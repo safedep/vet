@@ -460,3 +460,45 @@ func TestGlobSuppressionNeedsAControl(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `purl "pkg:npm/@acme/*" has a name glob: set control too`)
 }
+
+func TestRulesMention(t *testing.T) {
+	p, err := Load([]plugin.PolicyDoc{{Name: "p.yml", Content: []byte(`version: 2
+rules:
+  - id: weak-crypto
+    when: finding.family == "crypto" && finding.crypto.status == "broken"
+    action: fail
+  - id: no-malware
+    when: finding.family == "MALWARE"
+    action: fail
+`)}})
+	require.NoError(t, err)
+	e := NewEvaluator(p, Options{})
+	assert.True(t, e.RulesMention("malware"), "the check ignores the case")
+	assert.False(t, e.RulesMention("vulnerabilit", "license"))
+	assert.False(t, NewEvaluator(nil, Options{}).RulesMention("malware"))
+}
+
+func TestRulesMentionMatchesWholeWords(t *testing.T) {
+	tests := []struct {
+		when string
+		word string
+		want bool
+	}{
+		{`finding.family == "crypto" && finding.crypto.deprecated_after != ""`, "deprecated", false},
+		{`finding.control == "deprecated-package"`, "deprecated", true},
+		{`package.deprecated`, "deprecated", true},
+		{`finding.control == "license-not-allowed"`, "license", true},
+		{`size(package.licenses) == 0`, "license", false},
+		{`size(package.licenses) == 0`, "licenses", true},
+		{`package.days_since_publish < 7`, "days_since_publish", true},
+		{`package.days_since_publish_x < 7`, "days_since_publish", false},
+		{`finding.family == "malwarex"`, "malware", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.when+"/"+tt.word, func(t *testing.T) {
+			p, err := Load([]plugin.PolicyDoc{{Name: "p.yml", Content: []byte("version: 2\nrules:\n  - id: r\n    when: '" + tt.when + "'\n    action: fail\n")}})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, NewEvaluator(p, Options{}).RulesMention(tt.word))
+		})
+	}
+}

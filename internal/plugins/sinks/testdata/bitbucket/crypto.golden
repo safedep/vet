@@ -1,0 +1,97 @@
+{
+  "report": {
+    "title": "SafeDep vet",
+    "details": "vet found 5 supply chain findings.",
+    "report_type": "SECURITY",
+    "reporter": "SafeDep vet test",
+    "data": [
+      {
+        "title": "Findings",
+        "type": "NUMBER",
+        "value": 5
+      },
+      {
+        "title": "Critical",
+        "type": "NUMBER",
+        "value": 0
+      },
+      {
+        "title": "High",
+        "type": "NUMBER",
+        "value": 0
+      },
+      {
+        "title": "Medium",
+        "type": "NUMBER",
+        "value": 0
+      },
+      {
+        "title": "Low",
+        "type": "NUMBER",
+        "value": 5
+      },
+      {
+        "title": "Suppressed",
+        "type": "NUMBER",
+        "value": 0
+      },
+      {
+        "title": "Packages",
+        "type": "NUMBER",
+        "value": 0
+      }
+    ]
+  },
+  "annotations": [
+    {
+      "external_id": "f-b55adca141e8d7bf",
+      "title": "MD5 (hash) is broken",
+      "annotation_type": "CODE_SMELL",
+      "summary": "MD5 (hash) is broken",
+      "details": "Use SHA-256 for integrity.",
+      "severity": "LOW",
+      "path": "src/cache.py",
+      "line": 3
+    },
+    {
+      "external_id": "f-30f287e44f790315",
+      "title": "RSA-2048 (keygen) is quantum-vulnerable",
+      "annotation_type": "CODE_SMELL",
+      "summary": "RSA-2048 (keygen) is quantum-vulnerable",
+      "details": "Use ML-DSA-65.",
+      "severity": "LOW",
+      "path": "src/keys.py",
+      "line": 4
+    },
+    {
+      "external_id": "f-505c16487ea21d8c",
+      "title": "RSA (size ?) (sign) is quantum-vulnerable",
+      "annotation_type": "CODE_SMELL",
+      "summary": "RSA (size ?) (sign) is quantum-vulnerable",
+      "details": "Use ML-DSA-65.",
+      "severity": "LOW",
+      "path": "src/sign.py",
+      "line": 7
+    },
+    {
+      "external_id": "f-63ab114c402a9ec0",
+      "title": "RSA-2048 (keygen) is quantum-vulnerable",
+      "annotation_type": "CODE_SMELL",
+      "summary": "RSA-2048 (keygen) is quantum-vulnerable",
+      "details": "Use ML-DSA-65.",
+      "severity": "LOW",
+      "path": "src/keys.py",
+      "line": 12
+    },
+    {
+      "external_id": "f-b6eeafaa56f69054",
+      "title": "ECDSA P-256 (keygen) is quantum-vulnerable",
+      "annotation_type": "CODE_SMELL",
+      "summary": "ECDSA P-256 (keygen) is quantum-vulnerable",
+      "details": "Use ML-DSA-65.",
+      "severity": "LOW",
+      "path": "src/keys.py",
+      "line": 20
+    }
+  ]
+}

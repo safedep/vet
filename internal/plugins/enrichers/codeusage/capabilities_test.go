@@ -77,7 +77,7 @@ func TestCapabilitiesOfAFullScan(t *testing.T) {
 	gitbasetest.Write(t, dir, "b.py", strings.Join(lines, "\n"))
 	gitbasetest.Write(t, dir, "a.py", "call openai.client\ncall anthropic.client\ncall anthropic.client\n")
 	la := &lineAnalyzer{}
-	caps, err := NewWith(dir, Options{}, la.analyze).Capabilities(context.Background())
+	caps, err := NewWith(dir, Options{}, la.analyze).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 
 	require.Len(t, caps, 2)
@@ -108,7 +108,7 @@ func TestCapabilitiesOfAPullRequest(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(dir, "gone.py")))
 
 	la := &lineAnalyzer{}
-	caps, err := NewWith(dir, Options{BaseRef: "HEAD"}, la.analyze).Capabilities(context.Background())
+	caps, err := NewWith(dir, Options{BaseRef: "HEAD"}, la.analyze).Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]model.Change{
 		"openai.client":    model.ChangeUnchanged,
@@ -132,7 +132,7 @@ func TestOneCallMatchesTwoSignatures(t *testing.T) {
 	call := Match{FilePath: "a.py", Line: 3, Callee: "openai//OpenAI"}
 	client, sync := call, call
 	client.Signature.ID, sync.Signature.ID = "openai.client", "openai.sync"
-	caps := group([]Match{client, sync, client})
+	caps := group([]Match{client, sync, client}, nil)
 	require.Len(t, caps, 2)
 	assert.Len(t, caps["openai.client"].Occurrences, 1)
 	assert.Len(t, caps["openai.sync"].Occurrences, 1, "each signature lists the call")
@@ -178,14 +178,14 @@ func TestGroupOrdersTheOccurrences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, group(tc.matches)["crypto.tls"].Occurrences)
+			assert.Equal(t, tc.want, group(tc.matches, nil)["crypto.tls"].Occurrences)
 		})
 	}
 }
 
 func TestCapabilitiesNeedGitInPullRequestMode(t *testing.T) {
 	la := &lineAnalyzer{}
-	_, err := NewWith(t.TempDir(), Options{BaseRef: "main"}, la.analyze).Capabilities(context.Background())
+	_, err := NewWith(t.TempDir(), Options{BaseRef: "main"}, la.analyze).Capabilities(context.Background(), nil)
 	assert.Error(t, err)
 }
 
@@ -195,7 +195,7 @@ func TestCapabilitiesAnalyzeOnce(t *testing.T) {
 	la := &lineAnalyzer{}
 	e := NewWith(dir, Options{}, la.analyze)
 	require.NoError(t, e.Enrich(context.Background(), nil))
-	_, err := e.Capabilities(context.Background())
+	_, err := e.Capabilities(context.Background(), nil)
 	require.NoError(t, err)
 	assert.Len(t, la.runs, 1, "usage and capabilities share one analysis")
 }

@@ -22,11 +22,18 @@ A scan of a directory or of a git clone finds capabilities, unless `plugins.code
 tags. `--scan` names another scan, by an id prefix, by `last` or by a report file. `-o json` prints
 the whole capabilities, the same records as the report.
 
+When the scan has a crypto profile, the table has the columns `ASSET` and `STATUS`, and a crypto
+capability has one row for each call of each crypto asset. A crypto status is also a tag:
+`--tag quantum-vulnerable` keeps the crypto assets with that status, and `-o json` prints only those
+assets. Two status tags keep the assets with either status. When the scan has crypto capabilities
+and no crypto profile, the table ends with the hint `Set plugins.crypto.options.profile to judge
+these uses`. `-o plain` writes the hint on stderr, and `-o json` has no hint.
+
 ## Flags
 
 | Flag | Description |
 | --- | --- |
-| `--tag TAG` | Keep the capabilities with this tag. Repeat the flag to keep the capabilities with all the tags. |
+| `--tag TAG` | Keep the capabilities with this tag, or the crypto assets with this crypto status. Repeat the flag to keep the capabilities with all the tags. |
 | `--scan ID\|FILE` | Read this scan, by an id prefix, by `last` or by a report file. |
 | `--state-dir DIR` | Directory of the scan index and the scan files. |
 
@@ -35,6 +42,7 @@ the whole capabilities, the same records as the report.
 ```text
 vet report capability list
 vet report capability list --tag cryptography --tag weak
+vet report capability list --tag quantum-vulnerable
 vet report capability list --tag ai -o json
 ```
 

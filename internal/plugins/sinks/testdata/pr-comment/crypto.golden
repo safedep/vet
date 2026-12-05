@@ -1,0 +1,33 @@
+<!-- vet:pr-comment v1 -->
+### vet: nothing to review in this scan
+
+**No gate**. Checked 0 packages.
+
+<details><summary>5 more findings: 5 low</summary>
+
+**Broken or not approved crypto** (`low`)
+
+- `src/cache.py`: MD5 (hash) is broken
+
+**Quantum-vulnerable crypto** (`low`)
+
+- `src/keys.py`: RSA-2048 (keygen) is quantum-vulnerable
+- `src/sign.py`: RSA (size ?) (sign) is quantum-vulnerable
+- `src/keys.py`: RSA-2048 (keygen) is quantum-vulnerable
+- `src/keys.py`: ECDSA P-256 (keygen) is quantum-vulnerable
+
+</details>
+
+<details><summary>For AI agents</summary>
+
+````yaml
+vet-agent: v1
+gate: none
+other: [f-b55adca141e8d7bf, f-30f287e44f790315, f-505c16487ea21d8c, f-63ab114c402a9ec0, f-b6eeafaa56f69054]
+````
+
+</details>
+
+<sub>[vet](https://github.com/safedep/vet) test, open source by SafeDep<br>[Wrong result?](https://github.com/safedep/vet/issues/new?template=false-positive.yml&version=test), [Add vet to your repo](https://github.com/safedep/vet/blob/v2/docs/github-action.md)</sub>
+
+<!-- vet:state eyJ2IjoxLCJoZWFkIjoiIiwiaWRzIjpbImYtMzBmMjg3ZTQ0Zjc5MDMxNSIsImYtNTA1YzE2NDg3ZWEyMWQ4YyIsImYtNjNhYjExNGM0MDJhOWVjMCIsImYtYjU1YWRjYTE0MWU4ZDdiZiIsImYtYjZlZWFmYWE1NmY2OTA1NCJdLCJmaXJzdCI6dHJ1ZX0= -->

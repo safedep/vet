@@ -80,10 +80,10 @@ func TestDefaultAnalyzerKeepsGoingPastAFailedFile(t *testing.T) {
 }
 
 func TestEmbeddedSignatures(t *testing.T) {
-	sigs, err := loadSignatures()
+	set, err := loadSignatures()
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, len(sigs), 200)
-	for _, s := range sigs {
+	assert.GreaterOrEqual(t, len(set.signatures), 200)
+	for _, s := range set.signatures {
 		assert.NotEmpty(t, s.GetProduct(), s.GetId())
 		assert.NotEmpty(t, s.GetTags(), s.GetId())
 	}
@@ -110,9 +110,9 @@ func TestReadSignaturesRejects(t *testing.T) {
 	}
 
 	ok := fstest.MapFS{"a/x.yaml": {Data: []byte("signatures:\n" + sig("v.p", "ruby", "any"))}}
-	sigs, err := readSignatures(ok)
+	set, err := readSignatures(ok)
 	require.NoError(t, err)
-	assert.Len(t, sigs, 1)
+	assert.Len(t, set.signatures, 1)
 }
 
 func TestDefaultAnalyzerUnderSkippedParent(t *testing.T) {
@@ -564,9 +564,9 @@ func TestMatchesGiveTheKindAndTheReceiverType(t *testing.T) {
 			for _, c := range tc.conditions {
 				yaml += "          - type: call\n            value: " + c + "\n"
 			}
-			signatures, err := readSignatures(fstest.MapFS{"t/t.yaml": {Data: []byte(yaml)}})
+			set, err := readSignatures(fstest.MapFS{"t/t.yaml": {Data: []byte(yaml)}})
 			require.NoError(t, err)
-			matcher, err := callgraph.NewSignatureMatcher(signatures)
+			matcher, err := newSignatureMatcher(set)
 			require.NoError(t, err)
 
 			ctx := context.Background()

@@ -120,6 +120,9 @@ const (
 	// FamilyPolicy holds the findings of the policy rules that run on each
 	// package.
 	FamilyPolicy Family = "policy"
+	// FamilyCrypto holds the findings of a crypto use that a crypto profile
+	// judges broken, not approved or quantum-vulnerable.
+	FamilyCrypto Family = "crypto"
 )
 
 // Families returns every family.
@@ -127,6 +130,7 @@ func Families() []Family {
 	return []Family{
 		FamilyMalware, FamilyVulnerability, FamilyCooldown, FamilyWorkflow, FamilyLockfile,
 		FamilyAgentConfig, FamilyHiddenCode, FamilyAIBOM, FamilyModel, FamilyLicense, FamilyHygiene, FamilyReputation, FamilyPolicy,
+		FamilyCrypto,
 	}
 }
 

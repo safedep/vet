@@ -367,3 +367,63 @@ func TestStepLineGivesTheRunTimeOfASlowStage(t *testing.T) {
 		})
 	}
 }
+
+func TestSkippedChecksLine(t *testing.T) {
+	sample := plugintest.SampleReport()
+	header := func(preset string, skipped ...string) *report.Header {
+		h := *sample.Header()
+		h.Scan.Preset, h.Scan.Skipped = preset, skipped
+		return &h
+	}
+	pass := *sample.Trailer()
+	pass.Gate = report.Gate{Outcome: report.GatePass, FailOn: report.FailOn(finding.SeverityHigh)}
+	cases := []struct {
+		name string
+		mode output.Mode
+		h    *report.Header
+		want []string
+	}{
+		{
+			"a preset", output.Plain, header("cbom", "insights", "malysis", "actionrefs"),
+			[]string{"Preset cbom: vet skipped the vulnerability, license, malware and action commit checks"},
+		},
+		{
+			"a preset with the malware check kept", output.Plain, header("cbom", "insights", "actionrefs"),
+			[]string{"Preset cbom: vet skipped the vulnerability, license and action commit checks"},
+		},
+		{
+			"switches with no preset", output.Plain, header("", "insights", "malysis"),
+			[]string{
+				"[WARN] vet skipped the vulnerability, license and malware checks: plugins.insights.enabled and plugins.malysis.enabled are false",
+				"Gate passed: no finding at high or above (--fail-on high). The vulnerability, license and malware checks did not run.",
+			},
+		},
+		{
+			"one switch", output.Plain, header("", "malysis"),
+			[]string{"[WARN] vet skipped the malware checks: plugins.malysis.enabled is false"},
+		},
+		{
+			"agent with a preset", output.Agent, header("cbom", "insights", "malysis", "actionrefs"),
+			[]string{"INFO: preset name=cbom skipped=insights,malysis,actionrefs", "OK: gate passed fail_on=high findings=2 skipped=insights,malysis,actionrefs"},
+		},
+		{"agent with no preset", output.Agent, header("", "malysis"), []string{"WARN: checks skipped enrichers=malysis"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := capture(t, tc.mode, func() {
+				v := newScan(Options{Target: ".", Saved: true})
+				v.Finish(tc.h, &pass, overview.Overview{})
+			})
+			for _, w := range tc.want {
+				assert.Contains(t, got, w)
+			}
+		})
+	}
+	got := capture(t, output.Plain, func() {
+		v := newScan(Options{Target: "."})
+		run(v)
+		v.Finish(header("cbom"), &pass, overview.Overview{})
+	})
+	assert.NotContains(t, got, "skipped", "a scan that skips nothing gives no line")
+	assert.NotContains(t, got, "did not run")
+}

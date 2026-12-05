@@ -21,7 +21,10 @@ import (
 	"github.com/safedep/vet/v2/internal/config/appdir"
 	"github.com/safedep/vet/v2/internal/credentials"
 	"github.com/safedep/vet/v2/internal/github"
+	"github.com/safedep/vet/v2/internal/plugins/builtin"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/insights"
+	"github.com/safedep/vet/v2/internal/plugins/enrichers/malysis"
 	"github.com/safedep/vet/v2/internal/runner"
 	"github.com/safedep/vet/v2/internal/state"
 	"github.com/safedep/vet/v2/internal/tui"
@@ -345,8 +348,15 @@ func exchangeCheck(ctx context.Context, creds *credentials.Result) (Check, bool)
 }
 
 func endpointChecks(ctx context.Context, cfg *config.Config, creds *credentials.Result) []Check {
+	var off []Check
+	for _, name := range []string{insights.Name, malysis.Name} {
+		if !builtin.Enabled(cfg, name) {
+			off = append(off, Check{ID: "endpoint." + name, Status: Pass, Message: fmt.Sprintf("%s is off: plugins.%s.enabled is false, so vet does not call it", name, name)})
+		}
+	}
 	set, err := enrichers.Build(enrichers.Options{
 		APIURL: cfg.Cloud.Endpoints.API, CommunityURL: cfg.Cloud.Endpoints.Community, Credentials: creds, Workers: 1,
+		NoInsights: !builtin.Enabled(cfg, insights.Name), NoMalysis: !builtin.Enabled(cfg, malysis.Name),
 	})
 	if err != nil {
 		return []Check{{ID: "endpoint", Status: Fail, Message: err.Error()}}
@@ -359,7 +369,7 @@ func endpointChecks(ctx context.Context, cfg *config.Config, creds *credentials.
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	results := set.Probe(ctx)
-	var out []Check
+	out := off
 	for _, sp := range set.Specs {
 		c := Check{ID: "endpoint." + sp.Name, Status: Pass, Message: sp.Name + " answers"}
 		if err := results[sp.Name]; err != nil {

@@ -1,0 +1,30 @@
+Packages: 0
+Findings: 5
+Critical: 0
+High: 0
+
++----------+------------+---------------------------+--------------+----------------------------------+----------------+
+| SEVERITY | ID         | CONTROL                   | SUBJECT      | FINDING                          | WHERE          |
++----------+------------+---------------------------+--------------+----------------------------------+----------------+
+| [LOW]    | f-b55adca1 | crypto-broken             | src/cache.py | MD5 (hash) is broken             | src/cache.py:3 |
+| [LOW]    | f-30f287e4 | crypto-quantum-vulnerable | src/keys.py  | RSA-2048 (keygen) is quantum-    | src/keys.py:4  |
+|          |            |                           |              | vulnerable                       |                |
+| [LOW]    | f-505c1648 | crypto-quantum-vulnerable | src/sign.py  | RSA (size ?) (sign) is quantum-  | src/sign.py:7  |
+|          |            |                           |              | vulnerable                       |                |
+| [LOW]    | f-63ab114c | crypto-quantum-vulnerable | src/keys.py  | RSA-2048 (keygen) is quantum-    | src/keys.py:12 |
+|          |            |                           |              | vulnerable                       |                |
+| [LOW]    | f-b6eeafaa | crypto-quantum-vulnerable | src/keys.py  | ECDSA P-256 (keygen) is quantum- | src/keys.py:20 |
+|          |            |                           |              | vulnerable                       |                |
++----------+------------+---------------------------+--------------+----------------------------------+----------------+
+
+AI and crypto: 5 crypto
+
++--------+--------------+--------------+--------------------+---------------------------+
+| KIND   | CAPABILITY   | TAGS         | WHERE              | CALL                      |
++--------+--------------+--------------+--------------------+---------------------------+
+| CRYPTO | MD5          | hash, [WEAK] | src/cache.py:3     | hashlib//md5              |
+| CRYPTO | Hash by name | hash         | src/digest.py:5    | hashlib//new              |
+| CRYPTO | ECDSA        | signature    | src/keys.py:20     | ec//generate_private_key  |
+| CRYPTO | RSA          | signature    | src/keys.py:4 (+2) | rsa//generate_private_key |
+| CRYPTO | SHA-256      | hash         | src/cache.py:9     | hashlib//sha256           |
++--------+--------------+--------------+--------------------+---------------------------+

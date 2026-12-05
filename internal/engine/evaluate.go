@@ -107,6 +107,11 @@ func (r *run) evaluateApplication(ctx context.Context) []finding.Finding {
 		}
 		fs, err := ac.EvaluateApplication(ctx, r.res.Scan)
 		for _, f := range r.valid(c.ID, "application", fs, err) {
+			// The code index does not read scan.exclude, so a file finding
+			// under an excluded path goes here.
+			if f.Subject.Kind == finding.SubjectFile && f.Locus != nil && r.excluded(f.Locus.Path) {
+				continue
+			}
 			if !seen[f.ID] {
 				seen[f.ID] = true
 				out = append(out, f)

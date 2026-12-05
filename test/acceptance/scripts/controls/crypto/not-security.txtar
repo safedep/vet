@@ -1,0 +1,48 @@
+# A crypto call that says it is not a security use, as
+# hashlib.md5(x, usedforsecurity=False), and an MD5 call in a test file give
+# info findings, so a gate on low findings and the example policy do not
+# fail on them. A security use of MD5 still fails the gate.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+cd proj
+exec vet scan . -o json --mode plain --fail-on low
+stdout '"control_id":"crypto-broken","family":"crypto","severity":"info","confidence":"high"'
+stdout '"summary":"Rule classical/md5 of profile nist-ir-8547, rules version [0-9]+. Use: not-security \(the call says usedforsecurity=False\)."'
+stdout '"control_id":"crypto-broken","family":"crypto","severity":"info","confidence":"medium"'
+stdout '"summary":"Rule classical/md5 of profile nist-ir-8547, rules version [0-9]+. Use: not-security \(test file\)."'
+! stdout '"severity":"low"'
+
+exec vet scan . -o json --mode plain --policy $WORK/policy.yml
+stdout '"outcome":"PASS"'
+
+cd $WORK/risky
+execexit 1 vet scan . -o json --mode plain --fail-on low
+stdout '"control_id":"crypto-broken","family":"crypto","severity":"low"'
+
+-- policy.yml --
+version: 2
+rules:
+  - id: weak-crypto
+    when: >-
+      finding.family == "crypto" &&
+      finding.severity != "info" &&
+      finding.crypto.status in ["broken", "not-approved", "quantum-vulnerable"]
+    action: fail
+-- proj/cache.py --
+import hashlib
+
+
+def key(data):
+    return hashlib.md5(data, usedforsecurity=False).hexdigest()
+-- proj/tests/test_cache.py --
+import hashlib
+
+
+def test_key():
+    assert hashlib.md5(b"x").hexdigest()
+-- risky/sign.py --
+import hashlib
+
+
+def sign(data):
+    return hashlib.md5(data).hexdigest()

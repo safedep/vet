@@ -1,0 +1,55 @@
+# Clean projects for the crypto run, two for each language, at the commits
+# of the corpus of safedep/code (test/callargs/pins.txt). Each one uses
+# crypto in product code and in tests. The changes are clean commits that
+# the run scans against their first parent, as a pull request scan does.
+# Move a commit only in a change that records the table before and after.
+repos:
+  - name: caddy
+    url: https://github.com/caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    why: TLS automation, ECDSA and RSA keys, HMAC.
+  - name: minio
+    url: https://github.com/minio/minio
+    commit: 7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+    why: Server-side encryption, MD5 for S3 ETags, HMAC.
+  - name: paramiko
+    url: https://github.com/paramiko/paramiko
+    commit: 0e9ccb91e0f9a68f2587233d523ad7fe46e730fe
+    why: SSH key exchange, host key hashes, RSA and ECDSA keys.
+  - name: django
+    url: https://github.com/django/django
+    commit: 5b0c26e7f6165433e212b27939e6e7940e0eb471
+    why: Password hashers, MD5 cache keys with usedforsecurity=False.
+  - name: jose
+    url: https://github.com/panva/jose
+    commit: 2e6cbfb3559ff5c791d6d6de794c860908c48283
+    why: JOSE algorithms over WebCrypto and node:crypto.
+  - name: parse-server
+    url: https://github.com/parse-community/parse-server
+    commit: 4e4d1a186ed749edfa5099ee4845e02e708af3cd
+    why: File encryption, OAuth signatures, MD5 and SHA-1 of data.
+  - name: jjwt
+    url: https://github.com/jwtk/jjwt
+    commit: fb71496164c71442d08adec4571d9616ed5e1b8d
+    why: JCA by name for each JWA algorithm.
+  - name: tomcat
+    url: https://github.com/apache/tomcat
+    commit: 3fe459fc75a1bc3a43e5715deabb8ddcf2568278
+    why: PEM key decryption, digest authentication with MD5, TLS.
+changes:
+  - name: caddy
+    url: https://github.com/caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    why: The pinned commit against its first parent.
+  - name: paramiko
+    url: https://github.com/paramiko/paramiko
+    commit: 0e9ccb91e0f9a68f2587233d523ad7fe46e730fe
+    why: The pinned commit against its first parent.
+  - name: jose
+    url: https://github.com/panva/jose
+    commit: 2e6cbfb3559ff5c791d6d6de794c860908c48283
+    why: The pinned commit against its first parent.
+  - name: jjwt
+    url: https://github.com/jwtk/jjwt
+    commit: fb71496164c71442d08adec4571d9616ed5e1b8d
+    why: The pinned commit against its first parent.

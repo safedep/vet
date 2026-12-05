@@ -285,3 +285,28 @@ func TestBuildWithAWorkloadCredential(t *testing.T) {
 		})
 	}
 }
+
+func specNames(set *Set) []string {
+	var out []string
+	for _, sp := range set.Specs {
+		out = append(out, sp.Name)
+	}
+	return out
+}
+
+func TestBuildWithInsightsOff(t *testing.T) {
+	s := startStub(t)
+	set, err := Build(Options{CommunityURL: s.URL(), APIURL: s.URL(), Workers: 1, NoInsights: true})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, set.Close()) })
+	assert.Equal(t, []string{malysis.Name}, specNames(set))
+	assert.Len(t, set.conns, 1)
+}
+
+func TestBuildWithBothOffDialsNothing(t *testing.T) {
+	set, err := Build(Options{CommunityURL: "http://127.0.0.1:9", Workers: 1, NoInsights: true, NoMalysis: true})
+	require.NoError(t, err)
+	assert.Empty(t, set.Specs)
+	assert.Empty(t, set.conns)
+	assert.Empty(t, set.Probe(context.Background()))
+}

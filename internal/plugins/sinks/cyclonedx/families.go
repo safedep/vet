@@ -1,5 +1,7 @@
 package cyclonedx
 
+import "github.com/safedep/vet/v2/report"
+
 // algorithmFamilies are the algorithm families of the CycloneDX 1.7
 // cryptography registry. A family must be one of them, so an algorithm
 // such as RSA, which the registry names only by scheme, has no family.
@@ -19,4 +21,38 @@ var algorithmFamilies = map[string]bool{
 	"Salsa20": true, "Serpent": true, "SipHash": true, "Skipjack": true, "TUAK": true, "Twofish": true,
 	"UMAC": true, "Whirlpool": true, "X3DH": true, "XMSS": true, "Yarrow": true, "ZUC": true, "bcrypt": true,
 	"scrypt": true, "yescrypt": true,
+}
+
+// cdxFamilies maps a canonical algorithm of vet to its family in the
+// registry, when the two names differ.
+var cdxFamilies = map[string]string{
+	"SHA-224": "SHA-2", "SHA-256": "SHA-2", "SHA-384": "SHA-2", "SHA-512": "SHA-2", "SHA-512/224": "SHA-2", "SHA-512/256": "SHA-2",
+	"SHA3-224": "SHA-3", "SHA3-256": "SHA-3", "SHA3-384": "SHA-3", "SHA3-512": "SHA-3", "SHAKE128": "SHA-3", "SHAKE256": "SHA-3",
+	"BLAKE2b": "BLAKE2", "BLAKE2s": "BLAKE2", "Ed25519": "EdDSA", "Ed448": "EdDSA", "X25519": "ECDH", "X448": "ECDH",
+	"DH": "FFDH", "RIPEMD-160": "RIPEMD", "ChaCha20-Poly1305": "ChaCha20", "XChaCha20-Poly1305": "ChaCha20",
+}
+
+// rsaFamilies are the RSA schemes of the registry, by operation and
+// padding. PSS and OAEP name their scheme with no operation. The registry
+// has no family for RSA alone.
+var rsaFamilies = map[[2]string]string{
+	{"sign", "PSS"}: "RSASSA-PSS", {"verify", "PSS"}: "RSASSA-PSS",
+	{"sign", "PKCS1v15"}: "RSASSA-PKCS1", {"verify", "PKCS1v15"}: "RSASSA-PKCS1",
+	{"encrypt", "OAEP"}: "RSAES-OAEP", {"decrypt", "OAEP"}: "RSAES-OAEP",
+	{"encrypt", "PKCS1v15"}: "RSAES-PKCS1", {"decrypt", "PKCS1v15"}: "RSAES-PKCS1",
+	{"", "PSS"}: "RSASSA-PSS", {"", "OAEP"}: "RSAES-OAEP",
+}
+
+// assetFamily is the registry family of an asset, or "".
+func assetFamily(a *report.CryptoAsset) string {
+	f := a.Algorithm
+	if a.Algorithm == "RSA" {
+		f = rsaFamilies[[2]string{a.Operation, a.Padding}]
+	} else if mapped, ok := cdxFamilies[a.Algorithm]; ok {
+		f = mapped
+	}
+	if algorithmFamilies[f] {
+		return f
+	}
+	return ""
 }

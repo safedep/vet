@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vet",
+          "version": "test",
+          "informationUri": "https://github.com/safedep/vet",
+          "rules": [
+            {
+              "id": "crypto-broken",
+              "shortDescription": {
+                "text": "crypto-broken"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "crypto"
+                ]
+              }
+            },
+            {
+              "id": "crypto-quantum-vulnerable",
+              "shortDescription": {
+                "text": "crypto-quantum-vulnerable"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "crypto"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "crypto-broken",
+          "level": "note",
+          "message": {
+            "text": "MD5 (hash) is broken"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/cache.py"
+                },
+                "region": {
+                  "startLine": 3,
+                  "endLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "vetFindingId/v1": "f-b55adca141e8d7bf"
+          },
+          "properties": {
+            "security-severity": "2.0",
+            "tags": [
+              "low",
+              "crypto"
+            ],
+            "crypto": {
+              "algorithm": "MD5",
+              "operation": "hash",
+              "status": "broken",
+              "rule": "classical/md5",
+              "profile": "nist-ir-8547",
+              "use": "security"
+            }
+          }
+        },
+        {
+          "ruleId": "crypto-quantum-vulnerable",
+          "level": "note",
+          "message": {
+            "text": "RSA-2048 (keygen) is quantum-vulnerable"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/keys.py"
+                },
+                "region": {
+                  "startLine": 4,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "vetFindingId/v1": "f-30f287e44f790315"
+          },
+          "properties": {
+            "security-severity": "2.0",
+            "tags": [
+              "low",
+              "crypto"
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "parameter": "2048",
+              "key_bits": 2048,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
+          }
+        },
+        {
+          "ruleId": "crypto-quantum-vulnerable",
+          "level": "note",
+          "message": {
+            "text": "RSA (size ?) (sign) is quantum-vulnerable"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/sign.py"
+                },
+                "region": {
+                  "startLine": 7,
+                  "endLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "vetFindingId/v1": "f-505c16487ea21d8c"
+          },
+          "properties": {
+            "security-severity": "2.0",
+            "tags": [
+              "low",
+              "crypto"
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "operation": "sign",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
+          }
+        },
+        {
+          "ruleId": "crypto-quantum-vulnerable",
+          "level": "note",
+          "message": {
+            "text": "RSA-2048 (keygen) is quantum-vulnerable"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/keys.py"
+                },
+                "region": {
+                  "startLine": 12,
+                  "endLine": 12
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "vetFindingId/v1": "f-63ab114c402a9ec0"
+          },
+          "properties": {
+            "security-severity": "2.0",
+            "tags": [
+              "low",
+              "crypto"
+            ],
+            "crypto": {
+              "algorithm": "RSA",
+              "parameter": "2048",
+              "key_bits": 2048,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/rsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
+          }
+        },
+        {
+          "ruleId": "crypto-quantum-vulnerable",
+          "level": "note",
+          "message": {
+            "text": "ECDSA P-256 (keygen) is quantum-vulnerable"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/keys.py"
+                },
+                "region": {
+                  "startLine": 20,
+                  "endLine": 20
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "vetFindingId/v1": "f-b6eeafaa56f69054"
+          },
+          "properties": {
+            "security-severity": "2.0",
+            "tags": [
+              "low",
+              "crypto"
+            ],
+            "crypto": {
+              "algorithm": "ECDSA",
+              "parameter": "P-256",
+              "key_bits": 256,
+              "operation": "keygen",
+              "status": "quantum-vulnerable",
+              "rule": "ir8547/ecdsa",
+              "profile": "nist-ir-8547",
+              "deprecated_after": 2030,
+              "disallowed_after": 2035,
+              "use": "security"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

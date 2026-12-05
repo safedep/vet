@@ -1,0 +1,3301 @@
+{
+  "Crypto.cs": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 17,
+          "column": 26,
+          "language": "csharp",
+          "callee": "TripleDES//Create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 15,
+          "column": 25,
+          "language": "csharp",
+          "callee": "Aes//Create"
+        },
+        {
+          "file": "Crypto.cs",
+          "line": 16,
+          "column": 29,
+          "language": "csharp",
+          "callee": "AesGcm"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 27,
+          "column": 20,
+          "language": "csharp",
+          "callee": "BCrypt//Net//BCrypt//HashPassword"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 20,
+          "column": 26,
+          "language": "csharp",
+          "callee": "ECDiffieHellman//Create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 19,
+          "column": 27,
+          "language": "csharp",
+          "callee": "ECDsa//Create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 22,
+          "column": 9,
+          "language": "csharp",
+          "callee": "HKDF//DeriveKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 14,
+          "column": 30,
+          "language": "csharp",
+          "callee": "HMACSHA256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 26,
+          "column": 27,
+          "language": "csharp",
+          "callee": "JwtSecurityTokenHandler"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 10,
+          "column": 9,
+          "language": "csharp",
+          "callee": "MD5//HashData"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 21,
+          "column": 29,
+          "language": "csharp",
+          "callee": "Rfc2898DeriveBytes"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 23,
+          "column": 9,
+          "language": "csharp",
+          "callee": "RandomNumberGenerator//GetBytes"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 18,
+          "column": 25,
+          "language": "csharp",
+          "callee": "RSA//Create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 11,
+          "column": 26,
+          "language": "csharp",
+          "callee": "SHA1//Create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 12,
+          "column": 9,
+          "language": "csharp",
+          "callee": "SHA256//HashData"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 13,
+          "column": 9,
+          "language": "csharp",
+          "callee": "SHA512//HashData"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 25,
+          "column": 23,
+          "language": "csharp",
+          "callee": "SslStream"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.cs",
+          "line": 24,
+          "column": 24,
+          "language": "csharp",
+          "callee": "X509Certificate2"
+        }
+      ]
+    }
+  ],
+  "Crypto.java": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 23,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//crypto//Cipher//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 22,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//crypto//Cipher//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 30,
+          "column": 5,
+          "language": "java",
+          "callee": "org//mindrot//jbcrypt//BCrypt//hashpw"
+        },
+        {
+          "file": "Crypto.java",
+          "line": 30,
+          "column": 24,
+          "language": "java",
+          "callee": "org//mindrot//jbcrypt//BCrypt//gensalt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.des",
+      "description": "DES symmetric encryption",
+      "product": "DES",
+      "service": "DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 24,
+          "column": 9,
+          "language": "java",
+          "callee": "SecretKeySpec"
+        },
+        {
+          "file": "Crypto.java",
+          "line": 24,
+          "column": 9,
+          "language": "java",
+          "callee": "javax//crypto//spec//SecretKeySpec"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 28,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//crypto//KeyAgreement//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 26,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//KeyPairGenerator//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 27,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//Signature//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 21,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//crypto//Mac//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 34,
+          "column": 5,
+          "language": "java",
+          "callee": "io//jsonwebtoken//Jwts//builder"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 17,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//MessageDigest//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 29,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//crypto//SecretKeyFactory//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 31,
+          "column": 9,
+          "language": "java",
+          "callee": "java//security//SecureRandom"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 25,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//KeyPairGenerator//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 18,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//MessageDigest//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 19,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//MessageDigest//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 20,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//MessageDigest//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 32,
+          "column": 5,
+          "language": "java",
+          "callee": "javax//net//ssl//SSLContext//getInstance"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "Crypto.java",
+          "line": 33,
+          "column": 5,
+          "language": "java",
+          "callee": "java//security//cert//CertificateFactory//getInstance"
+        }
+      ]
+    }
+  ],
+  "crypto.go": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 42,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//des//NewTripleDESCipher"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 40,
+          "column": 14,
+          "language": "go",
+          "callee": "crypto//aes//NewCipher"
+        },
+        {
+          "file": "crypto.go",
+          "line": 41,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//cipher//NewGCM"
+        }
+      ]
+    },
+    {
+      "id": "crypto.argon2",
+      "description": "Argon2 password hashing",
+      "product": "Argon2",
+      "service": "Argon2",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 53,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//argon2//IDKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 51,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//bcrypt//GenerateFromPassword"
+        }
+      ]
+    },
+    {
+      "id": "crypto.chacha20poly1305",
+      "description": "ChaCha20-Poly1305 authenticated encryption",
+      "product": "ChaCha20",
+      "service": "ChaCha20-Poly1305",
+      "tags": [
+        "cryptography",
+        "ae"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 45,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//chacha20poly1305//New"
+        }
+      ]
+    },
+    {
+      "id": "crypto.des",
+      "description": "DES symmetric encryption",
+      "product": "DES",
+      "service": "DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 43,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//des//NewCipher"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 49,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//ecdh//X25519"
+        },
+        {
+          "file": "crypto.go",
+          "line": 49,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//ecdh//X25519//GenerateKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 47,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//ecdsa//GenerateKey"
+        },
+        {
+          "file": "crypto.go",
+          "line": 47,
+          "column": 20,
+          "language": "go",
+          "callee": "crypto//elliptic//P256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 48,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//ed25519//GenerateKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 54,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//hkdf//New"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 39,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//hmac//New"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 59,
+          "column": 2,
+          "language": "go",
+          "callee": "github.com//golang-jwt//jwt//v5//NewWithClaims"
+        },
+        {
+          "file": "crypto.go",
+          "line": 59,
+          "column": 44,
+          "language": "go",
+          "callee": "github.com//golang-jwt//jwt//v5//MapClaims",
+          "kind": "literal"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 34,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//md5//Sum"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 50,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//pbkdf2//Key"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 55,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//rand//Read"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rc4",
+      "description": "RC4 stream cipher",
+      "product": "RC4",
+      "service": "RC4",
+      "tags": [
+        "cryptography",
+        "stream-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 44,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//rc4//NewCipher"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 46,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//rsa//GenerateKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.scrypt",
+      "description": "scrypt key derivation",
+      "product": "scrypt",
+      "service": "scrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 52,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//scrypt//Key"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 35,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//sha1//Sum"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 36,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//sha256//Sum256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha3",
+      "description": "SHA-3 and SHAKE message digests",
+      "product": "SHA-3",
+      "service": "SHA-3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 38,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//sha3//New256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 37,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//sha512//Sum512"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ssh",
+      "description": "SSH clients and servers",
+      "product": "SSH",
+      "service": "SSH",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "ssh"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 57,
+          "column": 2,
+          "language": "go",
+          "callee": "golang.org//x//crypto//ssh//ParsePrivateKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 56,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//tls//Dial"
+        },
+        {
+          "file": "crypto.go",
+          "line": 56,
+          "column": 38,
+          "language": "go",
+          "callee": "crypto//tls//Config",
+          "kind": "literal"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 58,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//x509//ParseCertificate"
+        }
+      ]
+    },
+    {
+      "id": "golang.network.tls",
+      "description": "TLS/SSL operations",
+      "vendor": "Go",
+      "product": "Standard Library",
+      "service": "TLS/SSL",
+      "tags": [
+        "network",
+        "tls",
+        "ssl",
+        "security",
+        "capability"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.go",
+          "line": 56,
+          "column": 2,
+          "language": "go",
+          "callee": "crypto//tls//Dial"
+        }
+      ]
+    }
+  ],
+  "crypto.js": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 19,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createCipheriv"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 18,
+          "column": 13,
+          "language": "javascript",
+          "callee": "crypto//createCipheriv"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 28,
+          "column": 9,
+          "language": "javascript",
+          "callee": "bcrypt//hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 24,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createECDH"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 22,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//generateKeyPairSync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 23,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//generateKeyPairSync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 27,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//hkdfSync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 13,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createHmac"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 32,
+          "column": 3,
+          "language": "javascript",
+          "callee": "jsonwebtoken//sign"
+        },
+        {
+          "file": "crypto.js",
+          "line": 33,
+          "column": 13,
+          "language": "javascript",
+          "callee": "jose//SignJWT"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 9,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createHash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 25,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//pbkdf2Sync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 29,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//randomBytes"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rc4",
+      "description": "RC4 stream cipher",
+      "product": "RC4",
+      "service": "RC4",
+      "tags": [
+        "cryptography",
+        "stream-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 20,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto-js//RC4//encrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 21,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//generateKeyPairSync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.scrypt",
+      "description": "scrypt key derivation",
+      "product": "scrypt",
+      "service": "scrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 26,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//scryptSync"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 10,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createHash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 11,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createHash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha3",
+      "description": "SHA-3 and SHAKE message digests",
+      "product": "SHA-3",
+      "service": "SHA-3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 14,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto-js//SHA3"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 12,
+          "column": 3,
+          "language": "javascript",
+          "callee": "crypto//createHash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 30,
+          "column": 3,
+          "language": "javascript",
+          "callee": "tls//connect"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 31,
+          "column": 7,
+          "language": "javascript",
+          "callee": "crypto//X509Certificate"
+        }
+      ]
+    },
+    {
+      "id": "javascript.network.tls",
+      "description": "TLS/SSL operations",
+      "vendor": "Node.js",
+      "product": "Standard Library",
+      "service": "TLS/SSL",
+      "tags": [
+        "network",
+        "tls",
+        "ssl",
+        "security",
+        "capability"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.js",
+          "line": 30,
+          "column": 3,
+          "language": "javascript",
+          "callee": "tls//connect"
+        }
+      ]
+    }
+  ],
+  "crypto.php": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 19,
+          "column": 9,
+          "language": "php",
+          "callee": "openssl_encrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 18,
+          "column": 9,
+          "language": "php",
+          "callee": "openssl_encrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.argon2",
+      "description": "Argon2 password hashing",
+      "product": "Argon2",
+      "service": "Argon2",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 25,
+          "column": 9,
+          "language": "php",
+          "callee": "sodium_crypto_pwhash_str"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 24,
+          "column": 9,
+          "language": "php",
+          "callee": "password_hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.chacha20poly1305",
+      "description": "ChaCha20-Poly1305 authenticated encryption",
+      "product": "ChaCha20",
+      "service": "ChaCha20-Poly1305",
+      "tags": [
+        "cryptography",
+        "ae"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 20,
+          "column": 9,
+          "language": "php",
+          "callee": "sodium_crypto_aead_xchacha20poly1305_ietf_encrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 22,
+          "column": 9,
+          "language": "php",
+          "callee": "sodium_crypto_sign_keypair"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 26,
+          "column": 9,
+          "language": "php",
+          "callee": "hash_hkdf"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 17,
+          "column": 9,
+          "language": "php",
+          "callee": "hash_hmac"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 30,
+          "column": 9,
+          "language": "php",
+          "callee": "Firebase//JWT//JWT//encode"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 12,
+          "column": 9,
+          "language": "php",
+          "callee": "md5"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 23,
+          "column": 9,
+          "language": "php",
+          "callee": "hash_pbkdf2"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 27,
+          "column": 9,
+          "language": "php",
+          "callee": "random_bytes"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 21,
+          "column": 9,
+          "language": "php",
+          "callee": "phpseclib3//Crypt//RSA//createKey"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 13,
+          "column": 9,
+          "language": "php",
+          "callee": "sha1"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 14,
+          "column": 9,
+          "language": "php",
+          "callee": "hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha3",
+      "description": "SHA-3 and SHAKE message digests",
+      "product": "SHA-3",
+      "service": "SHA-3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 16,
+          "column": 9,
+          "language": "php",
+          "callee": "hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 15,
+          "column": 9,
+          "language": "php",
+          "callee": "hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ssh",
+      "description": "SSH clients and servers",
+      "product": "SSH",
+      "service": "SSH",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "ssh"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 29,
+          "column": 13,
+          "language": "php",
+          "callee": "phpseclib3//Net//SSH2"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.php",
+          "line": 28,
+          "column": 9,
+          "language": "php",
+          "callee": "openssl_x509_read"
+        }
+      ]
+    }
+  ],
+  "crypto.py": [
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 25,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//ciphers//aead//AESGCM"
+        }
+      ]
+    },
+    {
+      "id": "crypto.argon2",
+      "description": "Argon2 password hashing",
+      "product": "Argon2",
+      "service": "Argon2",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 36,
+          "column": 5,
+          "language": "python",
+          "callee": "argon2//PasswordHasher"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 35,
+          "column": 5,
+          "language": "python",
+          "callee": "bcrypt//hashpw"
+        },
+        {
+          "file": "crypto.py",
+          "line": 35,
+          "column": 24,
+          "language": "python",
+          "callee": "bcrypt//gensalt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.blake2",
+      "description": "BLAKE2 message digests",
+      "product": "BLAKE2",
+      "service": "BLAKE2",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 19,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//blake2b"
+        }
+      ]
+    },
+    {
+      "id": "crypto.chacha20poly1305",
+      "description": "ChaCha20-Poly1305 authenticated encryption",
+      "product": "ChaCha20",
+      "service": "ChaCha20-Poly1305",
+      "tags": [
+        "cryptography",
+        "ae"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 26,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//ciphers//aead//ChaCha20Poly1305"
+        }
+      ]
+    },
+    {
+      "id": "crypto.des",
+      "description": "DES symmetric encryption",
+      "product": "DES",
+      "service": "DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 27,
+          "column": 5,
+          "language": "python",
+          "callee": "Crypto//Cipher//DES//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 32,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//asymmetric//x25519//X25519PrivateKey//generate"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 30,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//asymmetric//ec//generate_private_key"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 31,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//asymmetric//ed25519//Ed25519PrivateKey//generate"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 34,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//kdf//hkdf//HKDF"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 20,
+          "column": 5,
+          "language": "python",
+          "callee": "hmac//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 40,
+          "column": 5,
+          "language": "python",
+          "callee": "jwt//encode"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 14,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//md5"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 33,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//kdf//pbkdf2//PBKDF2HMAC"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 37,
+          "column": 5,
+          "language": "python",
+          "callee": "secrets//token_bytes"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rc4",
+      "description": "RC4 stream cipher",
+      "product": "RC4",
+      "service": "RC4",
+      "tags": [
+        "cryptography",
+        "stream-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 28,
+          "column": 5,
+          "language": "python",
+          "callee": "Crypto//Cipher//ARC4//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 29,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//asymmetric//rsa//generate_private_key"
+        }
+      ]
+    },
+    {
+      "id": "crypto.scrypt",
+      "description": "scrypt key derivation",
+      "product": "scrypt",
+      "service": "scrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 21,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//scrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 15,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 16,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//sha256"
+        },
+        {
+          "file": "crypto.py",
+          "line": 33,
+          "column": 26,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//hashes//SHA256"
+        },
+        {
+          "file": "crypto.py",
+          "line": 34,
+          "column": 20,
+          "language": "python",
+          "callee": "cryptography//hazmat//primitives//hashes//SHA256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha3",
+      "description": "SHA-3 and SHAKE message digests",
+      "product": "SHA-3",
+      "service": "SHA-3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 18,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//sha3_256"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 17,
+          "column": 5,
+          "language": "python",
+          "callee": "hashlib//sha512"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 38,
+          "column": 5,
+          "language": "python",
+          "callee": "ssl//create_default_context"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 39,
+          "column": 5,
+          "language": "python",
+          "callee": "cryptography//x509//load_pem_x509_certificate"
+        }
+      ]
+    },
+    {
+      "id": "python.network.tls",
+      "description": "TLS/SSL operations",
+      "vendor": "Python",
+      "product": "Standard Library",
+      "service": "TLS/SSL",
+      "tags": [
+        "network",
+        "tls",
+        "ssl",
+        "security",
+        "capability"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.py",
+          "line": 38,
+          "column": 5,
+          "language": "python",
+          "callee": "ssl//create_default_context"
+        }
+      ]
+    }
+  ],
+  "crypto.rb": [
+    {
+      "id": "crypto.3des",
+      "description": "Triple DES symmetric encryption",
+      "product": "3DES",
+      "service": "Triple DES",
+      "tags": [
+        "cryptography",
+        "block-cipher",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 15,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//Cipher//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 14,
+          "column": 14,
+          "language": "ruby",
+          "callee": "OpenSSL//Cipher//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 21,
+          "column": 5,
+          "language": "ruby",
+          "callee": "BCrypt//Password//create"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdsa",
+      "description": "Elliptic curve signatures (ECDSA)",
+      "product": "ECDSA",
+      "service": "ECDSA",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 17,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//PKey//EC//generate"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 20,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//KDF//hkdf"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 13,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//HMAC//hexdigest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 25,
+          "column": 5,
+          "language": "ruby",
+          "callee": "JWT//encode"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 9,
+          "column": 5,
+          "language": "ruby",
+          "callee": "Digest//MD5//hexdigest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 18,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//PKCS5//pbkdf2_hmac"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 22,
+          "column": 5,
+          "language": "ruby",
+          "callee": "SecureRandom//hex"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 16,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//PKey//RSA//generate"
+        }
+      ]
+    },
+    {
+      "id": "crypto.scrypt",
+      "description": "scrypt key derivation",
+      "product": "scrypt",
+      "service": "scrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 19,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//KDF//scrypt"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 10,
+          "column": 5,
+          "language": "ruby",
+          "callee": "Digest//SHA1//hexdigest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 11,
+          "column": 5,
+          "language": "ruby",
+          "callee": "Digest//SHA256//hexdigest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 12,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//Digest//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 23,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//SSL//SSLContext//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rb",
+          "line": 24,
+          "column": 5,
+          "language": "ruby",
+          "callee": "OpenSSL//X509//Certificate//new"
+        }
+      ]
+    }
+  ],
+  "crypto.rs": [
+    {
+      "id": "crypto.aes",
+      "description": "AES symmetric encryption",
+      "product": "AES",
+      "service": "AES",
+      "tags": [
+        "cryptography",
+        "block-cipher"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 19,
+          "column": 13,
+          "language": "rust",
+          "callee": "aes_gcm//Aes256Gcm//new_from_slice"
+        }
+      ]
+    },
+    {
+      "id": "crypto.argon2",
+      "description": "Argon2 password hashing",
+      "product": "Argon2",
+      "service": "Argon2",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 26,
+          "column": 13,
+          "language": "rust",
+          "callee": "argon2//Argon2//default"
+        }
+      ]
+    },
+    {
+      "id": "crypto.bcrypt",
+      "description": "bcrypt password hashing",
+      "product": "bcrypt",
+      "service": "bcrypt",
+      "tags": [
+        "cryptography",
+        "kdf",
+        "password"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 25,
+          "column": 13,
+          "language": "rust",
+          "callee": "bcrypt//hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.blake3",
+      "description": "BLAKE3 message digests",
+      "product": "BLAKE3",
+      "service": "BLAKE3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 17,
+          "column": 13,
+          "language": "rust",
+          "callee": "blake3//hash"
+        }
+      ]
+    },
+    {
+      "id": "crypto.chacha20poly1305",
+      "description": "ChaCha20-Poly1305 authenticated encryption",
+      "product": "ChaCha20",
+      "service": "ChaCha20-Poly1305",
+      "tags": [
+        "cryptography",
+        "ae"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 20,
+          "column": 13,
+          "language": "rust",
+          "callee": "chacha20poly1305//ChaCha20Poly1305//new_from_slice"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ecdh",
+      "description": "Elliptic curve key agreement (ECDH, X25519)",
+      "product": "ECDH",
+      "service": "ECDH and X25519",
+      "tags": [
+        "cryptography",
+        "key-agree"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 23,
+          "column": 13,
+          "language": "rust",
+          "callee": "x25519_dalek//EphemeralSecret//random_from_rng"
+        }
+      ]
+    },
+    {
+      "id": "crypto.ed25519",
+      "description": "Ed25519 signatures",
+      "product": "EdDSA",
+      "service": "Ed25519",
+      "tags": [
+        "cryptography",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 22,
+          "column": 13,
+          "language": "rust",
+          "callee": "ed25519_dalek//SigningKey//generate"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hkdf",
+      "description": "HKDF key derivation",
+      "product": "HKDF",
+      "service": "HKDF",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 27,
+          "column": 13,
+          "language": "rust",
+          "callee": "hkdf//Hkdf//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.hmac",
+      "description": "Hash-based message authentication code",
+      "product": "HMAC",
+      "service": "HMAC",
+      "tags": [
+        "cryptography",
+        "mac"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 18,
+          "column": 15,
+          "language": "rust",
+          "callee": "hmac//Hmac//new_from_slice"
+        }
+      ]
+    },
+    {
+      "id": "crypto.jwt",
+      "description": "JSON Web Token signing and verification",
+      "product": "JWT",
+      "service": "JSON Web Token",
+      "tags": [
+        "cryptography",
+        "token",
+        "jwt"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 30,
+          "column": 13,
+          "language": "rust",
+          "callee": "jsonwebtoken//encode"
+        }
+      ]
+    },
+    {
+      "id": "crypto.md5",
+      "description": "MD5 message digest",
+      "product": "MD5",
+      "service": "MD5",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 12,
+          "column": 13,
+          "language": "rust",
+          "callee": "md5//compute"
+        }
+      ]
+    },
+    {
+      "id": "crypto.pbkdf2",
+      "description": "PBKDF2 key derivation",
+      "product": "PBKDF2",
+      "service": "PBKDF2",
+      "tags": [
+        "cryptography",
+        "kdf"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 24,
+          "column": 13,
+          "language": "rust",
+          "callee": "pbkdf2//pbkdf2_hmac"
+        }
+      ]
+    },
+    {
+      "id": "crypto.random",
+      "description": "Cryptographically secure random numbers",
+      "product": "CSPRNG",
+      "service": "Secure random",
+      "tags": [
+        "cryptography",
+        "drbg"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 31,
+          "column": 13,
+          "language": "rust",
+          "callee": "getrandom//fill"
+        }
+      ]
+    },
+    {
+      "id": "crypto.rsa",
+      "description": "RSA public key encryption and signatures",
+      "product": "RSA",
+      "service": "RSA",
+      "tags": [
+        "cryptography",
+        "pke",
+        "signature"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 21,
+          "column": 13,
+          "language": "rust",
+          "callee": "rsa//RsaPrivateKey//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha1",
+      "description": "SHA-1 message digest",
+      "product": "SHA-1",
+      "service": "SHA-1",
+      "tags": [
+        "cryptography",
+        "hash",
+        "weak"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 13,
+          "column": 13,
+          "language": "rust",
+          "callee": "sha1//Sha1//digest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha256",
+      "description": "SHA-256 message digest",
+      "product": "SHA-2",
+      "service": "SHA-256",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 14,
+          "column": 13,
+          "language": "rust",
+          "callee": "sha2//Sha256//digest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha3",
+      "description": "SHA-3 and SHAKE message digests",
+      "product": "SHA-3",
+      "service": "SHA-3",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 16,
+          "column": 13,
+          "language": "rust",
+          "callee": "sha3//Sha3_256//digest"
+        }
+      ]
+    },
+    {
+      "id": "crypto.sha512",
+      "description": "SHA-512 message digest",
+      "product": "SHA-2",
+      "service": "SHA-512",
+      "tags": [
+        "cryptography",
+        "hash"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 15,
+          "column": 13,
+          "language": "rust",
+          "callee": "sha2//Sha512//new"
+        }
+      ]
+    },
+    {
+      "id": "crypto.tls",
+      "description": "TLS connections and servers",
+      "product": "TLS",
+      "service": "TLS",
+      "tags": [
+        "cryptography",
+        "protocol",
+        "tls"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 28,
+          "column": 13,
+          "language": "rust",
+          "callee": "rustls//ClientConfig//builder"
+        }
+      ]
+    },
+    {
+      "id": "crypto.x509",
+      "description": "X.509 certificate parsing and creation",
+      "product": "X.509",
+      "service": "X.509 certificates",
+      "tags": [
+        "cryptography",
+        "certificate"
+      ],
+      "occurrences": [
+        {
+          "file": "crypto.rs",
+          "line": 29,
+          "column": 13,
+          "language": "rust",
+          "callee": "x509_parser//parse_x509_certificate"
+        }
+      ]
+    }
+  ]
+}
