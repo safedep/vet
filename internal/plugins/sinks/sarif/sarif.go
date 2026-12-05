@@ -181,7 +181,7 @@ func skipped(rn *run, scan report.ScanInfo) {
 	}
 	category := "vet/skipped-" + strings.Join(scan.Skipped, "-") + "/"
 	if scan.Preset != "" {
-		category = "vet/preset-" + scan.Preset + "/"
+		category = "vet/preset-" + scan.Preset + "-" + category[len("vet/"):]
 	}
 	rn.AutomationDetails = &automationDetails{ID: category}
 	rn.Properties = &runProperties{Skipped: scan.Skipped}

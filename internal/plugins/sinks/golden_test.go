@@ -225,7 +225,8 @@ func TestSARIFOfASkippedCheckHasItsOwnCategory(t *testing.T) {
 	}{
 		{name: "full scan"},
 		{name: "config", skipped: []string{"insights", "malysis"}, category: "vet/skipped-insights-malysis/", note: "The vulnerability, license and malware checks did not run: plugins.insights.enabled and plugins.malysis.enabled are false"},
-		{name: "preset", preset: "cbom", skipped: []string{"insights", "malysis", "actionrefs"}, category: "vet/preset-cbom/", note: "The vulnerability, license, malware and action commit checks did not run: plugins.insights.enabled, plugins.malysis.enabled and plugins.actionrefs.enabled are false"},
+		{name: "preset", preset: "cbom", skipped: []string{"insights", "malysis", "actionrefs"}, category: "vet/preset-cbom-skipped-insights-malysis-actionrefs/", note: "The vulnerability, license, malware and action commit checks did not run: plugins.insights.enabled, plugins.malysis.enabled and plugins.actionrefs.enabled are false"},
+		{name: "preset with malysis on", preset: "cbom", skipped: []string{"insights", "actionrefs"}, category: "vet/preset-cbom-skipped-insights-actionrefs/", note: "The vulnerability, license and action commit checks did not run: plugins.insights.enabled and plugins.actionrefs.enabled are false"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

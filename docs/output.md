@@ -159,8 +159,9 @@ report say so, and so does the pull request comment. `header.scan.preset` names 
 `vet scan --preset`.
 
 A SARIF log of a scan with skipped checks has its own category in `runs[0].automationDetails.id`:
-`vet/preset-<name>/` with a preset, and `vet/skipped-<enrichers>/` with no preset, as
-`vet/skipped-insights-malysis/`. GitHub code scanning replaces the alerts of an analysis only with a
+`vet/skipped-<enrichers>/`, as `vet/skipped-insights-malysis/`. A preset adds its name, as
+`vet/preset-cbom-skipped-insights-malysis-actionrefs/`. So two logs share a category only when the
+same checks did not run. GitHub code scanning replaces the alerts of an analysis only with a
 log of the same category. So a log with fewer checks does not close the alerts of a full scan as
 fixed. The upload step of GitHub sets its `category` input only when the log has no category. The
 log also names the checks that did not run in `runs[0].invocations[0].toolExecutionNotifications`,

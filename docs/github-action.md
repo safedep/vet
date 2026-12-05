@@ -362,8 +362,9 @@ private repository needs GitHub Advanced Security for code scanning. A failed up
 and does not fail the job.
 
 The upload uses the category `vet`. A scan with skipped checks, as with `plugins.insights.enabled:
-false` or `--preset cbom`, writes its own category in the SARIF log, as `vet/preset-cbom/`. So its
-upload does not close the alerts of the full scan.
+false` or `--preset cbom`, writes its own category in the SARIF log, as `vet/skipped-insights/`.
+The category names the checks that did not run. So its upload does not close the alerts of the full
+scan.
 
 ## Badge
 

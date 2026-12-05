@@ -4,7 +4,8 @@
 # An unknown preset exits 2 and names the presets. With a workload
 # identity the preset makes no credential exchange. The pull request
 # comment says which checks did not run, and the SARIF log has its own
-# code scanning category.
+# code scanning category. The category names the checks that did not run,
+# so a preset run that keeps the malware check gets another category.
 cd proj
 exec vet scan . --preset cbom -o json --mode plain --report pr-comment=$WORK/comment.md --report sarif=$WORK/vet.sarif
 stdout '"crypto":\{"profile":"nist-ir-8547","rules_version":[0-9]+\}'
@@ -12,7 +13,7 @@ stub calls insights 0
 stub calls malysis 0
 grep 'The vulnerability, license, malware and action commit checks did not run\.' $WORK/comment.md
 grep 'skipped: \[insights, malysis, actionrefs\]' $WORK/comment.md
-grep '"id": "vet/preset-cbom/"' $WORK/vet.sarif
+grep '"id": "vet/preset-cbom-skipped-insights-malysis-actionrefs/"' $WORK/vet.sarif
 
 exec vet config show --origin -o plain
 ! stdout 'preset cbom'
@@ -21,9 +22,10 @@ exec vet --config $WORK/nsa.yml scan . --preset cbom -o json --mode plain
 stdout '"crypto":\{"profile":"nsa-2026-12","rules_version":[0-9]+\}'
 stub calls malysis 0
 
-exec vet --config $WORK/malware.yml scan . --preset cbom -o json --mode plain
+exec vet --config $WORK/malware.yml scan . --preset cbom -o json --mode plain --report sarif=$WORK/malware.sarif
 ! stub calls malysis 0
 stub calls insights 0
+grep '"id": "vet/preset-cbom-skipped-insights-actionrefs/"' $WORK/malware.sarif
 
 exec vet --config $WORK/crypto-off.yml scan . --preset cbom -o json --mode plain
 stderr 'the config sets the crypto profile nist-ir-8547, and plugins.crypto.enabled is false, so the scan judges no crypto use'

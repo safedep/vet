@@ -113,8 +113,9 @@ controls find nothing. Set `plugins.malysis.enabled: true` in the config file to
 check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
 skipped the vulnerability, license, malware and action commit checks`. The report header names the preset in
 `header.scan.preset`, and the table shows the crypto table in place of the crypto summary line.
-A SARIF log of the preset has the code scanning category `vet/preset-cbom/`, so its upload does not
-close the alerts of a full scan. Two uploads with the same skipped checks share one category, and
+A SARIF log of the preset has the code scanning category
+`vet/preset-cbom-skipped-insights-malysis-actionrefs/`. The category names the checks that did not
+run, so its upload does not close the alerts of a full scan or of a preset run that keeps a check. Two uploads with the same skipped checks share one category, and
 the second one replaces the alerts of the first. See [output formats](../output.md).
 
 vet asks SafeDep Insights for the vulnerabilities, licenses and popularity of each package, and
