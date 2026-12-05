@@ -27,6 +27,22 @@ rules:
       default: "Use SHA-256."
     source: https://www.rfc-editor.org/rfc/rfc6149
 
+  - id: classical/md4-signature
+    match: {hash: [MD4], operation: [sign, verify]}
+    status: broken
+    why: "RFC 6150 says that the use of MD4 is no longer appropriate when collision resistance is required, and a signature needs collision resistance."
+    fix:
+      default: "Sign with SHA-256 or a stronger hash."
+    source: https://www.rfc-editor.org/rfc/rfc6150
+
+  - id: classical/md2-signature
+    match: {hash: [MD2], operation: [sign, verify]}
+    status: broken
+    why: "RFC 6149 says that MD2 must not be used for digital signatures."
+    fix:
+      default: "Sign with SHA-256 or a stronger hash."
+    source: https://www.rfc-editor.org/rfc/rfc6149
+
   - id: classical/md5-signature
     match: {hash: [MD5], operation: [sign, verify]}
     status: broken

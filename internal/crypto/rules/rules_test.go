@@ -103,6 +103,9 @@ var judgeCases = []judgeCase{
 	{name: "RSA with SHA-256 and no operation", use: Use{Algorithm: "RSA", Hash: "SHA-256"}, profile: nist, status: QuantumVulnerable, rule: "ir8547/rsa"},
 	{name: "MD4", use: Use{Algorithm: "MD4", Operation: "hash"}, profile: nist, status: Broken, rule: "classical/md4"},
 	{name: "MD2", use: Use{Algorithm: "MD2", Operation: "hash"}, profile: nsa, status: Broken, rule: "classical/md2"},
+	{name: "JCA MD2withRSA with no operation", use: Use{Algorithm: "RSA", Hash: "MD2"}, profile: nist, status: Broken, rule: "classical/md2-signature"},
+	{name: "JCA MD4withRSA with no operation", use: Use{Algorithm: "RSA", Hash: "MD4"}, profile: nist, status: Broken, rule: "classical/md4-signature"},
+	{name: "ECDSA sign with MD4", use: Use{Algorithm: "ECDSA", Parameter: "P-384", Hash: "MD4", Operation: "sign"}, profile: nsa, status: Broken, rule: "classical/md4-signature"},
 	{name: "RIPEMD-160 has no row", use: Use{Algorithm: "RIPEMD-160", Operation: "hash"}, profile: nist, status: Unknown},
 	{name: "RC2 has no row", use: Use{Algorithm: "RC2", Operation: "encrypt"}, profile: nist, status: Unknown},
 }

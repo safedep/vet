@@ -82,7 +82,7 @@ func SummarizeCrypto(fs []*finding.Finding, caps []*report.Capability) CryptoSum
 		}
 		for _, a := range c.CryptoAssets {
 			if a.Algorithm == "" {
-				s.UnknownAlgorithm += len(a.Occurrences)
+				s.UnknownAlgorithm += a.Calls()
 			}
 		}
 	}
@@ -202,7 +202,7 @@ func CryptoInventory(caps []*report.Capability, profile string) CryptoTable {
 		}
 		for i := range c.CryptoAssets {
 			a := &c.CryptoAssets[i]
-			n := len(a.Occurrences)
+			n := a.Calls()
 			t.Uses += n
 			for _, o := range a.Occurrences {
 				files[o.File] = true
@@ -214,7 +214,7 @@ func CryptoInventory(caps []*report.Capability, profile string) CryptoTable {
 			case finding.CryptoBroken, finding.CryptoNotApproved, finding.CryptoQuantumVulnerable:
 				t.Action += n
 			}
-			if n == 0 {
+			if len(a.Occurrences) == 0 {
 				continue
 			}
 			where := fmt.Sprintf("%s:%d", a.Occurrences[0].File, a.Occurrences[0].Line)

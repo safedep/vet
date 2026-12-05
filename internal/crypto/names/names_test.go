@@ -215,7 +215,7 @@ func TestKnownNamesAreCanonical(t *testing.T) {
 	for _, h := range Hashes() {
 		assert.True(t, seen[h], "the hash %s is not an algorithm", h)
 	}
-	for _, s := range []string{"MD5", "SHA-1", "RSA", "AES", "X25519MLKEM768"} {
+	for _, s := range []string{"MD5", "SHA-1", "RSA", "AES", "X25519MLKEM768", "MD2", "MD4", "RIPEMD-160", "RC2"} {
 		assert.True(t, seen[s], s)
 	}
 }
@@ -256,4 +256,15 @@ func TestKeyAgreementOfCurve(t *testing.T) {
 	for curve, want := range cases {
 		assert.Equal(t, want, KeyAgreementOfCurve(curve), curve)
 	}
+}
+
+func TestOldAlgorithmSpellings(t *testing.T) {
+	for in, want := range map[string]string{"ARC2": "RC2", "rc2": "RC2", "RIPEMD160": "RIPEMD-160", "md4": "MD4", "md2": "MD2"} {
+		got, ok := Algorithm(in)
+		assert.True(t, ok, in)
+		assert.Equal(t, want, got, in)
+	}
+	a, _, mode, _ := ParseJCATransformation("RC2/CBC/PKCS5Padding")
+	assert.Equal(t, "RC2", a)
+	assert.Equal(t, "CBC", mode)
 }

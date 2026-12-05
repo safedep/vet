@@ -180,3 +180,21 @@ func TestCryptoTableOrder(t *testing.T) {
 		{Status: finding.CryptoUnknown, Label: "unknown algorithm (hash)", Operation: "hash", Where: "n.py:1", Library: "stdlib"},
 	}, got.Rows)
 }
+
+// TestCutAssetCountsEachCall holds the counts of a report file whose
+// assets keep the first calls and occurrence_count.
+func TestCutAssetCountsEachCall(t *testing.T) {
+	md5 := asset("MD5", "", "hash", finding.CryptoBroken, "a.py", "a.py")
+	md5.OccurrenceCount = 1209
+	byName := asset("", "", "hash", finding.CryptoUnknown, "n.py")
+	byName.OccurrenceCount = 1100
+	caps := []*report.Capability{
+		{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{md5}},
+		{ID: "crypto.by-name.hash", CryptoAssets: []report.CryptoAsset{byName}},
+	}
+	got := CryptoInventory(caps, "nist-ir-8547")
+	assert.Equal(t, 2309, got.Uses)
+	assert.Equal(t, 1209, got.Action)
+	assert.Equal(t, "a.py:1 (+1208)", got.Rows[0].Where)
+	assert.Equal(t, 1100, SummarizeCrypto(nil, caps).UnknownAlgorithm)
+}

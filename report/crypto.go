@@ -47,6 +47,10 @@ type CryptoAsset struct {
 	OccurrenceCount int `json:"occurrence_count,omitempty"`
 }
 
+// Calls returns the number of all the calls of the asset, also when the
+// asset keeps only the first of them.
+func (a *CryptoAsset) Calls() int { return max(a.OccurrenceCount, len(a.Occurrences)) }
+
 // MaxReportOccurrences bounds the calls of one crypto asset in a report
 // file, so a target with many calls of one algorithm gives a report of a
 // usable size.
@@ -64,7 +68,7 @@ func (r *Record) ForReport() *Record {
 	c := *r.Capability
 	c.CryptoAssets = make([]CryptoAsset, len(r.Capability.CryptoAssets))
 	for i, a := range r.Capability.CryptoAssets {
-		a.OccurrenceCount = max(a.OccurrenceCount, len(a.Occurrences))
+		a.OccurrenceCount = a.Calls()
 		a.Occurrences = a.Occurrences[:min(len(a.Occurrences), MaxReportOccurrences)]
 		c.CryptoAssets[i] = a
 	}

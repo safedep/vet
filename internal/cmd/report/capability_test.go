@@ -93,6 +93,14 @@ func TestCapabilityRowsWithAProfile(t *testing.T) {
 	assert.Empty(t, rows.Footer)
 }
 
+func TestCapabilityRowsSayHowManyCallsAReportFileCut(t *testing.T) {
+	caps := cryptoCaps()
+	caps[1].CryptoAssets[1].OccurrenceCount = 1100
+	rows := capabilityRows(caps, header(true))
+	assert.Len(t, rows.Rows, 4)
+	assert.Equal(t, "The report file lists the first 1000 calls of an asset, so 1098 calls are not in the list", rows.Footer)
+}
+
 func TestStatusTagKeepsOnlyThatStatus(t *testing.T) {
 	caps := keepTags(cryptoCaps(), []string{"quantum-vulnerable"})
 	require.Len(t, caps, 1)

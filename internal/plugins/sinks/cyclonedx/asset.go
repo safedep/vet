@@ -68,7 +68,7 @@ func assetComponent(c *report.Capability, a *report.CryptoAsset, profile string)
 			props = append(props, cdx.Property{Name: name, Value: value})
 		}
 	}
-	if n := max(a.OccurrenceCount, len(a.Occurrences)); n > len(shown) {
+	if n := a.Calls(); n > len(shown) {
 		add("safedep:crypto:occurrences", strconv.Itoa(n))
 	}
 	add("safedep:crypto:library", a.Library)

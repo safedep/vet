@@ -160,6 +160,7 @@ func capabilityRows(caps []*report.Capability, h *report.Header) printer.Rows {
 		Empty:   "The scan has no capability. A scan of a directory on a vet build with CGO finds them.",
 	}
 	crypto := false
+	cut := 0
 	for _, c := range caps {
 		crypto = crypto || c.Kind() == report.CapabilityCrypto
 		head := []string{strings.ToUpper(string(c.Kind())), escape.Line(c.Name()), escape.Line(strings.Join(c.DetailTags(), ", "))}
@@ -179,6 +180,7 @@ func capabilityRows(caps []*report.Capability, h *report.Header) printer.Rows {
 		}
 		if profile && len(c.CryptoAssets) > 0 {
 			for _, a := range c.CryptoAssets {
+				cut += a.Calls() - len(a.Occurrences)
 				for _, o := range a.Occurrences {
 					rows.Rows = append(rows.Rows, site(assetText(&a), string(a.Status), cmp.Or(o.Change, c.Change), o.Occurrence))
 				}
@@ -196,6 +198,9 @@ func capabilityRows(caps []*report.Capability, h *report.Header) printer.Rows {
 	}
 	if crypto && !profile {
 		rows.Footer = noProfileHint
+	}
+	if cut > 0 {
+		rows.Footer = fmt.Sprintf("The report file lists the first %d calls of an asset, so %d calls are not in the list", report.MaxReportOccurrences, cut)
 	}
 	if profile {
 		// STATUS and WHERE stay whole on a narrow terminal. CALL, TAGS and

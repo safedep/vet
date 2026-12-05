@@ -99,7 +99,11 @@ reports list at most 1,000 calls of one asset, the first in file and line order,
 `occurrence_count` holds the number of all its calls. A CBOM component lists the same 1,000 calls in
 its evidence, and the property `safedep:crypto:occurrences` holds the number when it cuts calls. A
 scan with a crypto profile keeps every call in the saved scan, so each call still gives its finding.
-A scan with no profile gives no crypto finding, so it keeps only these 1,000 calls. A field that vet does not
+A scan with no profile gives no crypto finding, so it keeps only these 1,000 calls. A render of a
+report file, as `vet report show FILE`, counts the uses from `occurrence_count`, and `vet report
+capability list` says how many calls the file does not list. A count of files reads only the calls
+that the file lists. In pull request mode, an added call after the first 1,000 is not in the asset of
+the file, and its finding is. A field that vet does not
 know is absent, also `algorithm`, as for `crypto.createHash(options.hashAlgo || 'sha256')`. A call
 that takes the algorithm by name from a variable, as `hashlib.new(name)`, gives an asset only with a
 crypto profile. When the code can give two or more key sizes, `parameter` is the smallest of them.

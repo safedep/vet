@@ -106,6 +106,10 @@ func TestForReportCapsTheOccurrencesOfAnAsset(t *testing.T) {
 	assert.Equal(t, 3, got.Capability.CryptoAssets[1].OccurrenceCount)
 	assert.Len(t, c.CryptoAssets[0].Occurrences, MaxReportOccurrences+500, "the record of the scan keeps every call")
 
+	cut := &Record{Kind: KindCapability, Capability: &Capability{CryptoAssets: []CryptoAsset{{Algorithm: "MD5", Occurrences: many[:MaxReportOccurrences], OccurrenceCount: 1209}}}}
+	assert.Equal(t, 1209, cut.ForReport().Capability.CryptoAssets[0].OccurrenceCount, "a cut scan keeps the number of all its calls")
+	assert.Equal(t, 1209, cut.ForReport().Capability.CryptoAssets[0].Calls())
+
 	f := &Record{Kind: KindFinding}
 	assert.Same(t, f, f.ForReport(), "another record is the same")
 }

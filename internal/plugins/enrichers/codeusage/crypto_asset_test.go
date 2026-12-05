@@ -301,6 +301,7 @@ func TestAssetOfKeepsTheAlgorithmOnlyForOneCheckedLiteral(t *testing.T) {
 		{"two names", map[string][]SlotValue{argSlot(0): lit(`"AES"`, `"DES"`)}, ""},
 		{"a name that is not in the list", map[string][]SlotValue{argSlot(0): lit(`"Blowfish"`)}, ""},
 		{"a value that is not a literal", map[string][]SlotValue{argSlot(0): {{Text: "alg"}}}, ""},
+		{"a name whose text is in the list", map[string][]SlotValue{argSlot(0): {{Text: `"AES"`}}}, ""},
 		{"no value", nil, ""},
 	}
 	for _, tc := range cases {
@@ -366,20 +367,28 @@ func TestOneCallOfTwoSignaturesWithOneAlgorithmKeepsIt(t *testing.T) {
 	assert.Empty(t, caps["crypto.b"].CryptoAssets)
 }
 
-// TestGroupIsLinear holds the time of one asset with many calls. A scan of
-// the calls of each other occurrence took minutes for 200,000 calls.
+// TestGroupIsLinear holds the growth of the time of one asset with many
+// calls. A scan of the calls of each other occurrence made four times the
+// calls take sixteen times the time. The test compares two sizes, so a
+// slow machine does not fail it.
 func TestGroupIsLinear(t *testing.T) {
-	const n = 200_000
-	ms := make([]Match, 0, n)
-	for i := range n {
-		ms = append(ms, cryptoMatch("crypto.md5", fmt.Sprintf("f%d.py", i/2000), i%2000+1, 0, "", nil))
+	const n = 20_000
+	took := func(calls int) time.Duration {
+		ms := make([]Match, 0, calls)
+		for i := range calls {
+			ms = append(ms, cryptoMatch("crypto.md5", fmt.Sprintf("f%d.py", i/2000), i%2000+1, 0, "", nil))
+		}
+		best := time.Duration(1<<63 - 1)
+		for range 3 {
+			start := time.Now()
+			c := group(ms, groupBlocks)["crypto.md5"]
+			best = min(best, time.Since(start))
+			require.Len(t, c.CryptoAssets[0].Occurrences, calls)
+		}
+		return best
 	}
-	start := time.Now()
-	c := group(ms, groupBlocks)["crypto.md5"]
-	took := time.Since(start)
-	require.Len(t, c.CryptoAssets, 1)
-	assert.Len(t, c.CryptoAssets[0].Occurrences, n)
-	assert.Less(t, took, 5*time.Second, "group of %d calls of one asset", n)
+	small, large := took(n), took(4*n)
+	assert.Less(t, float64(large), 8*float64(small), "4 times the calls take %s against %s", large, small)
 }
 
 func TestCallFactsJoinsEachMatchOfASharedSite(t *testing.T) {

@@ -306,3 +306,16 @@ func TestReportFilesCapTheCallsOfAnAsset(t *testing.T) {
 	}
 	assert.Len(t, a.Occurrences, report.MaxReportOccurrences+7, "the scan keeps each call")
 }
+
+// TestReportFilesKeepTheCountOfACutScan holds occurrence_count of a scan
+// with no profile, which keeps only the calls of a report file.
+func TestReportFilesKeepTheCountOfACutScan(t *testing.T) {
+	r := plugintest.CryptoReport()
+	a := &r.CapabilityList[0].CryptoAssets[0]
+	a.OccurrenceCount = 1209
+	for _, format := range []string{"json", "jsonl"} {
+		s, err := sinks.Builtin().New(format, nil)
+		require.NoError(t, err)
+		assert.Contains(t, string(plugintest.TestSink(t, s, r)), `"occurrence_count":1209`, format)
+	}
+}
