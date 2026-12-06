@@ -219,6 +219,57 @@ func TestDirectoryReaderEnumPackages(t *testing.T) {
 	}
 }
 
+func TestDirectoryReaderContinuesAfterExcludedFile(t *testing.T) {
+	cases := []struct {
+		name         string
+		directory    string
+		excludedName string
+		patterns     []string
+	}{
+		{
+			name:         "excluded file in root",
+			excludedName: "README.md",
+			patterns:     []string{"**/*.md"},
+		},
+		{
+			name:         "excluded file before manifest in subdirectory",
+			directory:    "nested",
+			excludedName: "a.log",
+			patterns:     []string{"**/*.log"},
+		},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			manifestDir := root
+			if test.directory != "" {
+				manifestDir = filepath.Join(root, test.directory)
+				assert.NoError(t, os.Mkdir(manifestDir, 0o755))
+			}
+
+			excludedPath := filepath.Join(manifestDir, test.excludedName)
+			assert.NoError(t, os.WriteFile(excludedPath, []byte("ignored"), 0o644))
+			manifestPath := filepath.Join(manifestDir, "requirements.txt")
+			assert.NoError(t, os.WriteFile(manifestPath, []byte("requests==2.31.0\n"), 0o644))
+
+			reader, err := NewDirectoryReader(DirectoryReaderConfig{
+				Path:       root,
+				Exclusions: test.patterns,
+			})
+			assert.NoError(t, err)
+
+			manifestCount := 0
+			err = reader.EnumManifests(func(_ *models.PackageManifest, _ PackageReader) error {
+				manifestCount++
+				return nil
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, 1, manifestCount)
+		})
+	}
+}
+
 func TestDirectoryReaderExcludedPath(t *testing.T) {
 	cases := []struct {
 		name         string
