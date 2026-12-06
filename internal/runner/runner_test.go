@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/safedep/vet/v2/internal/plugins/enrichers"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/insights"
 	"github.com/safedep/vet/v2/internal/plugins/sinks/plain"
+	"github.com/safedep/vet/v2/internal/policy"
 	"github.com/safedep/vet/v2/internal/state"
 	"github.com/safedep/vet/v2/internal/technique"
 	"github.com/safedep/vet/v2/internal/tui/output"
@@ -351,4 +353,104 @@ func TestOutputsGiveTheTableTheModeOfItsDestination(t *testing.T) {
 			assert.Equal(t, !tc.rich, strings.Contains(got, "+---"), got)
 		})
 	}
+}
+
+func TestCryptoProfileIsInTheOptionsHash(t *testing.T) {
+	hashOf := func(h hashed) string {
+		s, err := state.OptionsHash(h)
+		require.NoError(t, err)
+		return s
+	}
+	none := hashOf(hashed{API: "https://api.test"})
+	nist := hashOf(hashed{API: "https://api.test", CryptoProfile: "nist-ir-8547", CryptoRules: 4})
+	nsa := hashOf(hashed{API: "https://api.test", CryptoProfile: "nsa-2026-12", CryptoRules: 4})
+	newer := hashOf(hashed{API: "https://api.test", CryptoProfile: "nist-ir-8547", CryptoRules: 5})
+	assert.Len(t, map[string]bool{none: true, nist: true, nsa: true, newer: true}, 4)
+
+	b, err := json.Marshal(hashed{API: "https://api.test"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "crypto", "a scan with no profile keeps the hash of a scan before the crypto engine")
+}
+
+func evaluatorOf(t *testing.T, when string) *policy.Evaluator {
+	t.Helper()
+	p, err := policy.Load([]plugin.PolicyDoc{{Name: "p.yml", Content: []byte("version: 2\nrules:\n  - id: r\n    when: " + when + "\n    action: fail\n")}})
+	require.NoError(t, err)
+	return policy.NewEvaluator(p, policy.Options{})
+}
+
+func TestSkippedChecksWarnOnlyForARuleOnThem(t *testing.T) {
+	all := []string{"insights", "malysis", "actionrefs"}
+	malware := evaluatorOf(t, `finding.family == "malware"`)
+	crypto := evaluatorOf(t, `finding.family == "crypto" && finding.crypto.status == "broken"`)
+	assert.Equal(t, "the preset cbom turns off the vulnerability, license, malware and action commit checks, so a policy rule on those findings matches nothing",
+		skippedWarning("cbom", all, malware))
+	assert.Equal(t, "the config turns off the malware checks, so a policy rule on those findings matches nothing",
+		skippedWarning("", []string{"malysis"}, malware))
+	assert.Empty(t, skippedWarning("cbom", all, crypto), "a crypto-only policy gives no warning")
+	assert.Empty(t, skippedWarning("cbom", all, evaluatorOf(t, `finding.family == "crypto" && finding.crypto.deprecated_after != ""`)),
+		"a crypto field that starts with a word of a skipped check gives no warning")
+	assert.Empty(t, skippedWarning("cbom", []string{"insights"}, malware), "the rule names a check that runs")
+	assert.Empty(t, skippedWarning("cbom", nil, malware))
+	assert.Empty(t, skippedWarning("cbom", all, policy.NewEvaluator(nil, policy.Options{})), "no policy, no warning")
+}
+
+func TestSkippedEnrichers(t *testing.T) {
+	off := false
+	cases := []struct {
+		name    string
+		plugins map[string]config.PluginConfig
+		preset  string
+		want    []string
+	}{
+		{"the defaults", nil, "", nil},
+		{"the defaults with a preset", nil, "cbom", nil},
+		{"insights and malysis off with no preset", map[string]config.PluginConfig{"insights": {Enabled: &off}, "malysis": {Enabled: &off}}, "", []string{"insights", "malysis"}},
+		{"actionrefs off with no preset is the output of v2", map[string]config.PluginConfig{"actionrefs": {Enabled: &off}}, "", nil},
+		{"actionrefs off with a preset", map[string]config.PluginConfig{"actionrefs": {Enabled: &off}}, "cbom", []string{"actionrefs"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.Plugins = tc.plugins
+			assert.Equal(t, tc.want, skippedEnrichers(&cfg, tc.preset))
+		})
+	}
+}
+
+func TestNeedsSafeDep(t *testing.T) {
+	off := false
+	both := map[string]config.PluginConfig{"insights": {Enabled: &off}, "malysis": {Enabled: &off}}
+	cases := []struct {
+		name    string
+		plugins map[string]config.PluginConfig
+		kind    report.ScanKind
+		want    bool
+	}{
+		{"the defaults", nil, report.ScanKindScan, true},
+		{"both enrichers off", both, report.ScanKindScan, false},
+		{"only malysis off", map[string]config.PluginConfig{"malysis": {Enabled: &off}}, report.ScanKindScan, true},
+		{"an endpoint audit sends the inventory", both, report.ScanKindEndpoint, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Default()
+			cfg.Plugins = tc.plugins
+			assert.Equal(t, tc.want, needsSafeDep(&cfg, tc.kind))
+		})
+	}
+}
+
+func TestCryptoDiagnostics(t *testing.T) {
+	nist := &report.CryptoInfo{Profile: "nist-ir-8547", RulesVersion: 4}
+	assert.Empty(t, cryptoDiagnostics(nil, nil, true), "no profile")
+	assert.Empty(t, cryptoDiagnostics(nil, nil, false), "no profile and no code analysis")
+	assert.Empty(t, cryptoDiagnostics(nist, nil, true))
+	d := cryptoDiagnostics(nist, nil, false)
+	require.Len(t, d, 1)
+	assert.Equal(t, CodeCryptoNoCode, d[0].Code)
+	d = cryptoDiagnostics(nil, nist, true)
+	require.Len(t, d, 1)
+	assert.Equal(t, CodeCryptoOff, d[0].Code)
+	assert.Contains(t, d[0].Message, "plugins.crypto.enabled is false")
 }

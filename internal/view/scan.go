@@ -203,8 +203,30 @@ func (v *Scan) Finish(h *report.Header, t *report.Trailer, s overview.Overview) 
 	v.noManifest(h, t)
 	v.reach(h, s)
 	v.diagnostics(h, s.Diagnostics)
-	v.gate(t)
+	v.skipped(h)
+	v.gate(h, t)
 	v.next(h, t, s)
+}
+
+// skipped names the checks that did not run, because the config turned
+// off the enrichers that give their data. A preset gives a hint. A switch
+// with no preset gives a warning, because a scan with no finding then
+// reads as clean.
+func (v *Scan) skipped(h *report.Header) {
+	off := h.Scan.Skipped
+	if len(off) == 0 {
+		return
+	}
+	switch {
+	case v.mode == output.Agent && h.Scan.Preset != "":
+		v.line(fmt.Sprintf("INFO: preset name=%s skipped=%s", field(h.Scan.Preset), strings.Join(off, ",")))
+	case v.mode == output.Agent:
+		v.line("WARN: checks skipped enrichers=" + strings.Join(off, ","))
+	case h.Scan.Preset != "":
+		v.line(section.Hint(fmt.Sprintf("Preset %s: vet skipped the %s checks", escape.Line(h.Scan.Preset), overview.SkippedChecks(off))))
+	default:
+		v.line(style.Warning(fmt.Sprintf("vet skipped the %s checks: %s", overview.SkippedChecks(off), overview.SkippedKeys(off))))
+	}
 }
 
 // noManifest warns about a scan that read no manifest. Such a scan has no
@@ -267,14 +289,19 @@ func targetName(s report.ScanInfo) string {
 	return s.Target
 }
 
-func (v *Scan) gate(t *report.Trailer) {
+func (v *Scan) gate(h *report.Header, t *report.Trailer) {
 	g, sum := t.Gate, t.Summary
+	var notRun, notRunField string
+	if off := h.Scan.Skipped; len(off) > 0 {
+		notRun = fmt.Sprintf(". The %s checks did not run.", overview.SkippedChecks(off))
+		notRunField = " skipped=" + strings.Join(off, ",")
+	}
 	if v.mode == output.Agent {
 		switch g.Outcome {
 		case report.GateFail:
 			v.fail(fmt.Sprintf("ERR: gate failed%s findings=%d exit=1", gateFields(g), len(g.FindingIDs)))
 		case report.GatePass:
-			v.line(fmt.Sprintf("OK: gate passed%s findings=%d", gateFields(g), sum.Findings))
+			v.line(fmt.Sprintf("OK: gate passed%s findings=%d%s", gateFields(g), sum.Findings, notRunField))
 		default:
 			v.line(fmt.Sprintf("INFO: scan done findings=%d gate=none", sum.Findings))
 		}
@@ -284,7 +311,7 @@ func (v *Scan) gate(t *report.Trailer) {
 	case report.GateFail:
 		v.fail(style.Error("Gate failed: " + gateReason(g)))
 	case report.GatePass:
-		v.line(style.Success("Gate passed: " + passReason(g)))
+		v.line(style.Success("Gate passed: " + passReason(g) + notRun))
 	default:
 		if sum.Findings > 0 {
 			v.line(section.Hint(fmt.Sprintf("%s. No gate set, so vet exits 0.", plural(sum.Findings, "finding"))))
@@ -352,12 +379,7 @@ func plural(n int, word string) string {
 }
 
 // joinAnd joins words as a list in a sentence: "a", "a and b", "a, b and c".
-func joinAnd(words []string) string {
-	if len(words) < 2 {
-		return strings.Join(words, "")
-	}
-	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
-}
+func joinAnd(words []string) string { return overview.JoinAnd(words) }
 
 // field quotes an agent field value that holds a space or a quote.
 func field(s string) string {

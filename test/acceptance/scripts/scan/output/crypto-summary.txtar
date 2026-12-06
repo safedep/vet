@@ -1,0 +1,30 @@
+# With a crypto profile, the table lists a broken crypto use in full, and
+# counts the quantum-vulnerable uses in one Crypto line with the command
+# that lists them. vet report show --all lists each finding.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+cd proj
+exec vet scan . -o table --mode plain
+stdout 'MD5 \(hash\) is broken'
+! stdout 'is quantum-vulnerable'
+stdout '(?m)^Crypto  broken or not approved: 1 use$'
+stdout '(?m)^        quantum-vulnerable: 2 uses \(RSA 2\)$'
+stdout '(?m)^        vet report capability list --tag quantum-vulnerable$'
+
+exec vet report show --all -o table --mode plain
+stdout 'RSA-2048 \(keygen\) is quantum-vulnerable'
+! stdout '(?m)^Crypto  '
+
+exec vet scan . -o markdown --mode plain
+stdout '### Crypto'
+! stdout 'is quantum-vulnerable'
+
+-- proj/keys.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make(data):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    return hashlib.md5(data).hexdigest()

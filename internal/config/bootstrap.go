@@ -30,6 +30,8 @@ type BootstrapOptions struct {
 	TrustManaged func(string) bool
 	// DirOptions change how the directories resolve, for tests.
 	DirOptions []appdir.Option
+	// Preset is the preset of vet scan --preset, or "".
+	Preset string
 }
 
 // Runtime is the effective config and the directories of one run.
@@ -61,6 +63,7 @@ func Bootstrap(opts BootstrapOptions) (*Runtime, error) {
 		Environ:      opts.Environ,
 		Plugins:      opts.Plugins,
 		TrustManaged: opts.TrustManaged,
+		Preset:       opts.Preset,
 	})
 	if err != nil {
 		return nil, err

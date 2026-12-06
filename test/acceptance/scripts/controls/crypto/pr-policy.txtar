@@ -1,0 +1,48 @@
+# In pull request mode with the example crypto policy, a change that adds
+# a second MD5 call and an RSA key generation fails the gate on those two
+# findings. The MD5 call of the base gives no finding. A scan of the base
+# commit alone passes the gate.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+[!git] skip 'needs git'
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+cd repo
+exec git -c user.email=t@example.com -c user.name=t init -q
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+exec vet scan . --policy $WORK/policy.yml --mode plain -o json
+stdout '"outcome":"PASS"'
+
+cp $WORK/sign.py sign.py
+execexit 1 vet scan . --base-ref HEAD --policy $WORK/policy.yml --mode plain -o json
+stdout '"outcome":"FAIL"'
+stdout '"locus":\{"path":"sign.py","start_line":7,"end_line":7\},"change":"ADDED","title":"MD5 \(hash\) is broken"'
+stdout '"locus":\{"path":"sign.py","start_line":8,"end_line":8\},"change":"ADDED","title":"RSA-2048 \(keygen\) is quantum-vulnerable"'
+! stdout '"start_line":6,'
+stdout '"by_family":\{"crypto":2\}'
+
+-- policy.yml --
+version: 2
+rules:
+  - id: new-weak-crypto
+    when: >-
+      finding.family == "crypto" && finding.change == "ADDED" &&
+      finding.severity != "info" &&
+      finding.crypto.status in ["broken", "not-approved", "quantum-vulnerable"]
+    action: fail
+-- repo/sign.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def sign(data):
+    return hashlib.md5(data).hexdigest()
+-- sign.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def sign(data):
+    old = hashlib.md5(data).hexdigest()
+    extra = hashlib.md5(old.encode()).hexdigest()
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return extra

@@ -90,6 +90,14 @@ type ScanInfo struct {
 	// Reach says how far the scan traced the code of the target into its
 	// vulnerable packages. A scan of an older vet has none.
 	Reach *ReachInfo `json:"reach,omitempty"`
+	// Crypto names the crypto profile and the rules version that judged
+	// the crypto assets. A scan with no crypto profile has none.
+	Crypto *CryptoInfo `json:"crypto,omitempty"`
+	// Preset is the preset of vet scan --preset, or empty.
+	Preset string `json:"preset,omitempty"`
+	// Skipped names the enrichers that the config turned off, as insights
+	// and malysis, so the checks that need their data did not run.
+	Skipped []string `json:"skipped,omitempty"`
 }
 
 // ReachLevel is how deep vet traces the code into a package.
@@ -397,6 +405,9 @@ type Capability struct {
 	// Occurrences are the calls that match the signature, at most a
 	// bounded number of them.
 	Occurrences []Occurrence `json:"occurrences"`
+	// CryptoAssets are the crypto assets of a signature with a crypto
+	// block, with every call of each asset.
+	CryptoAssets []CryptoAsset `json:"crypto_assets,omitempty"`
 }
 
 // HasTag reports whether the signature of the capability has a tag.

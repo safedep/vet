@@ -61,6 +61,7 @@ helper or a list. Each row is the one place for its concern.
 | Source code: parse, walk, and what a JavaScript name or call stands for | `safedep/code` (`parser.ParseBytes`, `pkg/ts`, `lang/ecmascript`), only from `internal/plugins/enrichers/codeusage` and `internal/plugins/internal/hiddencode`. Do not import a tree-sitter grammar. |
 | Model files: parts, the read budget, the split step, model views, model checks and their signals | `internal/plugins/internal/modelfile/...`. A view is one sub-package of `view`. A check is one file in `checks` and one entry in the list of its family. The `model` control in `internal/plugins/controls/model` maps the signals to findings. The `model/file` extractor in `internal/plugins/extractors/modelfile` gives a `model` manifest for each model file. |
 | Report types and the JSON Schema of the report | `report` |
+| Crypto: canonical names, the rule table and the profiles, the crypto use checks | `internal/crypto/names`, `internal/crypto/rules`, `internal/crypto/use`. A new crypto API is a `crypto` block in a signature and a `want` line in a fixture. A new advisory is rows in `internal/crypto/rules`. The skill `.claude/skills/vet-crypto-signature` has both flows, and `test/cryptocorpus` measures them on real code. |
 | Golden file comparison in tests | `internal/golden` |
 | Sample report for sink and view tests | `plugin/plugintest` |
 

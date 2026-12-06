@@ -27,6 +27,59 @@ one release.
    folder in that list. A control becomes an attack control, with `Attack: true`, only in
    a change that shows a clean run.
 
+## Crypto APIs
+
+A crypto API is a risk, not an attack, so a signature with a crypto block is the right tool. A new
+crypto API needs one signature entry and one fixture line, and no Go code in the common case.
+
+1. Open the family file, as
+   `internal/plugins/enrichers/codeusage/signatures/cryptography/asymmetric.yaml`. Add the
+   condition. Add a `crypto` block to the condition, or to the signature as the default of each
+   condition:
+
+   ```yaml
+   - type: call
+     value: "cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key"
+     crypto: {operation: keygen, key_size: {index: 1, keyword: key_size}}
+   ```
+
+   The fields are `algorithm`, `operation`, `hash`, `mode`, `padding`, `curve`, the slots
+   `key_size`, `curve_arg`, `hash_arg` and `mode_arg`, `parse` (with the parser `jca-transformation`,
+   `jca-signature`, `jca-mac`, `openssl-cipher`, `forge-cipher`, `hash-name` or `algorithm-name`),
+   `not_security`, `ca`, `skip` and `descriptor`. A slot is `{index: N, keyword: NAME, property: NAME}` or `{field: NAME}`. Each
+   name must be a canonical name of `internal/crypto/names`. `algorithm: unknown` says that the
+   call form does not tell the algorithm. Leave `operation` out when the call cannot tell it, as
+   `Cipher.getInstance` cannot tell encrypt from decrypt. A parser with a default algorithm needs
+   an `args` check of the parsed argument. `descriptor: true` marks a call that makes a hash object,
+   as pyca `hashes.SHA1()`. When a call with an asset takes it as an argument, the hash object gives
+   that asset its hash and gives no asset of its own.
+
+   A signature with the tag `profile-only` matches only when the scan has a crypto profile. Use it
+   for a call that takes the algorithm by name, as `MessageDigest.getInstance(alg)`, so that a
+   default scan does not change. The signatures of `byname.yaml` are of this kind. A signature with
+   the tag `marker-only` gives no capability. Its `ca` block marks the function of the call, so a
+   key that the same function makes is a root key, as in `markers.yaml`.
+2. Add one call for each language to a fixture in `codeusage/testdata/crypto/`, with a `want`
+   comment that states the asset: `want: <algorithm> <parameter> <operation>`, then `root` and
+   `hash=`, `mode=` and `padding=` when the asset has them. Write `?` for an unknown value. The test
+   compares the whole asset, so state each field that the asset has. Separate two assets of one
+   line with `; want:`. `want: none` says that the line gives no asset. Put a new call form in an
+   `assets` fixture. The other fixtures hold the capabilities of the v2 golden file.
+
+   ```python
+   rsa.generate_private_key(public_exponent=65537, key_size=2048)  # want: RSA 2048 keygen
+   rsa.generate_private_key(65537, key_size)  # want: RSA ? keygen
+   hmac.new(key, msg, hashlib.sha256)  # want: HMAC ? mac hash=SHA-256
+   ```
+
+3. Run `make check`. It fails when a signature with a crypto block has no want line in Python, Go,
+   JavaScript or Java, when a name is not canonical, or when an algorithm has no crypto rule in
+   `nist-ir-8547`. A new crypto rule follows [docs/crypto-rules.md](docs/crypto-rules.md).
+4. Run the crypto corpus harness, `TestMeasure` and `TestDefaultScanIsUnchanged` of
+   [test/cryptocorpus](test/cryptocorpus/README.md), and put the numbers in its README. A new block
+   can move the pick of the hand labels: label the new sites from the code. The false-positive run
+   of the pull request writes the table of the crypto run. Read it before you raise a severity.
+
 ## Model checks
 
 A model check is one file in `internal/plugins/internal/modelfile/checks` and one entry in the list of

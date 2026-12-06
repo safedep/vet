@@ -46,13 +46,13 @@ func TestCryptoProperties(t *testing.T) {
 }
 
 func TestCryptoCapabilityIsACryptographicAsset(t *testing.T) {
-	c := capabilityComponent(&report.Capability{ID: "crypto.md5", Product: "MD5", Service: "MD5", Tags: []string{"cryptography", "hash", "weak"}})
+	c := capabilityComponent(&report.Capability{ID: "crypto.md5", Product: "MD5", Service: "MD5", Tags: []string{"cryptography", "hash", "weak"}}, "")
 	assert.Equal(t, cdx.ComponentTypeCryptographicAsset, c.Type)
 	assert.Equal(t, "MD5", c.Name)
 	require.NotNil(t, c.Properties)
 	assert.Contains(t, *c.Properties, cdx.Property{Name: "safedep:tag", Value: "weak"})
 
-	ai := capabilityComponent(&report.Capability{ID: "openai.client", Product: "OpenAI", Service: "AI client", Tags: []string{"ai"}})
+	ai := capabilityComponent(&report.Capability{ID: "openai.client", Product: "OpenAI", Service: "AI client", Tags: []string{"ai"}}, "")
 	assert.Equal(t, cdx.ComponentTypeLibrary, ai.Type)
 	assert.Nil(t, ai.CryptoProperties)
 }

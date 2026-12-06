@@ -35,6 +35,7 @@ type agentBlock struct {
 	Version string       `yaml:"vet-agent"`
 	Gate    string       `yaml:"gate"`
 	Head    string       `yaml:"head,omitempty"`
+	Skipped []string     `yaml:"skipped,omitempty,flow"`
 	Report  string       `yaml:"report,omitempty"`
 	Finding string       `yaml:"finding,omitempty"`
 	Causes  []agentCause `yaml:"causes,omitempty"`
@@ -61,7 +62,7 @@ type agentCause struct {
 
 // agent writes the closed agent block.
 func (c *input) agent(b *strings.Builder, sec sections) {
-	block := agentBlock{Version: agentVersion, Gate: strings.ToLower(string(c.trailer.Gate.Outcome)), Head: c.head()}
+	block := agentBlock{Version: agentVersion, Gate: strings.ToLower(string(c.trailer.Gate.Outcome)), Head: c.head(), Skipped: c.header.Scan.Skipped}
 	if cmd := c.download(); cmd != "" {
 		block.Report = cmd
 		block.Finding = fmt.Sprintf("vet report finding show <id> --scan %s/report.json -o json", reportDir)

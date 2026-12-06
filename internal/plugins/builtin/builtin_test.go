@@ -20,11 +20,17 @@ func TestPluginsHaveUniqueSortedNames(t *testing.T) {
 	}
 	assert.True(t, slices.IsSorted(names))
 	assert.Len(t, slices.Compact(slices.Clone(names)), len(names), "no two plugins share a name")
-	for _, want := range []string{"dependency-cooldown", "lockfile", "codeusage", "cloud-inventory", "tenant-policy", "cyclonedx"} {
+	for _, want := range []string{"dependency-cooldown", "lockfile", "codeusage", "cloud-inventory", "tenant-policy", "cyclonedx", "insights", "malysis"} {
 		assert.Contains(t, names, want)
 	}
-	for _, none := range []string{"insights", "malysis"} {
-		assert.NotContains(t, names, none, "vet reads no plugins.%s section", none)
+}
+
+func TestSafeDepEnrichersAreSwitchesThatStartOn(t *testing.T) {
+	for _, name := range []string{"insights", "malysis"} {
+		p, ok := byName()[name]
+		require.True(t, ok, name)
+		assert.True(t, p.Switch, name)
+		assert.True(t, p.On, name)
 	}
 }
 
@@ -66,4 +72,22 @@ func TestEnabledUsesTheBuiltInStateWhenNoLayerSetsIt(t *testing.T) {
 		assert.Equal(t, want, Enabled(&cfg, name), name)
 	}
 	assert.Panics(t, func() { Enabled(&cfg, "nosuch") }, "a caller names a built-in plugin")
+}
+
+func TestPresetKeysAreKnownKeys(t *testing.T) {
+	for _, p := range config.Presets() {
+		t.Run(p.Name, func(t *testing.T) {
+			l, err := config.Load(config.LoadOptions{Preset: p.Name, LookupEnv: func(string) (string, bool) { return "", false }, Plugins: ConfigPlugins()})
+			require.NoError(t, err)
+			assert.Empty(t, l.Warnings)
+			for key := range p.Keys {
+				assert.Equal(t, config.Origin{Layer: config.LayerPreset, Source: p.Name}, l.Origins.Of(key), key)
+			}
+			for _, pl := range Plugins() {
+				if pl.Check != nil {
+					assert.NoError(t, pl.Check(plugin.MapConfig(l.Config.PluginOptions(pl.Name))), "the preset gives valid options of %s", pl.Name)
+				}
+			}
+		})
+	}
 }

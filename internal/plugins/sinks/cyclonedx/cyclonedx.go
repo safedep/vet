@@ -51,6 +51,10 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	}
 	var comps []cdx.Component
 	var vulns []cdx.Vulnerability
+	profile := ""
+	if h.Scan.Crypto != nil {
+		profile = h.Scan.Crypto.Profile
+	}
 	for rec, err := range r.Records(ctx) {
 		if err != nil {
 			return err
@@ -60,7 +64,7 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 			comps = append(comps, component(rec.Package))
 			vulns = append(vulns, vulnerabilities(rec.Package)...)
 		case rec.Capability != nil:
-			comps = append(comps, capabilityComponent(rec.Capability))
+			comps = append(comps, capabilityComponent(rec.Capability, profile))
 		}
 	}
 	if len(comps) > 0 {
@@ -111,41 +115,57 @@ func componentRef(p *report.PackageEntry) string {
 // toolRef is the BOM reference of vet, the tool that finds the evidence.
 const toolRef = "vet"
 
-// capabilityComponent describes a capability: the reference is
-// xbom:<signature id>, and the evidence is the source code analysis with
-// each matched call. A cryptographic capability is a cryptographic asset
-// with its crypto properties, so the BOM is also a CBOM.
-func capabilityComponent(c *report.Capability) cdx.Component {
-	occurrences := make([]cdx.EvidenceOccurrence, 0, len(c.Occurrences))
-	for _, o := range c.Occurrences {
-		occ := cdx.EvidenceOccurrence{Location: o.File, Symbol: o.Callee}
-		if o.Line > 0 {
-			occ.Line = &o.Line
-		}
-		if o.Column > 0 {
-			occ.Offset = &o.Column
-		}
-		occurrences = append(occurrences, occ)
+// occurrence is the evidence of one call.
+func occurrence(o report.Occurrence) cdx.EvidenceOccurrence {
+	occ := cdx.EvidenceOccurrence{Location: o.File, Symbol: o.Callee}
+	if o.Line > 0 {
+		occ.Line = &o.Line
 	}
+	if o.Column > 0 {
+		occ.Offset = &o.Column
+	}
+	return occ
+}
+
+// codeEvidence is the source code analysis evidence of vet with the calls.
+func codeEvidence(occurrences []cdx.EvidenceOccurrence) *cdx.Evidence {
 	confidence := float32(1)
+	return &cdx.Evidence{
+		Identity: &cdx.EvidenceIdentityChoice{Identities: &[]cdx.EvidenceIdentity{{
+			Field:   cdx.EvidenceIdentityFieldTypeName,
+			Methods: &[]cdx.EvidenceIdentityMethod{{Technique: cdx.EvidenceIdentityTechniqueSourceCodeAnalysis, Confidence: &confidence}},
+			Tools:   &[]cdx.BOMReference{toolRef},
+		}}},
+		Occurrences: &occurrences,
+	}
+}
+
+// tagProperties are the safedep:tag properties of a capability.
+func tagProperties(c *report.Capability) []cdx.Property {
 	props := make([]cdx.Property, 0, len(c.Tags)+1)
 	for _, tag := range c.Tags {
 		props = append(props, cdx.Property{Name: "safedep:tag", Value: tag})
 	}
+	return props
+}
+
+// capabilityComponent describes a capability: the reference is
+// xbom:<signature id>, and the evidence is the source code analysis with
+// each matched call. A cryptographic capability is a cryptographic asset
+// with its crypto properties, so the BOM is also a CBOM. Each crypto asset
+// of the capability is a component nested under it.
+func capabilityComponent(c *report.Capability, profile string) cdx.Component {
+	occurrences := make([]cdx.EvidenceOccurrence, 0, len(c.Occurrences))
+	for _, o := range c.Occurrences {
+		occurrences = append(occurrences, occurrence(o))
+	}
+	props := tagProperties(c)
 	if c.Change != "" {
 		props = append(props, cdx.Property{Name: "safedep:change", Value: string(c.Change)})
 	}
 	comp := cdx.Component{
 		BOMRef: "xbom:" + c.ID, Type: cdx.ComponentTypeLibrary, Name: capabilityName(c), Description: c.Description,
-		Publisher: c.Vendor,
-		Evidence: &cdx.Evidence{
-			Identity: &cdx.EvidenceIdentityChoice{Identities: &[]cdx.EvidenceIdentity{{
-				Field:   cdx.EvidenceIdentityFieldTypeName,
-				Methods: &[]cdx.EvidenceIdentityMethod{{Technique: cdx.EvidenceIdentityTechniqueSourceCodeAnalysis, Confidence: &confidence}},
-				Tools:   &[]cdx.BOMReference{toolRef},
-			}}},
-			Occurrences: &occurrences,
-		},
+		Publisher: c.Vendor, Evidence: codeEvidence(occurrences),
 	}
 	if c.Vendor != "" {
 		comp.Manufacturer = &cdx.OrganizationalEntity{Name: c.Vendor}
@@ -155,6 +175,13 @@ func capabilityComponent(c *report.Capability) cdx.Component {
 	}
 	if crypto := cryptoProperties(c); crypto != nil {
 		comp.Type, comp.Name, comp.CryptoProperties = cdx.ComponentTypeCryptographicAsset, cmp.Or(c.Service, c.ID), crypto
+	}
+	if len(c.CryptoAssets) > 0 {
+		assets := make([]cdx.Component, 0, len(c.CryptoAssets))
+		for i := range c.CryptoAssets {
+			assets = append(assets, assetComponent(c, &c.CryptoAssets[i], profile))
+		}
+		comp.Components = &assets
 	}
 	return comp
 }

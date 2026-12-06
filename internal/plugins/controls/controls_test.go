@@ -69,3 +69,16 @@ func TestBuiltinIsSorted(t *testing.T) {
 		prev = s.Name
 	}
 }
+
+func TestBuildLeavesOutAnIdleControl(t *testing.T) {
+	got, err := Build(settings{})
+	require.NoError(t, err)
+	assert.NotContains(t, names(got), "crypto", "with no profile the crypto control is idle")
+
+	got, err = Build(settings{options: map[string]map[string]any{"crypto": {"profile": "nist-ir-8547"}}})
+	require.NoError(t, err)
+	assert.Contains(t, names(got), "crypto")
+
+	_, err = Build(settings{options: map[string]map[string]any{"crypto": {"profile": "cnsa-2.0"}}})
+	assert.ErrorContains(t, err, "plugins.crypto.options: the crypto profile cnsa-2.0 is not available")
+}

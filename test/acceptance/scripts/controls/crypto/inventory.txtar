@@ -1,0 +1,47 @@
+# vet scan --preset cbom prints the crypto table, names the checks that it
+# skipped on stderr, writes one cryptographic asset for each crypto asset
+# in the CycloneDX report, and calls no SafeDep service. With a policy it warns
+# that a rule on the skipped checks matches nothing.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+cd proj
+exec vet scan . --preset cbom -o table --mode plain
+stdout 'Crypto: 3 uses in 1 file, 2 need action \(profile nist-ir-8547\)'
+stdout '\| broken +\| MD5 +\| hash +\| keys\.py:8'
+stdout '\| quantum-vulnerable +\| RSA-2048 +\| keygen +\| keys\.py:6'
+stdout '1 more use is acceptable: vet report capability list --tag acceptable'
+! stdout 'Crypto  quantum-vulnerable'
+stderr 'Preset cbom: vet skipped the vulnerability, license, malware and action commit checks'
+stub calls insights 0
+stub calls malysis 0
+
+exec vet scan . --preset cbom -o plain --mode plain --report cyclonedx=$WORK/bom.json
+grep '"bom-ref": "xbom:crypto.rsa/RSA/2048////keygen/"' $WORK/bom.json
+grep '"parameterSetIdentifier": "2048"' $WORK/bom.json
+grep '"bom-ref": "xbom:crypto.md5/MD5/////hash/"' $WORK/bom.json
+grep '"value": "classical/md5"' $WORK/bom.json
+grep '"bom-ref": "xbom:crypto.rsa"' $WORK/bom.json
+stub calls insights 0
+stub calls malysis 0
+
+exec vet scan . --preset cbom -o json --mode agent
+stderr 'INFO: preset name=cbom skipped=insights,malysis,actionrefs'
+stdout '"preset":"cbom"'
+
+exec vet scan . --preset cbom --policy $WORK/policy.yml -o json --mode plain
+stderr 'the preset cbom turns off the vulnerability, license, malware and action commit checks, so a policy rule on those findings matches nothing'
+
+-- policy.yml --
+version: 2
+rules:
+  - id: no-malware
+    when: finding.family == "malware"
+    action: fail
+-- proj/keys.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make(data):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    hashlib.sha256(data)
+    return hashlib.md5(data).hexdigest()

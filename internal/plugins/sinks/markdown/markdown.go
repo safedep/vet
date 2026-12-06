@@ -85,7 +85,17 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	}
 	p.table(&b, "Blocking findings", sec.Blocking, true)
 	p.table(&b, "Findings to review", review, false)
-	p.others(&b, sec.Rest, len(sec.Blocking) > 0)
+	rest := sec.Rest
+	if p.crypto() {
+		rest = slices.DeleteFunc(slices.Clone(rest), overview.Collapsed)
+	}
+	p.others(&b, rest, len(sec.Blocking) > 0)
+	if p.crypto() {
+		sum := overview.SummarizeCrypto(sec.Rest, view.Crypto)
+		// The report lists each broken and each not approved use.
+		sum.Broken = 0
+		p.cryptoSummary(&b, sum)
+	}
 	p.suppressed(&b)
 	p.footer(&b)
 	_, err = io.WriteString(w, b.String())
@@ -93,6 +103,27 @@ func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 }
 
 func (p page) delta() bool { return p.header.Scan.Mode == report.ScanModeDelta }
+
+// crypto reports a scan with a crypto profile. Its quantum-vulnerable uses
+// that the change did not add collapse into one summary.
+func (p page) crypto() bool { return p.header.Scan.Crypto != nil }
+
+// cryptoSummary writes the counts of the collapsed crypto uses and the
+// command that lists them.
+func (p page) cryptoSummary(b *strings.Builder, s overview.CryptoSummary) {
+	facts := s.Facts()
+	if len(facts) == 0 {
+		return
+	}
+	for i, f := range facts {
+		facts[i] = render.Markdown(render.Text(f))
+	}
+	cmds := s.Commands()
+	for i, c := range cmds {
+		cmds[i] = render.Code(c)
+	}
+	fmt.Fprintf(b, "### Crypto\n\n%s\n\n%s\n\n", strings.Join(facts, "<br>\n"), strings.Join(cmds, "<br>\n"))
+}
 
 func (p page) reach() bool {
 	return p.header.Scan.Reach != nil && p.header.Scan.Reach.Status == report.ReachComputed
@@ -138,6 +169,9 @@ func (p page) status(b *strings.Builder, sec overview.Sections) {
 		found = humanize.Count(sum.Findings, "finding")
 	}
 	parts = append(parts, fmt.Sprintf("vet checked %s and found %s.", humanize.Count(sum.Packages, "package"), found))
+	if off := p.header.Scan.Skipped; len(off) > 0 {
+		parts = append(parts, fmt.Sprintf("The %s checks did not run: %s.", overview.SkippedChecks(off), overview.SkippedKeys(off)))
+	}
 	if n := sum.Suppressed; n > 0 {
 		parts = append(parts, fmt.Sprintf("The policy suppresses %s.", humanize.Count(n, "more finding")))
 	}

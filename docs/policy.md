@@ -155,6 +155,7 @@ A rule reads three variables. `vet policy schema get` prints their JSON Schema.
 | `change` | In pull request mode, the change that caused the finding |
 | `subject_kind` | `package`, `workflow` or another subject |
 | `path` | The file of the finding. For a package, the path of its manifest |
+| `crypto` | For a finding of the `crypto` family: `algorithm`, `parameter`, `key_bits`, `hash`, `mode`, `padding`, `operation`, `status`, `rule`, `profile`, `deprecated_after`, `disallowed_after` and `use` (`security` or `not-security`). Absent for any other finding |
 
 **`package`** (absent for a finding with no package, such as a workflow finding)
 
@@ -213,7 +214,23 @@ condition that needs the answer does not match. CEL still decides `a || b` when 
   - id: new-mcp-server
     when: finding.control_id == "mcp-server-added"
     action: fail
+  - id: new-weak-crypto
+    description: Fail on a crypto use that the change adds and that the profile does not accept.
+    when: >-
+      finding.family == "crypto" && finding.change == "ADDED" &&
+      finding.severity != "info" &&
+      finding.crypto.status in ["broken", "not-approved", "quantum-vulnerable"]
+    action: fail
+  - id: short-rsa
+    description: The strict CNSA 2.0 reading of RSA. vet does not ship a cnsa-2.0 profile.
+    when: >-
+      finding.family == "crypto" && finding.crypto.algorithm == "RSA" &&
+      has(finding.crypto.key_bits) && finding.crypto.key_bits < 3072
+    action: fail
 ```
+
+A crypto finding needs a crypto profile: see [controls.md](controls.md#crypto). Test
+`finding.family == "crypto"` first, because `finding.crypto` is absent for any other finding.
 
 ## License gate
 

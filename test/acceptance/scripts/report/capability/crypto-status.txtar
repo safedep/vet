@@ -1,0 +1,32 @@
+# With no crypto profile, vet report capability list ends with the hint to
+# set a profile. With a profile, the list has the asset and the status of
+# each call, and --tag quantum-vulnerable lists only those uses.
+[!cgo] skip 'code analysis needs a vet built with CGO'
+cd proj
+exec vet scan . -o json --mode plain
+exec vet report capability list -o table --mode plain
+stdout 'Set plugins.crypto.options.profile to judge these uses'
+exec vet report capability list -o plain --mode plain
+stderr 'Set plugins.crypto.options.profile to judge these uses'
+exec vet report capability list -o json --mode plain
+! stdout 'plugins.crypto.options.profile'
+! stderr 'plugins.crypto.options.profile'
+
+env VET_PLUGINS_CRYPTO_OPTIONS_PROFILE=nist-ir-8547
+exec vet scan . -o json --mode plain
+exec vet report capability list -o plain --mode plain
+stdout 'ASSET\tSTATUS'
+stdout 'MD5 \(hash\)\tbroken'
+! stderr 'plugins.crypto.options.profile'
+exec vet report capability list --tag quantum-vulnerable -o plain --mode plain
+stdout 'RSA-2048 \(keygen\)\tquantum-vulnerable'
+! stdout 'MD5'
+
+-- proj/keys.py --
+import hashlib
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+
+def make(data):
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return hashlib.md5(data).hexdigest()

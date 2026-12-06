@@ -29,6 +29,28 @@ type FindingInput struct {
 	SubjectKind string `json:"subject_kind"`
 	// Path is the file of the finding.
 	Path string `json:"path"`
+	// Crypto holds the facts of a finding of the crypto family. It is
+	// absent for any other finding.
+	Crypto *CryptoInput `json:"crypto,omitempty"`
+}
+
+// CryptoInput is the crypto use of a crypto finding. A value that vet does
+// not know is absent: test it with has(), as has(finding.crypto.key_bits).
+type CryptoInput struct {
+	Algorithm       string `json:"algorithm,omitempty"`
+	Parameter       string `json:"parameter,omitempty"`
+	KeyBits         int    `json:"key_bits,omitempty"`
+	Hash            string `json:"hash,omitempty"`
+	Mode            string `json:"mode,omitempty"`
+	Padding         string `json:"padding,omitempty"`
+	Operation       string `json:"operation,omitempty"`
+	Status          string `json:"status"`
+	Rule            string `json:"rule,omitempty"`
+	Profile         string `json:"profile,omitempty"`
+	DeprecatedAfter int    `json:"deprecated_after,omitempty"`
+	DisallowedAfter int    `json:"disallowed_after,omitempty"`
+	// Use is security or not-security.
+	Use string `json:"use,omitempty"`
 }
 
 // PackageInput is the package of a package finding. It is an empty map
@@ -102,6 +124,13 @@ func NewInput(f *finding.Finding, pkg *model.Package, m *model.Manifest, now tim
 		ID: f.ID, ControlID: f.ControlID, Family: string(f.Family), Severity: string(f.Severity),
 		Confidence: string(f.Confidence), Title: f.Title, Change: string(f.Change), SubjectKind: string(f.Subject.Kind),
 		Path: f.Path(),
+	}
+	if c := f.Crypto; c != nil {
+		in.Finding.Crypto = &CryptoInput{
+			Algorithm: c.Algorithm, Parameter: c.Parameter, KeyBits: c.KeyBits, Hash: c.Hash, Mode: c.Mode,
+			Padding: c.Padding, Operation: c.Operation, Status: string(c.Status), Rule: c.Rule, Profile: c.Profile,
+			DeprecatedAfter: c.DeprecatedAfter, DisallowedAfter: c.DisallowedAfter, Use: c.Use,
+		}
 	}
 	return in
 }

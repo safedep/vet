@@ -7,6 +7,7 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/controls/agentconfig"
 	"github.com/safedep/vet/v2/internal/plugins/controls/cooldown"
+	"github.com/safedep/vet/v2/internal/plugins/controls/crypto"
 	"github.com/safedep/vet/v2/internal/plugins/controls/hiddencode"
 	"github.com/safedep/vet/v2/internal/plugins/controls/hygiene"
 	"github.com/safedep/vet/v2/internal/plugins/controls/license"
@@ -31,6 +32,7 @@ type Spec struct {
 func Builtin() []Spec {
 	return []Spec{
 		{Name: agentconfig.Name, Description: "Checks the config files of AI agents and editors: hooks, tasks, MCP servers and commands that they run.", New: agentconfig.New},
+		{Name: crypto.Name, Description: "Judges the crypto uses of the code under a crypto profile. With no profile it does nothing.", New: crypto.New},
 		{Name: cooldown.Name, Description: "Reports a package version that is newer than the cooldown window.", New: cooldown.New},
 		{Name: hiddencode.Name, Description: "Finds code that a package hides: invisible Unicode, padded lines, and scripts in fonts, images and other data files.", New: hiddencode.New},
 		{Name: hygiene.Name, Description: "Reports install scripts, lost provenance, deprecated packages, license changes, non-registry dependencies and a low OpenSSF Scorecard.", New: hygiene.New},
@@ -63,6 +65,13 @@ type config struct {
 
 func (c config) Origin(key string) string { return c.s.PluginOrigin(c.name, key) }
 
+// idler is a control that has no work under its options, as the crypto
+// control with no profile. Build leaves it out, so the report header does
+// not list its control ids.
+type idler interface {
+	Idle() bool
+}
+
 // Control is a built control plugin with its name.
 type Control struct {
 	Name   string
@@ -79,6 +88,9 @@ func Build(s Settings) ([]Control, error) {
 		c, err := spec.New(config{MapConfig: s.PluginOptions(spec.Name), name: spec.Name, s: s})
 		if err != nil {
 			return nil, fmt.Errorf("plugins.%s.options: %w", spec.Name, err)
+		}
+		if i, ok := c.(idler); ok && i.Idle() {
+			continue
 		}
 		out = append(out, Control{Name: spec.Name, Plugin: c})
 	}

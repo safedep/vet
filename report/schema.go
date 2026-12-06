@@ -75,6 +75,10 @@ func enumSchema(t reflect.Type) *jsonschema.Schema {
 		for _, v := range finding.Families() {
 			values = append(values, string(v))
 		}
+	case reflect.TypeFor[finding.CryptoStatus]():
+		for _, v := range finding.CryptoStatuses() {
+			values = append(values, string(v))
+		}
 	case reflect.TypeFor[finding.Confidence]():
 		values = []string{string(finding.ConfidenceHigh), string(finding.ConfidenceMedium), string(finding.ConfidenceLow)}
 	case reflect.TypeFor[finding.SubjectKind]():

@@ -1,0 +1,164 @@
+version: 0.1
+# This file is the source of these signatures. Each one matches a call that
+# names its algorithm by a string, as MessageDigest.getInstance(alg) or
+# hashlib.new(name), also when the string is not one that the signature of
+# an algorithm names. They have the tag profile-only: they count only in a
+# scan with a crypto profile, so a default scan does not change. A call that
+# a signature of an algorithm also matches gives no second asset. A string
+# that the parser cannot read gives an asset with no algorithm.
+
+signatures:
+  - id: crypto.by-name.hash
+    description: "Hash function that the call names by a string"
+    vendor: ""
+    product: "Hash by name"
+    service: "Hash by name"
+    tags: [cryptography, hash, profile-only]
+    languages:
+      python:
+        match: any
+        conditions:
+          - type: call
+            value: "hashlib.new"
+            crypto: {not_security: {slot: {keyword: usedforsecurity}, value: "False"}}
+      javascript:
+        match: any
+        conditions:
+          - type: call
+            value: "crypto/createHash"
+          - type: call
+            value: "node:crypto/createHash"
+          - type: call
+            value: "crypto/subtle/digest"
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: "java.security.MessageDigest.getInstance"
+          - type: call
+            value: "MessageDigest.getInstance"
+      php:
+        match: any
+        conditions:
+          - type: call
+            value: "hash"
+          - type: call
+            value: "hash_file"
+          - type: call
+            value: "hash_init"
+      ruby:
+        match: any
+        conditions:
+          - type: call
+            value: "OpenSSL::Digest.new"
+            crypto: {descriptor: true}
+    crypto: {algorithm: unknown, operation: hash, parse: {slot: {index: 0}, parser: hash-name}}
+
+  - id: crypto.by-name.cipher
+    description: "Cipher that the call names by a string"
+    vendor: ""
+    product: "Cipher by name"
+    service: "Cipher by name"
+    tags: [cryptography, profile-only]
+    languages:
+      javascript:
+        match: any
+        conditions:
+          - type: call
+            value: "crypto/createCipheriv"
+            crypto: {operation: encrypt}
+          - type: call
+            value: "node:crypto/createCipheriv"
+            crypto: {operation: encrypt}
+          - type: call
+            value: "crypto/createDecipheriv"
+            crypto: {operation: decrypt}
+          - type: call
+            value: "node:crypto/createDecipheriv"
+            crypto: {operation: decrypt}
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: "javax.crypto.Cipher.getInstance"
+            crypto: {parse: {slot: {index: 0}, parser: jca-transformation}}
+          - type: call
+            value: "Cipher.getInstance"
+            crypto: {parse: {slot: {index: 0}, parser: jca-transformation}}
+      php:
+        match: any
+        conditions:
+          - type: call
+            value: "openssl_encrypt"
+            crypto: {operation: encrypt, parse: {slot: {index: 1}, parser: openssl-cipher}}
+          - type: call
+            value: "openssl_decrypt"
+            crypto: {operation: decrypt, parse: {slot: {index: 1}, parser: openssl-cipher}}
+      ruby:
+        match: any
+        conditions:
+          - type: call
+            value: "OpenSSL::Cipher.new"
+    crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: openssl-cipher}}
+
+  - id: crypto.by-name.signature
+    description: "Signature algorithm that the call names by a string"
+    vendor: ""
+    product: "Signature by name"
+    service: "Signature by name"
+    tags: [cryptography, signature, profile-only]
+    languages:
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: "java.security.Signature.getInstance"
+          - type: call
+            value: "Signature.getInstance"
+    crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: jca-signature}}
+
+  - id: crypto.by-name.mac
+    description: "MAC that the call names by a string"
+    vendor: ""
+    product: "MAC by name"
+    service: "MAC by name"
+    tags: [cryptography, mac, profile-only]
+    languages:
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: "javax.crypto.Mac.getInstance"
+          - type: call
+            value: "Mac.getInstance"
+    crypto: {algorithm: unknown, operation: mac, parse: {slot: {index: 0}, parser: jca-mac}}
+
+  - id: crypto.by-name.key
+    description: "Key generation or key agreement that the call names by a string"
+    vendor: ""
+    product: "Key by name"
+    service: "Key by name"
+    tags: [cryptography, profile-only]
+    languages:
+      java:
+        match: any
+        conditions:
+          - type: call
+            value: "java.security.KeyPairGenerator.getInstance"
+            crypto: {operation: keygen}
+          - type: call
+            value: "KeyPairGenerator.getInstance"
+            crypto: {operation: keygen}
+          - type: call
+            value: "javax.crypto.KeyGenerator.getInstance"
+            crypto: {operation: keygen}
+          - type: call
+            value: "KeyGenerator.getInstance"
+            crypto: {operation: keygen}
+          - type: call
+            value: "javax.crypto.KeyAgreement.getInstance"
+            crypto: {operation: key-agree}
+          - type: call
+            value: "KeyAgreement.getInstance"
+            crypto: {operation: key-agree}
+    crypto: {algorithm: unknown, parse: {slot: {index: 0}, parser: algorithm-name}}

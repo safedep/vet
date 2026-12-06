@@ -27,6 +27,8 @@ to its section.
 | [`suspicious-command`](#suspicious-command) | agent-config | critical | Suspicious command in an agent or editor config |
 | [`editor-autorun-enabled`](#editor-autorun-enabled) | agent-config | high | Editor setting turns off a safety check |
 | [`agent-config-unreadable`](#agent-config-unreadable) | agent-config | high | Agent or editor config that vet cannot read |
+| [`crypto-broken`](#crypto-broken) | crypto | low | Broken or not approved crypto |
+| [`crypto-quantum-vulnerable`](#crypto-quantum-vulnerable) | crypto | low | Quantum-vulnerable crypto |
 | [`dependency-cooldown`](#dependency-cooldown) | cooldown | high | Version inside the cooldown window |
 | [`padded-code`](#padded-code) | hidden-code | critical | Script hidden after a run of spaces |
 | [`disguised-script`](#disguised-script) | hidden-code | critical | Script in a font, image, dictionary, style sheet or source map |
@@ -399,6 +401,45 @@ grade of its check. A finding of a weaker signal of the same control gets a lowe
 
 Each model control warns. None fails the attacks gate yet.
 
+## Crypto
+
+The `crypto` control judges the crypto uses that the code analysis finds. Set the crypto profile to
+turn it on:
+
+```yaml
+plugins:
+  crypto:
+    options:
+      profile: nist-ir-8547
+```
+
+The environment variable `VET_PLUGINS_CRYPTO_OPTIONS_PROFILE` sets the same option. The profiles are
+`nist-ir-8547` and `nsa-2026-12`. vet reserves the name `cnsa-2.0`, and an unknown or reserved
+profile stops the scan with exit code 2. With no profile, the control does nothing, and the report
+header does not list its control ids.
+
+- The control gives one finding for each call of a crypto asset with the status `broken`,
+  `not-approved` or `quantum-vulnerable`. `crypto-broken` takes `broken` and `not-approved`. Each
+  finding is `low`, and its `crypto` object holds the facts, the status, the rule and the profile.
+- A call that is not a security use gives an `info` finding, and the evidence says why:
+  - the call says `usedforsecurity=False`;
+  - the file is a test file (a `spec` directory counts only for JavaScript, TypeScript and Ruby);
+  - the path has a `third_party`, `testdata`, `fixtures` or `examples` directory, or starts with an
+    `external` directory;
+  - a hash call is in a function whose name has the word `etag`, `checksum`, `cache key` or
+    `content hash`, and no word that starts with `sign`, `verif`, `passw`, `secret`, `token`,
+    `auth`, `oauth`, `credential`, `hmac`, `session`, `csrf`, `jwt`, `apikey` or `fingerprint`.
+    vet splits the name at a change of case, an underscore, a hyphen and a dot. A key fingerprint
+    identifies a key, so it stays a security use.
+- In pull request mode, the control gives a finding only for a call that the change adds.
+- A call that moves in its file and function keeps the id of its finding.
+- `--exclude` and `scan.exclude` drop the findings under an excluded path. The crypto assets of the
+  capability still list the call.
+- The crypto profile needs the code analysis. With the code analysis off, a diagnostic says that the
+  scan judged no crypto use.
+
+[crypto-rules.md](crypto-rules.md) lists the rules of each profile.
+
 ## Control reference
 
 <!-- controls:reference:start -->
@@ -444,6 +485,18 @@ A setting lets tasks run with no prompt, hides the terminal of a task, or turns 
 **Agent or editor config that vet cannot read.** Family `agent-config`. Default severity high. Plugin `agent-config`.
 
 vet cannot parse the file, or the file is too large to read, so vet cannot check what it runs. An editor or an agent can still run it, and an attacker can break or pad a file to hide a command.
+
+### crypto-broken
+
+**Broken or not approved crypto.** Family `crypto`. Default severity low. Plugin `crypto`.
+
+The code uses an algorithm, a key size, a mode or a hash that the crypto profile of the scan marks as broken or not approved. The finding names the rule and its source.
+
+### crypto-quantum-vulnerable
+
+**Quantum-vulnerable crypto.** Family `crypto`. Default severity low. Plugin `crypto`.
+
+The code uses a public key algorithm that a quantum computer can break, as RSA or ECDSA. The finding gives the year after which the crypto profile does not allow it.
 
 ### dependency-cooldown
 

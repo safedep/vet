@@ -1,6 +1,7 @@
 name: False-positive run
 
-# Scans clean projects at fixed commits and fails on each attack finding.
+# Scans clean projects at fixed commits and fails on each attack finding,
+# and on each crypto finding above low.
 # It clones from GitHub, so it is advisory: never a required check. A pull
 # request that changes a detection or the corpus runs it, and so does a
 # dispatch. GitHub runs the schedule on the default branch only.
@@ -17,6 +18,8 @@ on:
     branches: [v2]
     paths:
       - "internal/technique/**"
+      - "internal/crypto/**"
+      - "internal/plugins/enrichers/codeusage/**"
       - "internal/hiddentext/**"
       - "internal/plugins/controls/**"
       - "internal/plugins/extractors/agentconfig/**"
@@ -67,19 +70,24 @@ jobs:
       - name: Scan the clean projects
         env:
           VET_FP_REPORT: ${{ runner.temp }}/false-positive.md
+          VET_FP_CRYPTO_REPORT: ${{ runner.temp }}/false-positive-crypto.md
         run: go test -tags falsepositive -count=1 -timeout 50m ./test/falsepositive/
 
       - name: Write the summary
         if: always()
         run: |
-          if [ -f "${RUNNER_TEMP}/false-positive.md" ]; then
-            cat "${RUNNER_TEMP}/false-positive.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for f in false-positive.md false-positive-crypto.md; do
+            if [ -f "${RUNNER_TEMP}/${f}" ]; then
+              cat "${RUNNER_TEMP}/${f}" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
       - name: Upload the table
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: false-positive-report
-          path: ${{ runner.temp }}/false-positive.md
+          path: |
+            ${{ runner.temp }}/false-positive.md
+            ${{ runner.temp }}/false-positive-crypto.md
           if-no-files-found: ignore

@@ -1,0 +1,63 @@
+# --preset cbom sets the crypto profile nist-ir-8547 and calls no SafeDep
+# service. A profile in the config file wins over the preset, and
+# plugins.malysis.enabled: true in the config file keeps the malware check.
+# An unknown preset exits 2 and names the presets. With a workload
+# identity the preset makes no credential exchange. The pull request
+# comment says which checks did not run, and the SARIF log has its own
+# code scanning category. The category names the checks that did not run,
+# so a preset run that keeps the malware check gets another category.
+cd proj
+exec vet scan . --preset cbom -o json --mode plain --report pr-comment=$WORK/comment.md --report sarif=$WORK/vet.sarif
+stdout '"crypto":\{"profile":"nist-ir-8547","rules_version":[0-9]+\}'
+stub calls insights 0
+stub calls malysis 0
+grep 'The vulnerability, license, malware and action commit checks did not run\.' $WORK/comment.md
+grep 'skipped: \[insights, malysis, actionrefs\]' $WORK/comment.md
+grep '"id": "vet/preset-cbom-skipped-insights-malysis-actionrefs/"' $WORK/vet.sarif
+
+exec vet config show --origin -o plain
+! stdout 'preset cbom'
+
+exec vet --config $WORK/nsa.yml scan . --preset cbom -o json --mode plain
+stdout '"crypto":\{"profile":"nsa-2026-12","rules_version":[0-9]+\}'
+stub calls malysis 0
+
+exec vet --config $WORK/malware.yml scan . --preset cbom -o json --mode plain --report sarif=$WORK/malware.sarif
+! stub calls malysis 0
+stub calls insights 0
+grep '"id": "vet/preset-cbom-skipped-insights-actionrefs/"' $WORK/malware.sarif
+
+exec vet --config $WORK/crypto-off.yml scan . --preset cbom -o json --mode plain
+stderr 'the config sets the crypto profile nist-ir-8547, and plugins.crypto.enabled is false, so the scan judges no crypto use'
+
+execexit 2 vet scan . --preset sbom --mode plain
+stderr 'unknown preset "sbom": the presets are cbom'
+
+# With a workload identity, the preset makes no credential exchange,
+# because no part of the scan calls SafeDep Cloud.
+env SAFEDEP_TENANT_ID=acme.safedep.io
+env ACTIONS_ID_TOKEN_REQUEST_URL=$STUB_ID_TOKEN_URL
+env ACTIONS_ID_TOKEN_REQUEST_TOKEN=$STUB_ID_TOKEN_REQUEST_TOKEN
+env SAFEDEP_CLOUD_DATA_ADDR=$STUB_ADDR
+env INSECURE_GRPC_CLIENT_USE_INSECURE_TRANSPORT=true
+exec vet scan . --preset cbom -o json --mode plain
+stub calls idtoken 0
+stub calls exchange 0
+stub calls revoke 0
+stub calls insights 0
+
+-- nsa.yml --
+plugins:
+  crypto:
+    options:
+      profile: nsa-2026-12
+-- crypto-off.yml --
+plugins:
+  crypto:
+    enabled: false
+-- malware.yml --
+plugins:
+  malysis:
+    enabled: true
+-- proj/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"left-pad": "1.3.0"}}, "node_modules/left-pad": {"version": "1.3.0", "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"}}}

@@ -2,7 +2,9 @@ package policy
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/safedep/vet/v2/finding"
@@ -198,3 +200,22 @@ func (s *Suppression) matches(f *finding.Finding) bool {
 	}
 	return true
 }
+
+// RulesMention reports whether the condition of a rule holds one of the
+// words as a whole word, in any case. A hyphen ends a word and an
+// underscore does not, so "license" matches "license-denied" and
+// "deprecated" does not match "deprecated_after".
+func (e *Evaluator) RulesMention(words ...string) bool {
+	for _, r := range e.p.Rules {
+		for _, token := range ruleWord.FindAllString(strings.ToLower(r.When), -1) {
+			for _, w := range words {
+				if token == strings.ToLower(w) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+var ruleWord = regexp.MustCompile(`[a-z0-9_]+`)

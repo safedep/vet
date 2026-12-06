@@ -237,6 +237,7 @@ type filePlugin struct {
 	graphPlugin graphAnalyzer
 	version     string
 	languages   []core.LanguageCode
+	blocks      cryptoBlocks
 
 	file    fileResult
 	usage   []Evidence
@@ -259,7 +260,7 @@ type graphAnalyzer interface {
 }
 
 func newFilePlugin() (*filePlugin, error) {
-	sigs, err := loadSignatures()
+	set, err := loadSignatures()
 	if err != nil {
 		return nil, err
 	}
@@ -267,11 +268,11 @@ func newFilePlugin() (*filePlugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	matcher, err := callgraph.NewSignatureMatcher(sigs)
+	matcher, err := newSignatureMatcher(set)
 	if err != nil {
 		return nil, err
 	}
-	p := &filePlugin{version: Version + "-" + hash + "-" + codeModuleVersion()}
+	p := &filePlugin{version: Version + "-" + hash + "-" + codeModuleVersion(), blocks: set.blocks}
 	p.usagePlugin = depsusage.NewDependencyUsagePlugin(func(_ context.Context, ev *depsusage.UsageEvidence) error {
 		p.file.Usage = append(p.file.Usage, Evidence{
 			PackageHint: ev.PackageHint, ModuleName: ev.ModuleName, Language: languageOf(ev.FilePath), FilePath: ev.FilePath, Line: ev.Line,
@@ -352,6 +353,7 @@ func (p *filePlugin) analyze(ctx context.Context, tree core.ParseTree, cg *callg
 		}
 	}
 	p.file.Usage = firstUses(p.file.Usage)
+	markOuterCalls(p.file.Matches, tree.Tree(), p.blocks)
 	p.keep(p.file)
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
@@ -404,8 +406,8 @@ func (p *filePlugin) keep(r fileResult) {
 // call graph of a file. Two conditions can match one call through two
 // receiver types. The call keeps one callee: the callee of the call graph
 // when a condition names it, else the smallest.
-func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Match, error) {
-	results, err := matcher.MatchSignatures(cg)
+func matches(sm *signatureMatcher, cg *callgraph.CallGraph) ([]Match, error) {
+	results, err := sm.matcher.MatchSignatures(cg)
 	if err != nil || len(results) == 0 {
 		return nil, err
 	}
@@ -414,15 +416,18 @@ func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Ma
 		kind, namespace string
 	}
 	var out []Match
+	var chosen []choice
 	for _, r := range results {
 		sig := signatureOf(r.MatchedSignature)
 		seen := map[call]int{}
 		for _, c := range r.MatchedConditions {
+			ch := sm.choiceOf(c.Condition)
 			for _, ev := range c.Evidences {
 				m := Match{
 					Signature: sig, FilePath: r.FilePath, Language: string(r.MatchedLanguageCode),
 					Line: int(ev.Site.StartLine), Column: int(ev.Site.StartColumn),
-					Callee: matchedCallee(ev, c.Condition.GetValue()),
+					Callee:   matchedCallee(ev, c.Condition.GetValue()),
+					Function: functionOf(ev.Caller, cg.FileName),
 				}
 				if ev.Kind == callgraph.CallLiteral {
 					m.Kind = string(ev.Kind)
@@ -434,12 +439,18 @@ func matches(matcher *callgraph.SignatureMatcher, cg *callgraph.CallGraph) ([]Ma
 				k := call{m.Line, m.Column, m.Kind, namespace}
 				i, ok := seen[k]
 				if !ok {
+					sm.capture(&m, ch, ev.Arguments)
 					seen[k] = len(out)
 					out = append(out, m)
+					chosen = append(chosen, ch)
 					continue
 				}
 				if prev := out[i].Callee; prev != namespace && (m.Callee == namespace || m.Callee < prev) {
 					out[i].Callee = m.Callee
+				}
+				if ch.better(chosen[i]) {
+					sm.capture(&out[i], ch, ev.Arguments)
+					chosen[i] = ch
 				}
 			}
 		}

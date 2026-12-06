@@ -92,6 +92,82 @@ Each package in a report has a `purl`. It follows the purl-spec type definition 
 and it keeps the version as the manifest writes it. `name` and `version` hold the canonical form
 that vet compares.
 
+A capability of a crypto signature holds its crypto assets in `crypto_assets`. An asset has the
+`algorithm`, the `parameter` (a key size, a curve or a parameter set), `key_bits`, `hash`, `mode`,
+`padding`, `operation`, `root`, `library` and its calls in `occurrences`. The `json` and `jsonl`
+reports list at most 1,000 calls of one asset, the first in file and line order, and
+`occurrence_count` holds the number of all its calls. A CBOM component lists the same 1,000 calls in
+its evidence, and the property `safedep:crypto:occurrences` holds the number when it cuts calls. A
+scan with a crypto profile keeps every call in the saved scan, so each call still gives its finding.
+A scan with no profile gives no crypto finding, so it keeps only these 1,000 calls. A render of a
+report file, as `vet report show FILE`, counts the uses from `occurrence_count`, and `vet report
+capability list` says how many calls the file does not list. A count of files reads only the calls
+that the file lists. In pull request mode, an added call after the first 1,000 is not in the asset of
+the file, and its finding is. A field that vet does not
+know is absent, also `algorithm`, as for `crypto.createHash(options.hashAlgo || 'sha256')`. A call
+that takes the algorithm by name from a variable, as `hashlib.new(name)`, gives an asset only with a
+crypto profile. When the code can give two or more key sizes, `parameter` is the smallest of them.
+`root` marks a key that the code makes for a root or CA certificate. `library` names the package of
+the scan that provides the callee, with its version, as `cryptography 43.0.1`, or with its name
+alone when the manifest gives no version. A module of the standard library gives `stdlib`, and a
+module that no package of the scan provides gives its own name. A call with no import, as PHP
+`md5()` or Ruby `OpenSSL::Digest.new`, has no `library`. An asset with two libraries lists both.
+Each occurrence has the `function` that holds the call, `not_security` when the call says that it is
+not a security use, as `usedforsecurity=False`, and `test` when the call is in a test file. In pull
+request mode each occurrence has `change`: `UNCHANGED` when the base has a call of the same asset
+and callee in the same file and function, and `ADDED` when it does not. A second call of one asset
+in one function is `ADDED`. vet first pairs a head call with a base call that has the same line
+text, then pairs the calls that are left in line order. So a new call above an old call is the
+`ADDED` one, and a call whose arguments change stays `UNCHANGED`. vet does not follow a renamed
+file, so its calls are `ADDED`. With a crypto profile, each asset also has `status`, `rule`,
+`rules`, `fix`, `deprecated_after`, `disallowed_after` and `sources`, and `header.scan.crypto` names
+the profile and the rules version. A finding of the `crypto` family has a `crypto` object with the
+facts, the status, the rule, the profile and the use. See [crypto-rules.md](crypto-rules.md).
+
+With a crypto profile, the table and the markdown report do not list each quantum-vulnerable crypto
+use. They count the uses that the change did not add in one summary, with the command that lists
+them:
+
+```text
+Crypto  broken or not approved: 49 uses, 39 not in the table
+        quantum-vulnerable: 23 uses (RSA 12, ECDSA P-256 8, X25519 3), 5 with unknown key size or curve
+        unknown algorithm: 4 uses
+        vet report capability list --tag broken --tag not-approved
+        vet report capability list --tag quantum-vulnerable
+        vet report capability list --tag unknown
+```
+
+A scan with a preset, as `vet scan --preset cbom`, shows a crypto table in place of the summary:
+
+```text
+Crypto: 23 uses in 5 files, 4 need action (profile nist-ir-8547)
+```
+
+The table has one row for each crypto asset that is not acceptable, with the columns `STATUS`,
+`ALGORITHM`, `OPERATION`, `WHERE` and `LIBRARY`. It lists broken, then not approved, then
+quantum-vulnerable, then unknown assets, and at most 20 rows. A hint counts the acceptable uses.
+
+A label names the algorithm, and the curve when the parameter is a curve. The line names at most 3
+labels. A broken or a not approved use stays in the table, and so does a use that the change adds or
+that fails the gate. The summary of the table also counts the broken and the not approved uses, and
+says how many of them the row limit of the table cuts, with the command that lists them. Each quantum-vulnerable use is still a `low` finding in JSON, SARIF and the
+pull request comment, and `vet report show --all` lists each one.
+
+`header.scan.skipped` lists the enrichers that the config turned off, as `insights` and `malysis`.
+The checks that need their data did not run, and stderr, the gate line, the table and the markdown
+report say so, and so does the pull request comment. `header.scan.preset` names the preset of
+`vet scan --preset`.
+
+A SARIF log of a scan with skipped checks has its own category in `runs[0].automationDetails.id`:
+`vet/skipped-<enrichers>/`, as `vet/skipped-insights-malysis/`. A preset adds its name, as
+`vet/preset-cbom-skipped-insights-malysis-actionrefs/`. So two logs share a category only when the
+same checks did not run. GitHub code scanning replaces the alerts of an analysis only with a
+log of the same category. So a log with fewer checks does not close the alerts of a full scan as
+fixed. The upload step of GitHub sets its `category` input only when the log has no category. The
+log also names the checks that did not run in `runs[0].invocations[0].toolExecutionNotifications`,
+and lists the enrichers in `runs[0].properties.skipped`. Each SARIF result of a crypto finding has
+the crypto facts in `properties.crypto`.
+
 ## Debug log
 
 `--debug` writes the debug log of vet and of its libraries on stderr, with the rich view off.

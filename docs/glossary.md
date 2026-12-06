@@ -338,7 +338,8 @@ _Avoid_: pattern, rule (when you mean a signature)
 A behavior of the application that a signature finds, with each matched call as an **occurrence**.
 `report.Capability` and `report.Occurrence`. Its id is the signature id. Tags (`ai`, `cryptography`,
 `weak`) give it a capability kind: `ai`, `crypto` or `other`. The occurrence kind is `literal` for a Go
-composite literal, as `tls.Config{}`, and empty for a call.
+composite literal, as `tls.Config{}`, and empty for a call. A capability of a signature with a crypto
+block also holds its crypto assets (`Capability.CryptoAssets`).
 _Avoid_: feature, signature (when you mean the result)
 
 **xBOM**:
@@ -364,7 +365,8 @@ Package docs cite it as "control catalog, phase N".
 **Family**:
 The group of a control id for the report summary: `malware`, `vulnerability`, `cooldown`,
 `workflow`, `lockfile`, `agent-config`, `hidden-code`, `ai-bom`, `model`, `license`, `hygiene`,
-`reputation`, `policy`. The `policy` family holds the findings of package rules. The `model` family
+`reputation`, `policy`, `crypto`. The `policy` family holds the findings of package rules. The
+`crypto` family holds the findings of the crypto assets that a crypto profile judges. The `model` family
 holds the attacks in a model file. A CVE of a model loader stays in the `vulnerability` family.
 `finding.Family`. A family is not a control name. The `hygiene` control emits the `license` family,
 for example.
@@ -640,8 +642,13 @@ A completed scan that `vet report` commands read by id, by `last`, or from a sca
 _Avoid_: saved report (when you mean the scan)
 
 **Config layer**:
-One origin of a config value: `default`, `managed`, `file`, `env` or `flag`, from lowest to highest.
-`config.Layer`. Only one file layer applies.
+One origin of a config value: `default`, `preset`, `managed`, `file`, `env` or `flag`, from lowest to
+highest. `config.Layer`. Only one file layer applies.
+
+**Preset**:
+A built-in set of config keys that `vet scan --preset NAME` applies as the `preset` config layer, as
+`cbom`. `config.Preset`, listed by `config.Presets`. Each higher layer can change a key of the preset.
+_Avoid_: profile (a crypto profile or the SafeDep credential profile)
 
 **Option source**:
 The config layer that set a plugin option, with the file base name, the variable or the flag, as
@@ -847,6 +854,64 @@ A place where two zip readers see different files: the central directory and a l
 different name, method or flag, a CRC does not match, two members have one name, or bytes come
 before the archive. `container.Anomaly`. The `evasive-model-archive` check reports each one.
 
+## Crypto
+
+**Crypto asset**:
+One algorithm with its parameter, hash, mode, padding and operation, with each call as a **crypto
+occurrence**. `report.CryptoAsset` and `report.CryptoOccurrence`. A crypto capability holds its
+crypto assets. `CryptoAsset.Key()` tells two assets of one capability apart. A scan with a crypto
+profile gives each asset a crypto status, a crypto rule and a fix.
+_Avoid_: crypto finding (a finding is the output of a control)
+
+**Crypto block**:
+The `crypto` key of a signature entry: the algorithm, the operation, and the arguments that give the
+key size, the curve or the hash of a call. `cryptoBlock` in the `codeusage` enricher. A block at the
+signature level is the default of each condition, and a block of a condition overrides its fields.
+The call graph schema has no such key, so the enricher takes it out before it decodes the entry.
+
+**Hash descriptor**:
+A call that makes a hash object for another crypto call, as pyca `hashes.SHA1()` or Bouncy Castle
+`new SHA1Digest()`. The condition has `descriptor: true` in its crypto block. When a call with a
+crypto asset takes it as an argument, `markOuterCalls` and `carryHashes` in the `codeusage` enricher
+give its hash to that asset, and the descriptor gives no asset of its own.
+
+**Marker signature**:
+A crypto signature with the tag `marker-only`, as `crypto.ca-marker` of `markers.yaml`. Its `ca`
+block marks the function of a call that makes a CA certificate, so a key that the same function makes
+is a root key. `markRoots` in the `codeusage` enricher reads it. Its matches give no capability.
+
+**Profile-only signature**:
+A crypto signature with the tag `profile-only`, as the signatures of `byname.yaml`. Its matches count
+only when the scan has a crypto profile. `visibleMatches` in the `codeusage` enricher drops them from
+a scan with no profile, so these signatures do not change a default scan.
+
+**Crypto use**:
+One use of crypto that vet judges: an algorithm with its parameter, hash, mode, padding, operation
+and root mark. `rules.Use` is the input of `Profile.Judge`.
+_Avoid_: crypto call (a call is one occurrence of a use)
+
+**Crypto rule**:
+One row of the rule table in `internal/crypto/rules`: a match on a crypto use, a crypto status, a
+reason, a fix, the dates and the primary source. A row of the NSA advisory also has a quote and a
+page.
+_Avoid_: rule alone (a rule is a policy rule)
+
+**Crypto profile**:
+A named set of crypto rules, as `nist-ir-8547` or `nsa-2026-12`. `rules.Profile`. A profile holds
+the rules of its base, so it never gives a less severe crypto status than its base.
+_Avoid_: profile alone (the SafeDep credential profile of `--profile`)
+
+**Crypto use check**:
+One check that tells a crypto call that is not a security use, as a call in a test file or a hash
+that builds a cache key. `use.Check` in `internal/crypto/use`. `use.Of` runs the checks. A check only
+lowers the severity of a crypto finding to `info`.
+_Avoid_: check alone, context check
+
+**Crypto status**:
+The judgement of a crypto use under a crypto profile: `broken`, `not-approved`,
+`quantum-vulnerable`, `acceptable` or `unknown`. `finding.CryptoStatus` in a report and a finding.
+`rules.Status` holds the same values, and `TestStatusesAgree` keeps the two lists equal.
+
 ## Tests
 
 **Golden file**:
@@ -869,7 +934,17 @@ give no finding.
 **False-positive run**:
 The scan of the clean projects that `test/falsepositive/repos.yaml` pins at fixed commits. It fails on
 each attack finding. A new detection with a risk of false positives warns until a clean run makes it
-an attack control. The workflow `false-positive.yml` runs it, because it needs the network.
+an attack control. The workflow `false-positive.yml` runs it, because it needs the network. Its
+**crypto run** scans the projects of `test/falsepositive/crypto.yaml` with each crypto profile and
+fails on a crypto finding above `low`.
+
+**Crypto corpus**:
+The 31 repositories that `test/callargs/pins.txt` of `safedep/code` pins, and the harness
+`test/cryptocorpus` that scans them. It measures the parameters on the labelled slots of
+`sites.json`, the facts and the crypto status on the **hand labels** of `test/cryptocorpus/labels.yaml`,
+the share of unknown parameters, the scan time, and the default scan against `origin/v2`. A fixed
+rule picks the sites of the hand labels, and a person writes their facts from the code.
+_Avoid_: benchmark (the numbers are exit criteria)
 
 **Conformance check**:
 A test in `plugin/plugintest` that a plugin of each kind must pass, such as `TestControl` or
@@ -884,6 +959,7 @@ Some words name more than one thing in the code. Qualify them.
 | --- | --- | --- |
 | artifact | the input that a source yields (`plugin.Artifact`); a model and its parts (`artifact.Artifact`) | artifact; model artifact |
 | base | the base ref of pull request mode; the older scan of `vet report diff` | base ref; base scan |
+| broken | a policy rule that errors at evaluation; the crypto status `broken` | broken rule; crypto status `broken` |
 | cache | the enrichment cache; the base extraction cache; the `cache` config section | enrichment cache; base cache |
 | cause | a finding group, as the pull request comment counts it; the reach cause of a vulnerability finding | cause in the comment and its docs; finding group in code; reach cause |
 | check | a `vet doctor` check; `plugin.Checker`; an OpenSSF Scorecard check; a model check (`check.Check`) | doctor check; Scorecard check; model check. Never for a control |
@@ -894,7 +970,8 @@ Some words name more than one thing in the code. Qualify them.
 | mode | scan mode (`full`, `delta`); messaging mode (`--mode`) | scan mode or pull request mode; messaging mode |
 | report | the report stream; `plugin.Report`; a report format; the `cloud` report sink | the full term |
 | root | the roots of a dependency graph; `Artifact.Root`; an application root | graph root; target root; application root |
-| rule | a policy rule; a workflow control rule; the identity rule of an ecosystem | policy rule; identity rule |
+| profile | the SafeDep credential profile of `--profile`; a crypto profile | credential profile; crypto profile |
+| rule | a policy rule; a workflow control rule; the identity rule of an ecosystem; a crypto rule | policy rule; identity rule; crypto rule |
 | signal | a sign of hidden code (`hiddencode.Signal`); the evidence of a model check (`check.Signal`) | hidden-code signal; model signal |
 | source | a source plugin; a policy source; an evidence source | the full term |
 | store | `state.Store`; the `policy.Store` interface | state store |

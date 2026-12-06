@@ -1,0 +1,29 @@
+## vet scan
+
+The scan has no gate. vet checked 0 packages and found 5 findings.
+
+### Other findings (1)
+
+<details><summary><b>crypto-broken</b>: 1 finding (1 low)</summary>
+
+[What this control checks](https://github.com/safedep/vet/blob/v2/docs/controls.md#crypto-broken)
+
+|  | Finding | Where | ID |
+| --- | --- | --- | --- |
+| low | MD5 (hash) is broken | `src/cache.py:3` | `f-b55adca1` |
+
+</details>
+
+### Crypto
+
+quantum-vulnerable: 4 uses (RSA 3, ECDSA P-256 1), 1 with unknown key size or curve<br>
+unknown algorithm: 1 use
+
+`vet report capability list --tag quantum-vulnerable`<br>
+`vet report capability list --tag unknown`
+
+---
+
+Full report: `vet report show test0000 --all`
+
+One finding: `vet report finding show <id>`

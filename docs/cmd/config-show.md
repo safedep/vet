@@ -20,6 +20,15 @@ it. A key that no layer sets has the built-in state of the plugin and the origin
 format has no enabled key, because `-o` and `--report` select it. `vet config schema get` describes
 each plugin and its options.
 
+`vet scan --preset NAME` adds the `preset` layer above the defaults and below the managed file for
+that scan only, so `vet config show` does not show it.
+
+A managed file with `managed.lockdown: true` locks only the keys that it names. A managed file that
+does not name `plugins.insights.enabled` and `plugins.malysis.enabled` does not stop a user, a
+`VET_PLUGINS_*` variable or `vet scan --preset cbom` from turning off the vulnerability, license and
+malware checks. Name both keys in the managed file to lock them. A scan with either one off says so
+on stderr, in `header.scan.skipped` of the report, and in the markdown report.
+
 ## Examples
 
 ```text

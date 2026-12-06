@@ -4,22 +4,29 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
-// capabilityEnricher finds one capability, or fails.
+// capabilityEnricher finds one capability, or fails. It keeps the packages
+// that Capabilities gets.
 type capabilityEnricher struct {
 	fakeEnricher
 	capErr error
+	pkgs   []string
 }
 
-func (c *capabilityEnricher) Capabilities(context.Context) ([]report.Capability, error) {
+func (c *capabilityEnricher) Capabilities(_ context.Context, pkgs []*model.Package) ([]report.Capability, error) {
+	for _, p := range pkgs {
+		c.pkgs = append(c.pkgs, p.ID.String())
+	}
 	if c.capErr != nil {
 		return nil, c.capErr
 	}
@@ -65,6 +72,25 @@ func TestCapabilitiesAndApplicationControls(t *testing.T) {
 	assert.Equal(t, 1, res.Scan.Trailer().Summary.Capabilities)
 }
 
+// TestCapabilitiesGetEachPackageInAContinuedScan continues a scan whose
+// first run enriched one package. Enrich gets the other packages only, and
+// Capabilities gets all of them.
+func TestCapabilitiesGetEachPackageInAContinuedScan(t *testing.T) {
+	f := newFixture(t)
+	dir := project(t)
+	interrupt(t, f, dir)
+
+	en := &capabilityEnricher{}
+	o := f.options(t, dir, nil)
+	o.Cache = nil
+	o.Enrichers = []Enricher{{Name: "fake", Version: "1", TTL: time.Hour, Plugin: en}}
+	res := runScan(t, o)
+
+	require.True(t, res.Continued)
+	assert.Equal(t, 3, en.seen)
+	assert.ElementsMatch(t, []string{"npm/left-pad@1.3.0", "npm/evil@1.0.0", "pypi/requests@2.31.0", "pypi/flask@3.0.0"}, en.pkgs)
+}
+
 func TestCapabilityFinderErrorIsADiagnostic(t *testing.T) {
 	f := newFixture(t)
 	en := &capabilityEnricher{capErr: errors.New("parse failed")}
@@ -106,4 +132,50 @@ func TestDiagnoserDiagnosticsReachTheReport(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, "source_file_failed", diags[0].Code)
 	assert.Equal(t, "code", diags[0].Component, "a diagnostic with no component names its enricher")
+}
+
+// pathControl reports one file finding for each path.
+type pathControl struct {
+	nameControl
+	paths []string
+}
+
+func (c pathControl) EvaluateApplication(context.Context, plugin.State) ([]finding.Finding, error) {
+	var out []finding.Finding
+	for _, p := range c.paths {
+		out = append(out, finding.ForFile(finding.Meta{
+			ControlID: "test-file", Family: finding.FamilyCrypto, Severity: finding.SeverityLow, Title: p,
+		}, finding.Locus{Path: p, StartLine: 1, EndLine: 1}, finding.Key{}))
+	}
+	return out, nil
+}
+
+func TestApplicationFindingUnderAnExcludedPathIsDropped(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil, Control{ID: "test-file", Plugin: pathControl{paths: []string{"app.py", "gen/out.py"}}})
+	o.Exclude = []string{"gen"}
+	res := runScan(t, o)
+
+	var paths []string
+	for fd, err := range res.Scan.Findings(context.Background(), plugin.FindingQuery{}) {
+		require.NoError(t, err)
+		paths = append(paths, fd.Locus.Path)
+	}
+	assert.Equal(t, []string{"app.py"}, paths)
+}
+
+func TestHeaderNamesTheCryptoProfile(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Crypto = &report.CryptoInfo{Profile: "nsa-2026-12", RulesVersion: 4}
+	res := runScan(t, o)
+	assert.Equal(t, o.Crypto, res.Scan.Header().Scan.Crypto)
+}
+
+func TestHeaderNamesThePreset(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Preset = "cbom"
+	res := runScan(t, o)
+	assert.Equal(t, "cbom", res.Scan.Header().Scan.Preset)
 }

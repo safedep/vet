@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/overview"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/internal/plugins/internal/render"
 	"github.com/safedep/vet/v2/internal/tui/output"
@@ -128,15 +129,31 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	rows := s.rows(open)
+	caps, err := capabilities(ctx, r)
+	if err != nil {
+		return err
+	}
+	// With a crypto profile, the quantum-vulnerable uses that the change
+	// did not add collapse into one summary line, unless the sink lists
+	// all findings.
+	listed := open
+	if h.Scan.Crypto != nil && !s.all {
+		listed = slices.DeleteFunc(slices.Clone(open), overview.Collapsed)
+	}
+	rows := s.rows(listed)
 	shown := rows
 	if s.limit > 0 && len(shown) > s.limit {
 		shown = shown[:s.limit]
 	}
-
-	caps, err := capabilities(ctx, r)
-	if err != nil {
-		return err
+	// The summary counts the broken and the not approved uses too, so the
+	// row limit never hides them with no word.
+	var cryptoLines []string
+	if h.Scan.Crypto != nil && !s.all && h.Scan.Preset == "" {
+		sum := overview.SummarizeCrypto(open, caps)
+		for _, r := range rows[len(shown):] {
+			sum.BrokenHidden += len(slices.DeleteFunc(slices.Clone(r), func(f *finding.Finding) bool { return !overview.Uncollapsed(f) }))
+		}
+		cryptoLines = sum.Lines()
 	}
 
 	packages := t.Summary.Packages
@@ -145,21 +162,37 @@ func (s Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
 	}
 	parts := []string{s.page.Cards(cards(h, t, packages)...)}
 	change, same := sameChange(shown)
-	if len(shown) == 0 {
+	switch {
+	case len(shown) == 0 && len(listed) < len(open):
+		// Each open finding is in the crypto summary line.
+	case len(shown) == 0:
 		checked := plural(packages, "package", "packages")
 		if delta {
 			checked = plural(packages, "changed package", "changed packages")
 		}
-		parts = append(parts, s.page.Success("No findings. "+checked+" checked."))
-	} else {
+		text := "No findings. " + checked + " checked."
+		if off := h.Scan.Skipped; len(off) > 0 {
+			text += fmt.Sprintf(" The %s checks did not run.", overview.SkippedChecks(off))
+		}
+		parts = append(parts, s.page.Success(text))
+	default:
 		parts = append(parts, s.findingTable(shown, report.ShortIDLength(ids), delta && !same, output.Width()))
 	}
-	hints := s.findingHints(len(open), rows, len(shown), t.Summary.Suppressed)
+	hints := s.findingHints(len(listed), rows, len(shown), t.Summary.Suppressed)
 	if text := changeHint(change); delta && same && text != "" {
 		hints = append([]string{s.page.Hint(text)}, hints...)
 	}
 	if len(hints) > 0 {
 		parts = append(parts, strings.Join(hints, "\n"))
+	}
+	if len(cryptoLines) > 0 {
+		for i, l := range cryptoLines {
+			cryptoLines[i] = render.Text(l)
+		}
+		parts = append(parts, strings.Join(cryptoLines, "\n"))
+	}
+	if h.Scan.Crypto != nil && h.Scan.Preset != "" {
+		parts = append(parts, s.cryptoTable(overview.CryptoInventory(caps, h.Scan.Crypto.Profile))...)
 	}
 	if len(tools) > 0 {
 		parts = append(parts, s.toolTable(tools)...)
@@ -528,6 +561,40 @@ func (s Sink) capabilityTable(caps []*report.Capability, delta bool) []string {
 	parts := []string{s.page.Heading("AI and crypto: " + kindCounts(caps)), tbl.Render()}
 	if more := len(caps) - len(shown); more > 0 {
 		parts = append(parts, s.page.Hint(plural(more, "more capability", "more capabilities")+". vet report capability list lists each one."))
+	}
+	return parts
+}
+
+// maxCryptoRows is the most rows of the crypto table of a preset.
+const maxCryptoRows = 20
+
+// cryptoTable renders the crypto inventory of a scan with a preset: one row
+// for each asset that is not acceptable, the most severe first.
+func (s Sink) cryptoTable(t overview.CryptoTable) []string {
+	// STATUS and WHERE stay whole on a narrow terminal: a path loses its
+	// start, not its line number, and LIBRARY and OPERATION go first.
+	tbl := s.page.Table().Headers("STATUS", "ALGORITHM", "OPERATION", "WHERE", "LIBRARY").
+		Columns(table.Column{Fit: table.Keep}, table.Column{}, table.Column{Drop: 2}, table.Column{Fit: table.CutLeft}, table.Column{Drop: 1})
+	shown := t.Rows[:min(len(t.Rows), maxCryptoRows)]
+	for _, r := range shown {
+		tbl.Row(string(r.Status), render.Text(r.Label), r.Operation, render.Text(r.Where), render.Text(r.Library))
+	}
+	parts := []string{s.page.Heading(t.Heading())}
+	if len(shown) > 0 {
+		parts = append(parts, tbl.Render())
+	}
+	var hints []string
+	if more := len(t.Rows) - len(shown); more > 0 {
+		hints = append(hints, s.page.Hint(plural(more, "more asset", "more assets")+". vet report capability list lists each one."))
+	}
+	switch {
+	case t.Acceptable == 1:
+		hints = append(hints, s.page.Hint("1 more use is acceptable: vet report capability list --tag acceptable"))
+	case t.Acceptable > 1:
+		hints = append(hints, s.page.Hint(fmt.Sprintf("%d more uses are acceptable: vet report capability list --tag acceptable", t.Acceptable)))
+	}
+	if len(hints) > 0 {
+		parts = append(parts, strings.Join(hints, "\n"))
 	}
 	return parts
 }
