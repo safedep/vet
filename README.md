@@ -32,6 +32,10 @@
 
 ---
 
+> [!WARNING]
+> vet v1 gets security fixes only. vet v2 is the next major version. Move to vet v2 with the [migration guide](https://github.com/safedep/vet/blob/v2/docs/release-notes/v2.0.0.md).
+> GitHub Action users must move from `safedep/vet-action` to the action in this repository. See the [GitHub Action guide](https://github.com/safedep/vet/blob/v2/docs/github-action.md).
+
 > [!NOTE]
 > `vet` also runs in the cloud. Point it at your GitHub repositories and get continuous scanning, malware detection, and policy enforcement without managing any infrastructure. See [SafeDep Cloud](https://safedep.io/) for the end-to-end software supply chain security platform.
 
