@@ -90,7 +90,10 @@ func (p *directoryReader) EnumManifests(handler func(*models.PackageManifest,
 
 		if p.exclusionMatcher.Match(path) {
 			logger.Debugf("Ignoring excluded path: %s", path)
-			return filepath.SkipDir
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 
 		// We do not want embedded types and extension based resolution
