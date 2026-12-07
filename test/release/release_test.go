@@ -88,14 +88,47 @@ func TestGoreleaserPublishesAPreRelease(t *testing.T) {
 
 	// A new section can publish to a new place, such as a container
 	// registry, npm or a package index. Add it here only after a check that
-	// it cannot write a v1 channel.
+	// it cannot write a v1 channel. The signs section adds an asset to the
+	// v2 pre-release only.
 	allowed := []string{
 		"version", "project_name", "before", "builds", "universal_binaries", "archives",
-		"checksum", "snapshot", "changelog", "release", "homebrew_casks",
+		"checksum", "signs", "snapshot", "changelog", "release", "homebrew_casks",
 	}
 	for key := range cfg {
 		assert.Contains(t, allowed, key, "the section %s can publish to a new place", key)
 	}
+}
+
+// The SafeDep CLI downloads checksums.txt.sigstore.json from the release and
+// checks it offline. A release is immutable after goreleaser publishes it, so
+// goreleaser must sign before it uploads. The snapshot has no OIDC token, so
+// it must skip the signature.
+func TestReleaseSignsTheChecksums(t *testing.T) {
+	cfg := readYAML(t, ".goreleaser.yaml")
+
+	signs, ok := cfg["signs"].([]any)
+	require.True(t, ok, "the signs section is missing")
+	require.Len(t, signs, 1)
+	sign, ok := signs[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "cosign", sign["cmd"])
+	assert.Equal(t, "checksum", sign["artifacts"])
+	assert.Equal(t, "${artifact}.sigstore.json", sign["signature"])
+	assert.Equal(t, []any{"sign-blob", "--yes", "--bundle=${signature}", "${artifact}"}, sign["args"])
+
+	checksum, ok := cfg["checksum"].(map[string]any)
+	require.True(t, ok, "the checksum section is missing")
+	assert.Equal(t, "checksums.txt", checksum["name_template"])
+	assert.NotContains(t, checksum, "ids", "checksums.txt must list each archive")
+
+	edge, err := os.ReadFile(filepath.Join(root, ".github/workflows/release-edge.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(edge), "sigstore/cosign-installer@")
+	assert.Contains(t, string(edge), "export COSIGN")
+
+	snapshot, err := os.ReadFile(filepath.Join(root, ".github/workflows/release-snapshot.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(snapshot), "--skip=publish,sign")
 }
 
 func TestReleaseRunsOnlyAfterAMerge(t *testing.T) {

@@ -95,6 +95,21 @@ archives:
 checksum:
   name_template: "checksums.txt"
   algorithm: sha256
+
+# The SafeDep CLI installs vet v2 from this release. It reads the Sigstore
+# bundle of checksums.txt and checks it offline: the certificate must name
+# release-edge.yml at refs/heads/v2, and the archive digest must be a line of
+# checksums.txt. The signature is keyless, so no long-lived key is stored
+# anywhere. A release is immutable after goreleaser publishes it, so the
+# bundle must be an asset of the draft. cosign 3 writes only the bundle: it
+# ignores --output-signature and --output-certificate, and fails with no
+# --bundle. The snapshot skips this step, because it has no OIDC token.
+signs:
+  - id: checksum
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--yes", "--bundle=${signature}", "${artifact}"]
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
 changelog:
