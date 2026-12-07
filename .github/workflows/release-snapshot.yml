@@ -42,8 +42,9 @@ jobs:
       - name: Check the config
         run: .github/scripts/goreleaser-cross.sh check
 
+      # A pull request job has no OIDC token, so the snapshot signs nothing.
       - name: Build a snapshot
-        run: .github/scripts/goreleaser-cross.sh release --snapshot --clean --skip=publish
+        run: .github/scripts/goreleaser-cross.sh release --snapshot --clean --skip=publish,sign
 
       - name: Check the artifacts
         run: .github/scripts/check-dist.sh

@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: write # to create the GitHub pre-release
       pull-requests: read # to find the pull request that merged the commit
-      id-token: write # to sign the provenance
+      id-token: write # to sign the checksums and the provenance
       attestations: write # to write the provenance
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -107,17 +107,40 @@ jobs:
           git tag "$TAG" "$GITHUB_SHA"
           git push "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG"
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        with:
+          # The signing flags in .goreleaser.yaml follow this release. A new
+          # default of the installer does not change it.
+          cosign-release: v3.0.6
+
       # goreleaser creates the release on the tag with GITHUB_TOKEN, so the
-      # release event starts no workflow.
+      # release event starts no workflow. goreleaser creates a draft, uploads
+      # each asset with checksums.txt.sigstore.json, and then publishes the
+      # draft. A published release is immutable.
       - name: Release
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ steps.app.outputs.token }}
           GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.tag }}
-        run: .github/scripts/goreleaser-cross.sh release --clean
+        run: |
+          COSIGN=$(command -v cosign)
+          export COSIGN
+          .github/scripts/goreleaser-cross.sh release --clean
 
       - name: Check the artifacts
         run: .github/scripts/check-dist.sh
+
+      # The SafeDep CLI accepts only a bundle with this identity and issuer.
+      # This step fails when cosign wrote another bundle format or signed
+      # with another identity.
+      - name: Check the signature of the checksums
+        run: |
+          cosign verify-blob \
+            --bundle dist/checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release-edge.yml@refs/heads/v2" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            dist/checksums.txt
 
       - name: Check the release is a pre-release
         env:
