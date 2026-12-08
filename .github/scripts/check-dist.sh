@@ -5,6 +5,16 @@ set -euo pipefail
 
 artifacts=dist/artifacts.json
 
+# goreleaser runs as root in its container. A file of root in dist, such as a
+# bundle that cosign writes with mode 0600, stops each later step of the job
+# that reads it.
+others=$(find dist ! -user "$(id -u)")
+if [ -n "$others" ]; then
+  echo "::error::These files in dist belong to another user:"
+  echo "$others"
+  exit 1
+fi
+
 jq -r '.[] | select(.type == "Binary") | "\(.goos)/\(.goarch)"' "$artifacts" | sort > platforms.txt
 printf '%s\n' darwin/all linux/amd64 linux/arm64 windows/amd64 | diff - platforms.txt
 
