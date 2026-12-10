@@ -148,9 +148,10 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		return plugin.Artifact{}, err
 	}
 	root := fsRoot(homes[0])
+	vol := s.volume(root, homes)
 	a := plugin.Artifact{
 		Kind: plugin.ArtifactEndpoint, Label: "endpoint " + host, Key: Key(host),
-		Path: root, Root: s.volume(root, homes),
+		Path: root,
 	}
 	files := map[string]bool{}
 	for _, home := range homes {
@@ -214,7 +215,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 		w := projectWalk{
 			ctx: ctx, project: dir, files: files, root: root, readers: readers,
-			installed: s.opts.Packages.Installed(), machine: machine,
+			installed: s.opts.Packages.Installed(), machine: machine, vol: &vol,
 		}
 		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
 			return plugin.Artifact{}, err
@@ -226,6 +227,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 			})
 		}
 	}
+	a.Root = vol
 	a.Include = include(root, files)
 	sortManifests(a.Manifests)
 	return a, nil
@@ -348,7 +350,7 @@ func (s *Source) volume(root string, homes []string) endpointFS {
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		v.fences = append(v.fences, fenceDir{prefix: filepath.ToSlash(rel), fs: fencedFS(h.path)})
+		v.fences = append(v.fences, fenceDir{prefix: filepath.ToSlash(rel), fs: fencedFS(h.path), home: h.path})
 	}
 	return v
 }
@@ -480,7 +482,11 @@ type projectWalk struct {
 	installed bool
 	// machine holds the machine package folders. The walk reads no package
 	// file in them, because the audit reads them already.
-	machine  map[string]bool
+	machine map[string]bool
+	// vol is the file system of the artifact. The walk binds a folder of
+	// another user that it reads under another name to the fence of the
+	// home.
+	vol      *endpointFS
 	added    int
 	packages int
 	full     bool
@@ -511,6 +517,12 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 			return scope{}
 		}
 		return stack[len(stack)-1].s
+	}
+	if w.machine[filepath.Clean(dir)] || w.machine[real] {
+		at.packages = false
+	}
+	if err := w.vol.bind(w.root, dir, real); err != nil {
+		return err
 	}
 	return filepath.WalkDir(real, func(p string, d fs.DirEntry, err error) error {
 		if w.done() {

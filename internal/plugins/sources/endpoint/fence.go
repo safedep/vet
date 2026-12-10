@@ -54,11 +54,7 @@ func fencedFS(dir string) guardedFS {
 		if err != nil {
 			return "", false
 		}
-		rel, err := filepath.Rel(realPath(dir), target)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-			return "", false
-		}
-		return rel, true
+		return relUnder(realPath(dir), target)
 	}
 	withRoot := func(fn func(r *os.Root, name string) error, name string) error {
 		r, err := os.OpenRoot(dir)
@@ -108,8 +104,8 @@ func rootFS(r packageRoot) (g guardedFS, base, dir string, err error) {
 	if r.fence != "" {
 		g, base, target = fencedFS(r.fence), r.fence, realPath(r.path)
 	}
-	rel, err := filepath.Rel(realPathIf(r.fence != "", base), target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := relUnder(realPathIf(r.fence != "", base), target)
+	if !ok {
 		return guardedFS{}, "", "", fmt.Errorf("%s is outside %s", r.path, base)
 	}
 	return g, base, filepath.ToSlash(rel), nil
@@ -297,18 +293,62 @@ type endpointFS struct {
 type fenceDir struct {
 	prefix string
 	fs     guardedFS
+	home   string
 }
 
+// pick returns the fence with the longest prefix of name, or the plain
+// file system.
 func (e endpointFS) pick(name string) (guardedFS, string) {
+	g, rest, best := e.plain, name, -1
 	for _, f := range e.fences {
-		if name == f.prefix {
-			return f.fs, "."
+		if len(f.prefix) <= best {
+			continue
 		}
-		if rest, ok := strings.CutPrefix(name, f.prefix+"/"); ok {
-			return f.fs, rest
+		if name == f.prefix {
+			g, rest, best = f.fs, ".", len(f.prefix)
+		} else if r, ok := strings.CutPrefix(name, f.prefix+"/"); ok {
+			g, rest, best = f.fs, r, len(f.prefix)
 		}
 	}
-	return e.plain, name
+	return g, rest
+}
+
+// bind fences the folder real, that the audit reads under the name dir,
+// when real is in the home of another user and dir is not. A --projects
+// folder or a linked folder can be such a name. Without the bind, the
+// engine reads the files under dir through the plain file system, and a
+// link of the user could make root read a file out of the home.
+func (e *endpointFS) bind(root, dir, real string) error {
+	for _, f := range e.fences {
+		if _, ok := relUnder(f.home, dir); ok && f.home != "" {
+			return nil
+		}
+	}
+	for _, f := range e.fences {
+		if f.home == "" {
+			continue
+		}
+		rel, ok := relUnder(realPath(f.home), real)
+		if !ok {
+			continue
+		}
+		name, ok := relUnder(root, dir)
+		if !ok {
+			return fmt.Errorf("endpoint: %s is outside %s", dir, root)
+		}
+		e.fences = append(e.fences, fenceDir{prefix: filepath.ToSlash(name), fs: fencedFS(f.home).sub(filepath.ToSlash(rel))})
+		return nil
+	}
+	return nil
+}
+
+// relUnder returns the path of p from base, when p is base or is under it.
+func relUnder(base, p string) (string, bool) {
+	rel, err := filepath.Rel(base, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return rel, true
 }
 
 func (e endpointFS) Open(name string) (fs.File, error) {

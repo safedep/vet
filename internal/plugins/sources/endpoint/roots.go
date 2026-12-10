@@ -227,8 +227,7 @@ func within(p string, folders []string) bool {
 		if err != nil {
 			continue
 		}
-		rel, err := filepath.Rel(base, real)
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+		if _, ok := relUnder(base, real); ok {
 			return true
 		}
 	}

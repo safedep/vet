@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -875,4 +876,64 @@ func TestAuditAllUsersFencesTheFilesAfterDiscovery(t *testing.T) {
 	data, err = fs.ReadFile(a.Root, rel(rootCLI))
 	require.NoError(t, err)
 	assert.Equal(t, "secret", string(data), "a file of the current user follows each link")
+}
+
+// TestAuditAllUsersFencesAProjectByAnotherName reads a --projects folder in
+// the home of another user through the fence of that home, also when
+// --projects names it by a link from outside the home. A file that the user
+// swaps for a link out of the home gives nothing. A link inside the home
+// works.
+func TestAuditAllUsersFencesAProjectByAnotherName(t *testing.T) {
+	sys, root, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "secret")
+	write(t, filepath.Join(alice, "mine.json"), "mine")
+	project := filepath.Join(alice, "proj")
+	tasks, mcp := filepath.Join(project, ".vscode", "tasks.json"), filepath.Join(project, ".mcp.json")
+	write(t, tasks, "{}")
+	write(t, mcp, "{}")
+	alias := filepath.Join(root, "alias")
+	require.NoError(t, os.Symlink(project, alias))
+
+	a := artifactOf(t, New(Options{AllUsers: true, Projects: []string{alias}}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	aliasTasks, aliasMCP := filepath.Join(alias, ".vscode", "tasks.json"), filepath.Join(alias, ".mcp.json")
+	require.Contains(t, a.Include, rel(aliasTasks))
+	require.Contains(t, a.Include, rel(aliasMCP))
+
+	require.NoError(t, os.Remove(tasks))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), tasks))
+	require.NoError(t, os.Remove(mcp))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "mine.json"), mcp))
+
+	_, err := fs.ReadFile(a.Root, rel(aliasTasks))
+	assert.Error(t, err, "a file that links out of the home of alice gives nothing")
+	data, err := fs.ReadFile(a.Root, rel(aliasMCP))
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(data), "a link inside the home works")
+}
+
+// TestAuditProjectsSkipsAMachineFolderThatItStartsIn reads a machine
+// package folder once, as an endpoint manifest, when --projects names it.
+// With the machine packages off, the walk reads it.
+func TestAuditProjectsSkipsAMachineFolderThatItStartsIn(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		t.Run(fmt.Sprintf("machine packages off %v", off), func(t *testing.T) {
+			home := machineHome(t, "review")
+			site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+			write(t, filepath.Join(site, "requests-2.31.0.dist-info", "METADATA"), "Metadata-Version: 2.1\nName: requests\nVersion: 2.31.0\n")
+			sys := fakeSystem(home)
+			sys.OS = "linux"
+			a := artifactOf(t, New(Options{Projects: []string{site}, Packages: model.PackagesInstalled, NoMachinePackages: off}, sys))
+			got := includeUnder(t, a, site)
+			if off {
+				assert.Contains(t, got, "requests-2.31.0.dist-info/METADATA")
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
 }

@@ -56,7 +56,8 @@ that user or is a machine-wide npm folder, so a link or a prefix cannot make roo
 another user. vet reads each file of a folder in the home of another user, the `.npmrc` of the user,
 and each file of the home that the engine and the controls read, such as an npm entry script or
 `.vscode/tasks.json`, through the home directory of the user: a link that stays in the home works,
-and a link out of it gives nothing, also when the user makes the link after vet found the file. A
+and a link out of it gives nothing, also when the user makes the link after vet found the file. The
+fence also applies when `--projects` names a folder of the home by a link from outside it. A
 machine-wide npm folder that the `.npmrc` of another user names is not in the home: root owns it,
 and vet reads it with no fence, as it reads the machine-wide folders. The folders of the user that
 runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
@@ -111,7 +112,7 @@ of a package, and it does not read a binary inside a package, such as
 `site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
 file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
 `.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`), and none in a machine package folder,
-which the audit reads already, as with `--projects ~`. The package files have their own cap of
+which the audit reads already, as with `--projects ~`, or when `--projects` names that folder. The package files have their own cap of
 100,000 files for each folder, so they never take the place of a file of the controls. A folder
 over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet does not enter
 another install folder of it.
