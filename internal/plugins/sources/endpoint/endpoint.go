@@ -53,6 +53,19 @@ type Options struct {
 	NoMachinePackages bool `json:"no_machine_packages,omitempty"`
 }
 
+// CodeOtherVolume is the diagnostic code of a global npm folder on another
+// volume than the home directory. vet does not check its npm entry scripts.
+const CodeOtherVolume = "endpoint_other_volume"
+
+// otherVolume says that vet does not check the npm entry scripts of a
+// global npm folder on another volume than root.
+func otherVolume(dir, root string) *report.Diagnostic {
+	return &report.Diagnostic{
+		Level: report.DiagnosticWarning, Code: CodeOtherVolume, Component: Name,
+		Message: fmt.Sprintf("the global npm folder %s is on another volume than %s, so vet does not check its npm entry scripts", dir, root),
+	}
+}
+
 // CodePackageCap is the diagnostic code of a --projects folder that holds
 // more package files than vet reads.
 const CodePackageCap = "endpoint_package_cap"
@@ -137,7 +150,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 	root := fsRoot(homes[0])
 	a := plugin.Artifact{
 		Kind: plugin.ArtifactEndpoint, Label: "endpoint " + host, Key: Key(host),
-		Path: root, Root: os.DirFS(root),
+		Path: root, Root: s.volume(root, homes),
 	}
 	files := map[string]bool{}
 	for _, home := range homes {
@@ -175,7 +188,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		files[f] = true
 	}
 	for _, r := range outside {
-		log.Warnf("endpoint: %s is on another volume than %s, so vet does not check its npm entry scripts", r, root)
+		a.Diagnostics = append(a.Diagnostics, otherVolume(r, root))
 	}
 	projects, err := CheckProjects(homes[0], s.opts.Projects)
 	if err != nil {
@@ -298,13 +311,9 @@ func include(root string, files map[string]bool) []string {
 // each home directory, those that the variables of the process and the
 // commands on PATH name, and with --all-users those of the machine.
 func (s *Source) roots(homes []string) []packageRoot {
-	current := ""
-	if h, err := s.sys.Home(); err == nil {
-		current = realPath(h)
-	}
 	var out []packageRoot
-	for _, h := range homes {
-		out = append(out, homeRoots(s.sys.OS, userHome{path: h, current: realPath(h) == current}, s.getenv)...)
+	for _, h := range s.userHomes(homes) {
+		out = append(out, homeRoots(s.sys.OS, h, s.getenv)...)
 	}
 	out = append(out, envRoots(s.sys.OS, s.getenv)...)
 	out = append(out, pathRoots(s.sys.OS, s.getenv("PATH"))...)
@@ -312,6 +321,36 @@ func (s *Source) roots(homes []string) []packageRoot {
 		out = append(out, s.sys.machineRoots()...)
 	}
 	return dedupe(out)
+}
+
+// userHomes marks the home of the user that runs vet among the homes.
+func (s *Source) userHomes(homes []string) []userHome {
+	current := ""
+	if h, err := s.sys.Home(); err == nil {
+		current = realPath(h)
+	}
+	out := make([]userHome, 0, len(homes))
+	for _, h := range homes {
+		out = append(out, userHome{path: h, current: realPath(h) == current})
+	}
+	return out
+}
+
+// volume returns the file system of the artifact, from the volume root. A
+// file under the home of another user goes through the fence of that home.
+func (s *Source) volume(root string, homes []string) endpointFS {
+	v := endpointFS{plain: folderFS(root)}
+	for _, h := range s.userHomes(homes) {
+		if h.current {
+			continue
+		}
+		rel, err := filepath.Rel(root, h.path)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		v.fences = append(v.fences, fenceDir{prefix: filepath.ToSlash(rel), fs: fencedFS(h.path)})
+	}
+	return v
 }
 
 // npmEntryFiles returns the npm entry scripts of each global npm folder,

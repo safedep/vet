@@ -363,16 +363,11 @@ var npmrcVar = regexp.MustCompile(`\$\{([^}]+)\}`)
 // empty variable gives no prefix.
 func npmrcPrefix(goos string, h userHome, getenv func(string) string) string {
 	file := filepath.Join(h.path, ".npmrc")
-	g, done := folderFS(h.path), func() {}
+	g := folderFS(h.path)
 	if !h.current {
-		var err error
-		if g, done, err = fencedFS(h.path); err != nil {
-			log.Warnf("endpoint: %v", err)
-			return ""
-		}
+		g = fencedFS(h.path)
 	}
 	data, err := readFile(g, ".npmrc", maxConfigFile)
-	done()
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Warnf("endpoint: %s: %v", file, err)

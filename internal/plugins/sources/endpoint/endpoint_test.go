@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -549,6 +550,14 @@ func TestNPMEntryFilesOfAnotherVolume(t *testing.T) {
 	assert.Equal(t, []string{filepath.FromSlash("/d/node/node_modules")}, outside, "one line for each folder on another volume")
 }
 
+func TestOtherVolumeDiagnostic(t *testing.T) {
+	d := otherVolume(`D:\node\node_modules`, `C:\`)
+	assert.Equal(t, CodeOtherVolume, d.Code)
+	assert.Equal(t, report.DiagnosticWarning, d.Level)
+	assert.Contains(t, d.Message, `D:\node\node_modules`)
+	assert.Contains(t, d.Message, "does not check its npm entry scripts")
+}
+
 // TestAuditAllUsersReadsTheNPMRCOfEachHome expands the .npmrc of a second
 // home with that home, not with the home of the user that runs vet.
 func TestAuditAllUsersReadsTheNPMRCOfEachHome(t *testing.T) {
@@ -816,4 +825,54 @@ func TestAuditAllUsersKeepsTheEntryScriptsInTheHome(t *testing.T) {
 	}
 	assert.NotContains(t, a.Include, rel(cli))
 	assert.Contains(t, a.Include, rel(entry))
+}
+
+// TestAuditAllUsersFencesTheFilesAfterDiscovery reads a file of another
+// user through the Root of the artifact, which the engine and the controls
+// use. A file that the user swaps for a link out of the home after the
+// source found it gives nothing. A link inside the home works, and the
+// files of the current user follow each link.
+func TestAuditAllUsersFencesTheFilesAfterDiscovery(t *testing.T) {
+	sys, root, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "secret")
+	write(t, filepath.Join(alice, "mine.js"), "mine")
+	write(t, filepath.Join(alice, ".npmrc"), "prefix=${HOME}/.npm-custom\n")
+	npm := filepath.Join(alice, ".npm-custom", "lib", "node_modules", "npm")
+	cli, entry := filepath.Join(npm, "lib", "cli.js"), filepath.Join(npm, "bin", "npm-cli.js")
+	write(t, cli, "cli")
+	write(t, entry, "entry")
+	tasks := filepath.Join(alice, ".vscode", "tasks.json")
+	write(t, tasks, "{}")
+	rootCLI := filepath.Join(root, ".npm-global", "lib", "node_modules", "npm", "lib", "cli.js")
+	require.NoError(t, os.MkdirAll(filepath.Dir(rootCLI), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), rootCLI))
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	for _, f := range []string{cli, entry, tasks, rootCLI} {
+		require.Contains(t, a.Include, rel(f))
+	}
+
+	// The user swaps the files after the source found them.
+	for _, f := range []string{cli, tasks} {
+		require.NoError(t, os.Remove(f))
+		require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), f))
+	}
+	require.NoError(t, os.Remove(entry))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "mine.js"), entry))
+
+	for _, f := range []string{cli, tasks} {
+		_, err := fs.ReadFile(a.Root, rel(f))
+		assert.Error(t, err, "%s links out of the home of alice", f)
+	}
+	data, err := fs.ReadFile(a.Root, rel(entry))
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(data), "a link inside the home works")
+	data, err = fs.ReadFile(a.Root, rel(rootCLI))
+	require.NoError(t, err)
+	assert.Equal(t, "secret", string(data), "a file of the current user follows each link")
 }

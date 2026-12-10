@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -383,4 +385,39 @@ func TestSourceDiagnosticsReachTheReport(t *testing.T) {
 	assert.Equal(t, "endpoint_package_cap", diags[0].Code)
 	assert.Equal(t, "too many package files", diags[0].Message)
 	assert.Equal(t, 1, res.Scan.Trailer().Summary.Diagnostics)
+}
+
+// rootReader reports each manifest whose file, read through its Root,
+// holds want.
+type rootReader struct{ want string }
+
+func (c rootReader) Evaluate(_ context.Context, m *model.Manifest, _ plugin.State) ([]finding.Finding, error) {
+	data, err := fs.ReadFile(m.Root, m.Path)
+	if err != nil || !strings.Contains(string(data), c.want) {
+		return nil, err
+	}
+	return []finding.Finding{finding.ForPackage(finding.Meta{
+		ControlID: "test-root", Family: finding.FamilyMalware, Severity: finding.SeverityLow, Title: "read",
+	}, m.Path, m.Packages[0], finding.Key{})}, nil
+}
+
+// TestEndpointReadsThroughTheArtifactRoot reads the files of an endpoint
+// through the Root of the artifact, in the extraction and in the controls.
+// The endpoint source fences the files of another user there.
+func TestEndpointReadsThroughTheArtifactRoot(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil, Control{ID: "test-root", Plugin: rootReader{want: "left-pad"}})
+	disk := t.TempDir()
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: disk,
+		Root: fstest.MapFS{
+			"proj/package.json": {Data: []byte(`{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}`)},
+		},
+		Include: []string{"proj/package.json"},
+	}}
+	res := runScan(t, o)
+	p, err := res.Scan.Package(context.Background(), model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"))
+	require.NoError(t, err)
+	require.NotNil(t, p, "the extraction reads the Root, not the folder on disk")
+	assert.Equal(t, 1, res.Scan.Trailer().Summary.Findings, "the control reads the Root")
 }

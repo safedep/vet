@@ -22,7 +22,7 @@ reads the home directory.
 | VS Code, Cursor, Windsurf, Antigravity and VSCodium extensions, and the extensions of the VS Code and Cursor servers (`~/.vscode-server`, `~/.cursor-server`) on WSL, over Remote SSH and in a dev container | Packages of the `vscode` or `openvsx` ecosystem. The malware control checks them. |
 | Installed packages of the machine (see the table below) | One `endpoint` manifest for each folder, with the path of the folder. Every package control checks the packages. |
 | Agent and editor config files (`.vscode/tasks.json`, `.claude/settings.json`, MCP configs, the user tasks and settings of each editor) | Manifests that the agent configuration controls read. |
-| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) in each global npm folder of the table below | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. |
+| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) in each global npm folder of the table below, on the volume of the home directory | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. On Windows, a global npm folder on another volume, such as an `NPM_CONFIG_PREFIX` on `D:` with the home on `C:`, gives an `endpoint_other_volume` diagnostic, and vet does not check its entry scripts. |
 | With `--projects DIR`, the agent and editor configs, build configs, fonts and images, and scripts of the repositories under `DIR` | Manifests that the agent configuration and hidden-code controls read. |
 | With `--projects DIR --packages`, the lockfiles and manifests, or the installed packages, of the repositories under `DIR` | Manifests of kind `lockfile`, `manifest` or `installed`, with the path of the file in the repository. |
 
@@ -31,11 +31,13 @@ no command to find a folder. It reads each folder with the extractors of `vet sc
 installed`. A folder of Python distributions or of gems gives one manifest with the path of the
 folder. Each binary of a folder of Go or Rust binaries gives its own manifest with the path of the
 binary, so a finding names the binary. `endpoint.machine_packages: false` turns the packages of
-these folders off. vet still checks the npm entry scripts of each global npm folder.
+these folders off. vet still checks the npm entry scripts of each global npm folder. The project
+walk then does not leave these folders out, so `--projects ~ --packages installed` reads their
+packages as installed packages of the project folder.
 
 | Folder | Manifest | Where vet looks |
 | --- | --- | --- |
-| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. It skips a `PATH` folder in `node_modules`, such as the `node_modules/.bin` that npm puts on `PATH` for a script, and a command with another layout. |
+| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. It reads only an absolute `PATH` folder, and skips a relative one such as `bin`. It skips a `PATH` folder in `node_modules`, such as the `node_modules/.bin` that npm puts on `PATH` for a script, and a command with another layout. |
 | pip `--user`, and the Python that a Windows user installs | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` and `%LOCALAPPDATA%\Programs\Python\Python3*\Lib\site-packages` |
 | pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, `~\.local\pipx\venvs` and `%LOCALAPPDATA%\pipx\pipx\venvs`, and `PIPX_HOME` |
 | uv tools | `endpoint/uv-tool` | `~/.local/share/uv/tools`, Windows `%APPDATA%\uv\tools`, and `UV_TOOL_DIR` |
@@ -51,9 +53,13 @@ folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${U
 on Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives
 no folder. vet reads a folder of another user only when its real path is in the home directory of
 that user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
-another user. vet reads each file of such a folder, and the `.npmrc` of the user, through the home
-directory of the user: a link that stays in the home works, and a link out of it gives nothing. The
-folders of the user that runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
+another user. vet reads each file of a folder in the home of another user, the `.npmrc` of the user,
+and each file of the home that the engine and the controls read, such as an npm entry script or
+`.vscode/tasks.json`, through the home directory of the user: a link that stays in the home works,
+and a link out of it gives nothing, also when the user makes the link after vet found the file. A
+machine-wide npm folder that the `.npmrc` of another user names is not in the home: root owns it,
+and vet reads it with no fence, as it reads the machine-wide folders. The folders of the user that
+runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
 when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
@@ -92,7 +98,7 @@ the install folders (see below):
 
 | Value | vet also reads |
 | --- | --- |
-| none | Nothing. vet reads only the files of the controls, as above. A `package.json` with no lockfile next to it gives its declared packages. |
+| Not set (the default) | Nothing. vet reads only the files of the controls, as above. A `package.json` with no lockfile next to it gives its declared packages. |
 | `declared` | The lockfiles and the manifests. |
 | `installed` | The packages on disk: `node_modules`, Python `site-packages` and `dist-packages` (also in `.venv` and `venv`), Go binaries, installed gems and Rust binaries built with cargo-auditable. |
 | `all` | Both. The `installed-not-locked` control reports a package in `node_modules` that the npm lockfile of its repository does not list. |
@@ -111,8 +117,9 @@ over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet d
 another install folder of it.
 
 `--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
-reads every package of the repositories and makes no call to SafeDep for package data. The
-inventory sync stays on, and so do the local controls.
+reads every package of the repositories and makes no call to SafeDep for package data, unless the
+config file, the environment or a flag turns a lookup on again, such as
+`plugins.insights.enabled: true`. The inventory sync stays on, and so do the local controls.
 
 | Key | Value |
 | --- | --- |

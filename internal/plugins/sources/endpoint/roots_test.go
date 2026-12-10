@@ -324,9 +324,7 @@ func TestFencedFS(t *testing.T) {
 	write(t, filepath.Join(secret, "npmrc"), "prefix=out\n")
 	require.NoError(t, os.Symlink(filepath.Join("dotfiles", "npmrc"), filepath.Join(home, ".npmrc")))
 	require.NoError(t, os.Symlink(filepath.Join(secret, "npmrc"), filepath.Join(home, ".out")))
-	g, done, err := fencedFS(home)
-	require.NoError(t, err)
-	defer done()
+	g := fencedFS(home)
 
 	data, err := readFile(g, ".npmrc", maxConfigFile)
 	require.NoError(t, err)

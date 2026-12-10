@@ -39,12 +39,11 @@ func globalPackages(roots []packageRoot) []*model.Manifest {
 // installedPackages reads the package.json of each package directly under
 // a global npm folder.
 func installedPackages(r packageRoot) []*model.Package {
-	g, _, dir, done, err := rootFS(r)
+	g, _, dir, err := rootFS(r)
 	if err != nil {
 		log.Warnf("endpoint: %v", err)
 		return nil
 	}
-	defer done()
 	g = g.sub(dir)
 	entries, err := fs.ReadDir(g, ".")
 	if err != nil {
@@ -103,12 +102,11 @@ func installedPackages(r packageRoot) []*model.Package {
 // device, and it keeps a folder of another user fenced.
 func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot) []*model.Manifest {
 	kr := kindReaders[r.kind]
-	g, base, dir, done, err := rootFS(r)
+	g, base, dir, err := rootFS(r)
 	if err != nil {
 		log.Warnf("endpoint: %v", err)
 		return nil
 	}
-	defer done()
 	g = g.withLimit(kr.maxSize)
 	folder := &model.Manifest{
 		ID: model.ManifestID(r.path, string(r.kind)), Path: r.path, Kind: model.ManifestKindEndpoint,

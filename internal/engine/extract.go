@@ -102,7 +102,7 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 	if err != nil {
 		return err
 	}
-	fsys, err := scalibr.FileSystem(a.Path, a.Root)
+	fsys, err := artifactFS(a)
 	if err != nil {
 		return err
 	}
@@ -150,6 +150,17 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 		return r.commitRemoved(ctx, a, d.base.removed(d.seen))
 	}
 	return nil
+}
+
+// artifactFS returns the file system that the engine reads an artifact
+// from. An endpoint reads each file through its Root, which keeps a file
+// under the home of another user inside that home. The other artifacts on
+// disk read their folder.
+func artifactFS(a plugin.Artifact) (fs.FS, error) {
+	if a.Kind == plugin.ArtifactEndpoint && a.Root != nil {
+		return scalibr.FileSystem("", a.Root)
+	}
+	return scalibr.FileSystem(a.Path, a.Root)
 }
 
 // delta is the state of pull request mode during the walk.

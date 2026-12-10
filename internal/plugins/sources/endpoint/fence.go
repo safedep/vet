@@ -40,51 +40,56 @@ func folderFS(dir string) guardedFS {
 // fencedFS returns a guarded file system of a folder of another user.
 // os.Root keeps each open and each link inside the folder, so a link of
 // the user cannot make root read a file of another user. A link inside the
-// folder works.
+// folder works. Each call opens the folder again, so the file system needs
+// no close and works for the whole scan.
 //
 // os.Root refuses a link with an absolute target, also one that stays in
 // the folder. For such a name, vet resolves the links, and opens the real
 // path through os.Root again when it is in the folder. os.Root checks that
 // open, so a link that changes between the two steps cannot leave the
 // folder.
-func fencedFS(dir string) (guardedFS, func(), error) {
-	r, err := os.OpenRoot(dir)
-	if err != nil {
-		return guardedFS{}, nil, err
-	}
-	real := realPath(dir)
+func fencedFS(dir string) guardedFS {
 	inside := func(name string) (string, bool) {
 		target, err := filepath.EvalSymlinks(filepath.Join(dir, filepath.FromSlash(name)))
 		if err != nil {
 			return "", false
 		}
-		rel, err := filepath.Rel(real, target)
+		rel, err := filepath.Rel(realPath(dir), target)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 			return "", false
 		}
 		return rel, true
 	}
-	g := guardedFS{
-		open: func(name string, flag int) (*os.File, error) {
-			f, err := r.OpenFile(name, flag, 0)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				if rel, ok := inside(name); ok {
-					return r.OpenFile(rel, flag, 0)
-				}
+	withRoot := func(fn func(r *os.Root, name string) error, name string) error {
+		r, err := os.OpenRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer closeQuiet(r)
+		err = fn(r, name)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if rel, ok := inside(name); ok {
+				return fn(r, rel)
 			}
+		}
+		return err
+	}
+	return guardedFS{
+		open: func(name string, flag int) (f *os.File, err error) {
+			err = withRoot(func(r *os.Root, n string) (err error) {
+				f, err = r.OpenFile(n, flag, 0)
+				return err
+			}, name)
 			return f, err
 		},
-		stat: func(name string) (fs.FileInfo, error) {
-			info, err := r.Stat(name)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				if rel, ok := inside(name); ok {
-					return r.Stat(rel)
-				}
-			}
+		stat: func(name string) (info fs.FileInfo, err error) {
+			err = withRoot(func(r *os.Root, n string) (err error) {
+				info, err = r.Stat(n)
+				return err
+			}, name)
 			return info, err
 		},
 	}
-	return g, func() { closeQuiet(r) }, nil
 }
 
 func closeQuiet(c io.Closer) {
@@ -97,21 +102,17 @@ func closeQuiet(c io.Closer) {
 // packages, the folder on disk that its names start from, and the name of
 // the folder in it. A folder of another user is fenced to the home
 // directory of the user.
-func rootFS(r packageRoot) (g guardedFS, base, dir string, done func(), err error) {
+func rootFS(r packageRoot) (g guardedFS, base, dir string, err error) {
 	base, target := fsRoot(r.path), r.path
-	g, done = folderFS(base), func() {}
+	g = folderFS(base)
 	if r.fence != "" {
-		if g, done, err = fencedFS(r.fence); err != nil {
-			return guardedFS{}, "", "", nil, err
-		}
-		base, target = r.fence, realPath(r.path)
+		g, base, target = fencedFS(r.fence), r.fence, realPath(r.path)
 	}
 	rel, err := filepath.Rel(realPathIf(r.fence != "", base), target)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		done()
-		return guardedFS{}, "", "", nil, fmt.Errorf("%s is outside %s", r.path, base)
+		return guardedFS{}, "", "", fmt.Errorf("%s is outside %s", r.path, base)
 	}
-	return g, base, filepath.ToSlash(rel), done, nil
+	return g, base, filepath.ToSlash(rel), nil
 }
 
 // realPathIf returns the real path of p when real is true, else p.
@@ -158,7 +159,9 @@ func (g guardedFS) Open(name string) (fs.File, error) {
 	case !info.Mode().IsRegular():
 		err = &fs.PathError{Op: "open", Path: name, Err: errNotRegular}
 	case g.limit > 0 && info.Size() > g.limit:
-		err = &fs.PathError{Op: "open", Path: name, Err: fmt.Errorf("the file has more than %d bytes", g.limit)}
+		err = &fs.PathError{Op: "open", Path: name, Err: tooLarge(g.limit)}
+	case g.limit > 0:
+		return &limitedFile{f: f, name: name, limit: g.limit}, nil
 	default:
 		return f, nil
 	}
@@ -213,4 +216,112 @@ func readFile(g guardedFS, name string, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("%s has more than %d bytes", name, limit)
 	}
 	return data, nil
+}
+
+// tooLarge is the error of a file over a cap.
+func tooLarge(limit int64) error { return fmt.Errorf("the file has more than %d bytes", limit) }
+
+// limitedFile is a regular file that gives at most limit bytes. A file can
+// grow after the check of its size, so a read past the cap returns an
+// error, never part of the file with no error. It keeps the io.ReaderAt and
+// io.Seeker of the file, which the extractors use.
+type limitedFile struct {
+	f     *os.File
+	name  string
+	limit int64
+	off   int64
+}
+
+func (l *limitedFile) Stat() (fs.FileInfo, error) { return l.f.Stat() }
+func (l *limitedFile) Close() error               { return l.f.Close() }
+
+func (l *limitedFile) grew() error {
+	return &fs.PathError{Op: "read", Path: l.name, Err: tooLarge(l.limit)}
+}
+
+// Read reads up to one byte past the cap, to find a file that grew.
+func (l *limitedFile) Read(p []byte) (int, error) {
+	if l.off > l.limit {
+		return 0, l.grew()
+	}
+	if room := l.limit + 1 - l.off; int64(len(p)) > room {
+		p = p[:room]
+	}
+	n, err := l.f.Read(p)
+	l.off += int64(n)
+	if l.off > l.limit {
+		return n - int(l.off-l.limit), l.grew()
+	}
+	return n, err
+}
+
+// ReadAt reads up to one byte past the cap, to find a file that grew.
+func (l *limitedFile) ReadAt(p []byte, off int64) (int, error) {
+	if off > l.limit {
+		return 0, l.grew()
+	}
+	q := p
+	if room := l.limit + 1 - off; int64(len(q)) > room {
+		q = q[:room]
+	}
+	n, err := l.f.ReadAt(q, off)
+	if off+int64(n) > l.limit {
+		return int(l.limit - off), l.grew()
+	}
+	if n < len(p) && err == nil {
+		err = io.EOF
+	}
+	return n, err
+}
+
+func (l *limitedFile) Seek(offset int64, whence int) (int64, error) {
+	pos, err := l.f.Seek(offset, whence)
+	if err == nil {
+		l.off = pos
+	}
+	return pos, err
+}
+
+// endpointFS is the file system of an endpoint artifact, with names from
+// the root of the volume. A file under the home of another user goes
+// through the fence of that home. The engine and the controls read each
+// file of the audit through it, so a file that a user swaps for a link
+// after the source found it gives nothing out of the home. A file of the
+// user that runs vet follows each link, as before.
+type endpointFS struct {
+	plain  guardedFS
+	fences []fenceDir
+}
+
+// fenceDir is the fence of one home, by its name from the volume root.
+type fenceDir struct {
+	prefix string
+	fs     guardedFS
+}
+
+func (e endpointFS) pick(name string) (guardedFS, string) {
+	for _, f := range e.fences {
+		if name == f.prefix {
+			return f.fs, "."
+		}
+		if rest, ok := strings.CutPrefix(name, f.prefix+"/"); ok {
+			return f.fs, rest
+		}
+	}
+	return e.plain, name
+}
+
+func (e endpointFS) Open(name string) (fs.File, error) {
+	g, rest := e.pick(name)
+	return g.Open(rest)
+}
+
+func (e endpointFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	g, rest := e.pick(name)
+	return g.ReadDir(rest)
+}
+
+func (e endpointFS) Stat(name string) (fs.FileInfo, error) {
+	g, rest := e.pick(name)
+	return g.Stat(rest)
 }
