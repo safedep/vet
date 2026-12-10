@@ -110,14 +110,13 @@ the wrong package. Move the code. Do not change the rule to make the test pass.
 
 ## Commits
 
-On the `v2` branch, start the subject with the Linear issue id in square brackets, as in
-`[FOU-424] Send the endpoint inventory to SafeDep Cloud`. The Linear project "vet v2: production"
-holds the backlog and the status. A docs-only change adds `docs:` after the id. The body says what
-was wrong and why the change fixes it.
+Write the subject as one short sentence in the imperative, as in `Send the endpoint inventory to
+SafeDep Cloud`. A docs-only change starts with `docs:`. The body says what was wrong and why the
+change fixes it. A commit or a pull request does not need a Linear issue id.
 
-The commits of the first implementation start with a task id of the vet v2 plan, as in `[2b.6]`.
-The plan, with the decisions and the gap table, is `docs/specs/2026-10-02-vet-v2-plan.md` in
-`safedep/control-tower`.
+Older commits start with a Linear issue id, as in `[FOU-424]`, or with a task id of the vet v2 plan,
+as in `[2b.6]`. The plan, with the decisions and the gap table, is
+`docs/specs/2026-10-02-vet-v2-plan.md` in `safedep/control-tower`.
 
 ## Writing
 
