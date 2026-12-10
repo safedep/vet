@@ -854,6 +854,12 @@
   tier: P1
   guarantee: "In a CI job with a workload identity, vet doctor runs the exchange and names the tenant. A refused exchange fails one check that names the tenant and the reason, and doctor skips the endpoint checks."
   labels: [doctor, credentials]
+- id: health/doctor/user-cloud-file
+  title: "doctor: a user cloud file that vet cannot read"
+  category: health
+  tier: P1
+  guarantee: "When vet needs the user cloud file of the SafeDep CLI and cannot read it, vet doctor exits 1 and fails the credentials check. The check names the file and gives the fix of the file, and it holds no text of the file. With SAFEDEP_API_KEY and SAFEDEP_TENANT_ID set, vet does not need the file, and the check passes."
+  labels: [doctor, credentials]
 - id: health/doctor/release-same-major
   title: "doctor: release of the same major version"
   category: health

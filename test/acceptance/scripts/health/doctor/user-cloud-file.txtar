@@ -1,0 +1,29 @@
+# vet doctor fails the credentials check when vet needs the user cloud file
+# of the SafeDep CLI and cannot read it. The check names the file and gives
+# the fix of the file, not the fix of a half credential. It holds no text
+# of the file. An empty cloud.keychain_file lets vet read the files of the
+# SafeDep CLI. The archive puts the user cloud file in the config folder of
+# each OS.
+env VET_CLOUD_KEYCHAIN_FILE=
+execexit 1 vet doctor --mode plain -o plain
+stdout '^\[ERR\]\s+credentials\s+vet cannot find the SafeDep credential, because the user cloud file is not valid: .*safedep.cloud\.yml: cloud\.key_storage is not "keychain" or "file"$'
+stdout '^\s+> The SafeDep CLI writes the user cloud file\. Set cloud\.key_storage in it to keychain or file, or remove the file\.'
+! stdout 'Set both SAFEDEP_API_KEY and SAFEDEP_TENANT_ID'
+! stdout sk_pasted_secret
+
+# With the key in the environment, vet does not need the file, and the
+# check passes.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+exec vet doctor --mode plain -o plain
+stdout '^\[OK\]\s+credentials\s+tenant acme.safedep.io from the environment'
+
+-- home/.config/safedep/cloud.yml --
+cloud:
+  key_storage: sk_pasted_secret
+-- home/Library/Application Support/safedep/cloud.yml --
+cloud:
+  key_storage: sk_pasted_secret
+-- home/AppData/Roaming/safedep/cloud.yml --
+cloud:
+  key_storage: sk_pasted_secret
