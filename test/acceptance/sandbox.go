@@ -46,6 +46,11 @@ func Sandbox(env *testscript.Env) error {
 	return nil
 }
 
+// systemDirs are the system folders of a Unix host. vet runs tools from
+// them: on macOS it reads the machine id with /usr/sbin/ioreg. They hold no
+// node or go of a user.
+var systemDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+
 // scriptTools are the host commands that the scripts run, other than vet.
 var scriptTools = []string{"git", "sh", "bash", "docker", "jq"}
 
@@ -70,7 +75,7 @@ func SandboxPath(binDir, toolsDir, host string) (string, error) {
 			return "", err
 		}
 	}
-	return strings.Join([]string{binDir, toolsDir, "/usr/bin", "/bin"}, sep), nil
+	return strings.Join(append([]string{binDir, toolsDir}, systemDirs...), sep), nil
 }
 
 // vetBinary is the path of the vet binary under test.

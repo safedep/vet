@@ -27,7 +27,7 @@ func TestSandboxPathLeavesOutTheHostFolders(t *testing.T) {
 	path, err := SandboxPath(bin, tools, host)
 	require.NoError(t, err)
 	dirs := strings.Split(path, string(os.PathListSeparator))
-	assert.Equal(t, []string{bin, tools, "/usr/bin", "/bin"}, dirs)
+	assert.Equal(t, []string{bin, tools, "/usr/bin", "/bin", "/usr/sbin", "/sbin"}, dirs, "vet runs ioreg from /usr/sbin to name a macOS endpoint")
 	target, err := os.Readlink(filepath.Join(tools, "git"))
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(host, "git"), target, "a script runs the git of the host")
