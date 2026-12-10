@@ -58,10 +58,11 @@ and each file of the home that the engine and the controls read, such as an npm 
 `.vscode/tasks.json`, through the home directory of the user: a link that stays in the home works,
 and a link out of it gives nothing, also when the user makes the link after vet found the file. The
 fence also applies when `--projects` names a folder of the home by a link from outside it. A file
-that the fence refuses gives an `extract_failed` diagnostic, and the audit reads the other files. A
-machine-wide npm folder that the `.npmrc` of another user names is not in the home. vet reads it
-with no fence, as it reads the machine-wide folders. Root does not always own such a folder: on
-macOS, Homebrew gives `/usr/local` to a user. A user who can write to the folder can make root
+that the engine reads and that the fence refuses gives an `extract_failed` diagnostic, and the audit
+reads the other files. An `.npmrc` of another user that the fence refuses gives no prefix and a log
+warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or a link of another user
+names is not in the home. vet reads it by its real path with no fence, as it reads the
+machine-wide folders. Root does not always own such a folder: on macOS, Homebrew gives `/usr/local` to a user. A user who can write to the folder can make root
 read a file through a link in it. The folders of the user that
 runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
 when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
@@ -121,9 +122,12 @@ over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet d
 another install folder of it.
 
 `--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
-reads every package of the repositories and makes no call to SafeDep for package data, unless a
-config file (the user file or the managed file), the environment or a flag turns a lookup on again, such as
-`plugins.insights.enabled: true`. The inventory sync stays on, and so do the local controls.
+sets `endpoint.packages: all`, so the audit reads every package of the repositories. `--packages`, a
+config file (the user file or the managed file) or the environment can set another value. The preset
+makes no call to SafeDep for package data, unless a config file, the environment or a flag turns a
+lookup on again, such as `plugins.insights.enabled: true`. The inventory sync stays on, and so do
+the local controls. With `plugins.tenant-policy.enabled: true`, vet also reads the policy of the
+tenant from SafeDep Cloud, as in `vet scan --preset cbom`.
 
 | Key | Value |
 | --- | --- |

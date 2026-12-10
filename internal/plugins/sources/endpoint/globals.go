@@ -21,10 +21,13 @@ import (
 
 // globalPackages returns one manifest for each global package directory
 // that exists. Each package is a direct npm package.
-func globalPackages(roots []packageRoot) []*model.Manifest {
+func globalPackages(ctx context.Context, roots []packageRoot) ([]*model.Manifest, error) {
 	var out []*model.Manifest
 	for _, r := range roots {
-		pkgs := installedPackages(r)
+		pkgs, err := installedPackages(ctx, r)
+		if err != nil {
+			return nil, err
+		}
 		if len(pkgs) == 0 {
 			continue
 		}
@@ -33,21 +36,24 @@ func globalPackages(roots []packageRoot) []*model.Manifest {
 			Kind: model.ManifestKindEndpoint, Extractor: string(npmGlobal), Packages: pkgs,
 		})
 	}
-	return out
+	return out, nil
 }
 
 // installedPackages reads the package.json of each package directly under
 // a global npm folder.
-func installedPackages(r packageRoot) []*model.Package {
+func installedPackages(ctx context.Context, r packageRoot) ([]*model.Package, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	g, _, dir, err := rootFS(r)
 	if err != nil {
 		log.Warnf("endpoint: %v", err)
-		return nil
+		return nil, nil
 	}
 	g = g.sub(dir)
 	entries, err := fs.ReadDir(g, ".")
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var dirs []string
 	for _, e := range entries {
@@ -69,6 +75,9 @@ func installedPackages(r packageRoot) []*model.Package {
 	sort.Strings(dirs)
 	var out []*model.Package
 	for _, d := range dirs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		b, err := readFile(g, path.Join(d, "package.json"), maxConfigFile)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
@@ -91,7 +100,7 @@ func installedPackages(r packageRoot) []*model.Package {
 		}
 		out = append(out, &model.Package{ID: id, Direct: true})
 	}
-	return out
+	return out, nil
 }
 
 // rootPackages reads a folder of installed packages with the installed

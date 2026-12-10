@@ -937,3 +937,28 @@ func TestAuditProjectsSkipsAMachineFolderThatItStartsIn(t *testing.T) {
 		})
 	}
 }
+
+// TestAuditProjectsReadsNoPackageFileOfACacheThatItStartsIn reads only the
+// files of the controls when --projects names a package cache, by its name
+// or by a link to it.
+func TestAuditProjectsReadsNoPackageFileOfACacheThatItStartsIn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	for _, link := range []bool{false, true} {
+		t.Run(fmt.Sprintf("link %v", link), func(t *testing.T) {
+			home := machineHome(t, "review")
+			cache := filepath.Join(home, ".cache")
+			for _, f := range []string{"x/requirements.txt", "x/package-lock.json", "x/next.config.mjs"} {
+				write(t, filepath.Join(cache, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+			}
+			dir := cache
+			if link {
+				dir = filepath.Join(home, "cached")
+				require.NoError(t, os.Symlink(cache, dir))
+			}
+			a := artifactOf(t, New(Options{Projects: []string{dir}, Packages: model.PackagesDeclared}, fakeSystem(home)))
+			assert.Equal(t, []string{"x/next.config.mjs"}, includeUnder(t, a, dir))
+		})
+	}
+}

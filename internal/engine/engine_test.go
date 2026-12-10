@@ -422,6 +422,41 @@ func TestEndpointReadsThroughTheArtifactRoot(t *testing.T) {
 	assert.Equal(t, 1, res.Scan.Trailer().Summary.Findings, "the control reads the Root")
 }
 
+// cancelingRoot is the Root of an endpoint. Its Stat ends the scan and
+// refuses the file.
+type cancelingRoot struct {
+	fstest.MapFS
+	cancel context.CancelFunc
+	stats  *int
+}
+
+func (c cancelingRoot) Stat(string) (fs.FileInfo, error) {
+	*c.stats++
+	c.cancel()
+	return nil, fs.ErrPermission
+}
+
+// TestEndpointStopsWhenTheScanEnds stops the walk of the endpoint files when
+// the scan ends, also when the Root refuses each file.
+func TestEndpointStopsWhenTheScanEnds(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stats := 0
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: t.TempDir(),
+		Root:    cancelingRoot{MapFS: fstest.MapFS{}, cancel: cancel, stats: &stats},
+		Include: []string{"a.json", "b.json", "c.json"},
+	}}
+	res, err := Run(ctx, o)
+	if res != nil && res.Scan != nil {
+		assert.NoError(t, res.Scan.Close())
+	}
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, stats, "the walk reads no file after the scan ends")
+}
+
 // TestEndpointSkipsAFileThatTheRootRefuses reads the other files of an
 // endpoint when its Root refuses one, as the fence of a home does for a
 // link out of the home. The report gives a diagnostic for that file.

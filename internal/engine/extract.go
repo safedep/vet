@@ -132,6 +132,9 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 
 	if len(a.Include) > 0 {
 		for _, rel := range a.Include {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			info, err := fs.Stat(fsys, rel)
 			if err != nil {
 				if a.Kind != plugin.ArtifactEndpoint {

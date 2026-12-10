@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -322,13 +323,46 @@ func (e endpointFS) pick(name string) (guardedFS, string) {
 		if len(f.prefix) <= best {
 			continue
 		}
-		if name == f.prefix {
-			g, rest, best = f.fs, ".", len(f.prefix)
-		} else if r, ok := strings.CutPrefix(name, f.prefix+"/"); ok {
+		if r, ok := cutName(name, f.prefix); ok {
 			g, rest, best = f.fs, r, len(f.prefix)
 		}
 	}
 	return g, rest
+}
+
+// foldCase matches the names of the artifact with no regard to case, as
+// filepath.Rel and the file system of Windows do. It is a variable for the
+// tests.
+var foldCase = runtime.GOOS == "windows"
+
+// sameName reports two names that are equal under the rule of foldCase.
+func sameName(a, b string) bool {
+	if foldCase {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// cutName returns the name under prefix, or "." for prefix itself, when
+// each folder of prefix matches name under the rule of foldCase. pick and
+// bind both use it, so that a name that bind finds under a fence goes
+// through that fence.
+func cutName(name, prefix string) (string, bool) {
+	rest, more := name, true
+	for part := range strings.SplitSeq(prefix, "/") {
+		if !more {
+			return "", false
+		}
+		var head string
+		head, rest, more = strings.Cut(rest, "/")
+		if !sameName(head, part) {
+			return "", false
+		}
+	}
+	if !more {
+		return ".", true
+	}
+	return rest, true
 }
 
 // bind fences the folder real, that the audit reads under the name dir,
@@ -337,8 +371,10 @@ func (e endpointFS) pick(name string) (guardedFS, string) {
 // engine reads the files under dir through the plain file system, and a
 // link of the user could make root read a file out of the home.
 func (e *endpointFS) bind(root, dir, real string) error {
+	name, inRoot := relUnder(root, dir)
+	name = filepath.ToSlash(name)
 	for _, f := range e.fences {
-		if _, ok := relUnder(f.home, dir); ok && f.home != "" {
+		if _, ok := cutName(name, f.prefix); ok && inRoot && f.home != "" {
 			return nil
 		}
 	}
@@ -350,11 +386,10 @@ func (e *endpointFS) bind(root, dir, real string) error {
 		if !ok {
 			continue
 		}
-		name, ok := relUnder(root, dir)
-		if !ok {
+		if !inRoot {
 			return fmt.Errorf("endpoint: %s is outside %s", dir, root)
 		}
-		e.fences = append(e.fences, fenceDir{prefix: filepath.ToSlash(name), fs: fencedFS(f.home).sub(filepath.ToSlash(rel))})
+		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.home).sub(filepath.ToSlash(rel))})
 		return nil
 	}
 	return nil
@@ -369,8 +404,14 @@ func relUnder(base, p string) (string, bool) {
 	return rel, true
 }
 
+// Open opens a file. It caps a package.json at maxConfigFile at the open,
+// as the reader of the global npm folders does, so a file that grows after
+// the source found it gets the cap too.
 func (e endpointFS) Open(name string) (fs.File, error) {
 	g, rest := e.pick(name)
+	if sameName(path.Base(name), "package.json") {
+		g = g.withLimit(maxConfigFile)
+	}
 	return g.Open(rest)
 }
 

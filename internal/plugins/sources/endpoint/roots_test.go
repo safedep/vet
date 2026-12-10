@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -159,7 +160,7 @@ func TestPathRoots(t *testing.T) {
 		"usr/local/bin", "usr/local/lib/node_modules",
 		"brew/bin", "brew/lib/node_modules", "brew/Cellar/node/22/bin", "brew/Cellar/node/22/lib/node_modules",
 		"win/nodejs/node_modules", "win/roaming/npm/node_modules",
-		"empty/bin",
+		"empty/bin", "dirnode/bin/node", "dirnode/lib/node_modules",
 	)
 	write(t, filepath.Join(base, "opt/node22/bin/node"), "ELF")
 	write(t, filepath.Join(base, "opt/node22/lib/node_modules/npm/bin/npm-cli.js"), "x")
@@ -196,6 +197,7 @@ func TestPathRoots(t *testing.T) {
 			"endpoint/npm-global win/roaming/npm/node_modules",
 		}},
 		{"no global folder", "linux", at("empty/bin"), []string{}},
+		{"a folder in place of the command", "linux", at("dirnode/bin"), []string{}},
 		{"a relative entry is not read", "linux", "bin", []string{}},
 	}
 	for _, tc := range cases {
@@ -220,6 +222,7 @@ func TestNPMRCPrefix(t *testing.T) {
 		{"comment", "# prefix=ABS/opt/npm\n; prefix=ABS/opt/other\n", nil, ""},
 		{"relative", "prefix=npm\n", nil, ""},
 		{"last wins", "prefix=ABS/a\nprefix=ABS/b\n", nil, "ABS/b"},
+		{"a long line", "prefix=ABS/a\n_authToken=" + strings.Repeat("x", 512<<10) + "\nprefix=ABS/b\n", nil, "ABS/b"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -360,6 +363,51 @@ func TestHomeRootsOfAnotherUserStayInTheHome(t *testing.T) {
 
 	write(t, filepath.Join(alice, ".npmrc"), "prefix=~/.mine\n")
 	assert.Equal(t, []string{"endpoint/npm-global alice/.mine/lib/node_modules"}, relRoots(t, base, homeRoots("linux", userHome{path: alice}, noEnv)))
+}
+
+// TestHomeRootsOfAnotherUserKeepTheRealPathOfASystemFolder keeps a folder
+// of another user that links to a machine-wide npm folder by its real path.
+// A link that the user changes after the check then cannot move the read.
+func TestHomeRootsOfAnotherUserKeepTheRealPathOfASystemFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	base := t.TempDir()
+	pf, alice, private := filepath.Join(base, "pf"), filepath.Join(base, "alice"), filepath.Join(base, "private")
+	system := filepath.Join(pf, "nodejs", "node_modules")
+	write(t, filepath.Join(system, "sys", "package.json"), `{"name": "sys", "version": "1.0.0"}`)
+	write(t, filepath.Join(private, "secret", "package.json"), `{"name": "secret", "version": "1.0.0"}`)
+	alias := filepath.Join(alice, "AppData", "Roaming", "npm", "node_modules")
+	require.NoError(t, os.MkdirAll(filepath.Dir(alias), 0o700))
+	require.NoError(t, os.Symlink(system, alias))
+
+	roots := homeRoots("windows", userHome{path: alice}, envOf(map[string]string{"ProgramFiles": pf}))
+	require.Len(t, roots, 1)
+	assert.Equal(t, realPath(system), roots[0].path, "vet reads the machine-wide folder by its real path")
+	assert.Empty(t, roots[0].fence)
+
+	require.NoError(t, os.Remove(alias))
+	require.NoError(t, os.Symlink(private, alias))
+	ms, err := machinePackages(context.Background(), roots)
+	require.NoError(t, err)
+	var names []string
+	for _, m := range ms {
+		for _, p := range m.Packages {
+			names = append(names, p.ID.RawName())
+		}
+	}
+	assert.Equal(t, []string{"sys"}, names, "a link that alice changes after the check takes no read")
+}
+
+// TestMachinePackagesStopsWhenTheAuditEnds returns the error of an audit
+// that ends while vet reads the global npm folders.
+func TestMachinePackagesStopsWhenTheAuditEnds(t *testing.T) {
+	home := machineHome(t, "review")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ms, err := machinePackages(ctx, []packageRoot{{kind: npmGlobal, path: filepath.Join(home, ".npm-global", "lib", "node_modules")}})
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, ms)
 }
 
 // TestHomeRootsWithAGlobCharacter reads the folders of a home directory

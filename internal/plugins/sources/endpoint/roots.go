@@ -202,11 +202,17 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 	}
 	kept := out[:0]
 	for _, r := range out {
+		real, err := filepath.EvalSymlinks(r.path)
 		switch {
-		case within(r.path, allowed[:1]):
+		case err != nil:
+			log.Warnf("endpoint: %s: %v", r.path, err)
+		case withinReal(real, allowed[:1]):
 			r.fence = h.path
 			kept = append(kept, r)
-		case within(r.path, allowed[1:]):
+		case withinReal(real, allowed[1:]):
+			// vet keeps the real path. A link of the user that changes
+			// after the check then cannot move the read.
+			r.path = real
 			kept = append(kept, r)
 		default:
 			log.Warnf("endpoint: %s is outside the home directory %s, so vet does not read it", r.path, h.path)
@@ -219,9 +225,12 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 // of the folders.
 func within(p string, folders []string) bool {
 	real, err := filepath.EvalSymlinks(p)
-	if err != nil {
-		return false
-	}
+	return err == nil && withinReal(real, folders)
+}
+
+// withinReal reports a real path that is under the real path of one of the
+// folders.
+func withinReal(real string, folders []string) bool {
 	for _, f := range folders {
 		base, err := filepath.EvalSymlinks(f)
 		if err != nil {
@@ -296,7 +305,7 @@ func pathRoots(goos, list string) []packageRoot {
 		}
 		for _, name := range names {
 			bin := filepath.Join(dir, name)
-			if _, err := os.Stat(bin); err != nil {
+			if info, err := os.Stat(bin); err != nil || !info.Mode().IsRegular() {
 				continue
 			}
 			paths := []string{bin}
@@ -375,6 +384,7 @@ func npmrcPrefix(goos string, h userHome, getenv func(string) string) string {
 	}
 	var prefix string
 	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(nil, maxConfigFile+1)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
@@ -386,7 +396,8 @@ func npmrcPrefix(goos string, h userHome, getenv func(string) string) string {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		log.Debugf("endpoint: read %s: %v", file, err)
+		log.Warnf("endpoint: read %s: %v", file, err)
+		return ""
 	}
 	vars := func(name string) string {
 		switch {

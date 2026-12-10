@@ -400,7 +400,11 @@ func machinePackages(ctx context.Context, roots []packageRoot) ([]*model.Manifes
 			return nil, ctx.Err()
 		}
 	}
-	return append(out, globalPackages(npm)...), nil
+	ms, err := globalPackages(ctx, npm)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, ms...), nil
 }
 
 // projectSkipDirs are the folders that hold no file of the project itself,
@@ -518,7 +522,7 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 		}
 		return stack[len(stack)-1].s
 	}
-	if w.machine[filepath.Clean(dir)] || w.machine[real] {
+	if w.machine[filepath.Clean(dir)] || w.machine[real] || packageCache(dir) || packageCache(real) {
 		at.packages = false
 	}
 	if err := w.vol.bind(w.root, dir, real); err != nil {
