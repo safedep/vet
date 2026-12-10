@@ -54,11 +54,12 @@ func userCloudFileError(err error) error {
 		WithMsg(msg)
 }
 
-// userCloudFileDetail returns the path of the user cloud file and the
-// reason that dry gives. The error of the resolver puts the steps of dry in
-// front of that reason, and the user does not need them. dry never quotes
-// the file in the reason, because the file can hold a pasted secret, and
-// the message goes to CI logs and to the JSON of vet auth status.
+// userCloudFileDetail returns the reason that dry gives for a user cloud
+// file that is not valid. The reason names the path of the file. The error
+// of the resolver puts the steps of dry in front of that reason, and the
+// user does not need them. dry never quotes the file in the reason, because
+// the file can hold a pasted secret, and the message goes to CI logs and to
+// the JSON of vet auth status.
 func userCloudFileDetail(err error) string {
 	if _, detail, ok := strings.Cut(err.Error(), cloud.ErrInvalidUserCloudFile.Error()+": "); ok {
 		return detail

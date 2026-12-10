@@ -74,6 +74,8 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 		wantCode  string
 		// wantReason is the end of the message of a user cloud file error.
 		wantReason string
+		// wantKeyFilePath says that the message names the key file.
+		wantKeyFilePath bool
 	}{
 		{
 			name:      "key storage file reads the key file of the SafeDep CLI",
@@ -122,6 +124,11 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeUserCloudFile,
 		},
 		{
+			name:      "a key storage of the wrong type is not in the error",
+			cloudFile: "cloud:\n  key_storage: [sk_pasted_secret]\n",
+			wantCode:  CodeUserCloudFile,
+		},
+		{
 			name:      "a merge alias that names a part of the file is not in the error",
 			cloudFile: "<<: *sk_pasted_secret\ncloud:\n  key_storage: file\n",
 			wantCode:  CodeUserCloudFile,
@@ -138,10 +145,11 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeKeyFile,
 		},
 		{
-			name:      "a key file with a null secret stops the run",
-			cloudFile: "cloud:\n  key_storage: file\n",
-			keyFile:   `{"version": 1, "secrets": {"default/api_key": null, "ci/api_key": {"Value": "sk_pasted_secret"}}}`,
-			wantCode:  CodeKeyFile,
+			name:            "a key file with a null secret stops the run",
+			cloudFile:       "cloud:\n  key_storage: file\n",
+			keyFile:         `{"version": 1, "secrets": {"default/api_key": null, "ci/api_key": {"Value": "sk_pasted_secret"}}}`,
+			wantCode:        CodeKeyFile,
+			wantKeyFilePath: true,
 		},
 		{
 			name:      "a key file that vet cannot read stops the run",
@@ -190,6 +198,9 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 					assert.Contains(t, ue.HumanError(), "the user cloud file is not valid: "+files.cloudFile+tc.wantReason)
 					assert.Equal(t, HelpUserCloudFile, ue.Help())
 					assert.ErrorIs(t, err, cloud.ErrInvalidUserCloudFile)
+				}
+				if tc.wantKeyFilePath {
+					assert.Contains(t, ue.HumanError(), files.keyFile, "the error names the key file")
 				}
 				return
 			}
