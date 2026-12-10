@@ -60,7 +60,8 @@ func userCloudFileError(err error) error {
 // secret, and the message goes to CI logs and to the JSON of vet auth
 // status. The error of dry quotes an unknown cloud.key_storage value, and a
 // YAML error can quote a name from the file, so vet replaces both reasons.
-// The other errors of dry hold only the path and an error of the OS.
+// vet keeps only the errors of dry that hold the path and an error of the
+// OS. Any other reason becomes a fixed text.
 func userCloudFileDetail(err error) string {
 	detail := err.Error()
 	if _, rerr := cloud.ReadKeyStorage(); errors.Is(rerr, cloud.ErrInvalidUserCloudFile) {
@@ -78,7 +79,12 @@ func userCloudFileDetail(err error) string {
 	if m := yamlErrorPosition.FindStringSubmatch(first); m != nil {
 		return path + ": the file is not valid YAML at line " + m[1] + ", column " + m[2]
 	}
-	return first
+	if strings.HasPrefix(first, "failed to read "+path+": ") ||
+		first == path+" is not a regular file" ||
+		strings.HasPrefix(first, path+" is larger than ") {
+		return first
+	}
+	return path + ": the file is not valid YAML"
 }
 
 // yamlErrorPosition finds the position that starts the message of a YAML

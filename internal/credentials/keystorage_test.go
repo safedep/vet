@@ -119,6 +119,11 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeUserCloudFile,
 		},
 		{
+			name:      "a merge alias that names a part of the file is not in the error",
+			cloudFile: "<<: *sk_pasted_secret\ncloud:\n  key_storage: file\n",
+			wantCode:  CodeUserCloudFile,
+		},
+		{
 			name:      "cloud.keychain_file does not read a broken user cloud file",
 			cloudFile: "cloud: [",
 			opts:      Options{File: "vet-keychain.json"},
