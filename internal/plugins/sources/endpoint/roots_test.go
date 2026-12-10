@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -212,25 +213,30 @@ func TestNPMRCPrefix(t *testing.T) {
 		want  string
 	}{
 		{"no file", "", nil, ""},
-		{"absolute", "registry=https://registry.npmjs.org/\nprefix=/opt/npm\n", nil, "/opt/npm"},
-		{"spaces and quotes", "prefix = \"/opt/npm\"\n", nil, "/opt/npm"},
+		{"absolute", "registry=https://registry.npmjs.org/\nprefix=ABS/opt/npm\n", nil, "ABS/opt/npm"},
+		{"spaces and quotes", "prefix = \"ABS/opt/npm\"\n", nil, "ABS/opt/npm"},
 		{"tilde", "prefix=~/.npm-packages\n", nil, "HOME/.npm-packages"},
-		{"variable", "prefix=${NPM_HOME}/global\n", map[string]string{"NPM_HOME": "/srv/npm"}, "/srv/npm/global"},
-		{"comment", "# prefix=/opt/npm\n; prefix=/opt/other\n", nil, ""},
+		{"variable", "prefix=${NPM_HOME}/global\n", map[string]string{"NPM_HOME": "ABS/srv/npm"}, "ABS/srv/npm/global"},
+		{"comment", "# prefix=ABS/opt/npm\n; prefix=ABS/opt/other\n", nil, ""},
 		{"relative", "prefix=npm\n", nil, ""},
-		{"last wins", "prefix=/a\nprefix=/b\n", nil, "/b"},
+		{"last wins", "prefix=ABS/a\nprefix=ABS/b\n", nil, "ABS/b"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
+			home, abs := t.TempDir(), filepath.ToSlash(t.TempDir())
+			put := func(s string) string { return strings.ReplaceAll(s, "ABS", abs) }
 			if tc.npmrc != "" {
-				write(t, filepath.Join(home, ".npmrc"), tc.npmrc)
+				write(t, filepath.Join(home, ".npmrc"), put(tc.npmrc))
 			}
-			want := tc.want
+			vars := map[string]string{}
+			for k, v := range tc.vars {
+				vars[k] = put(v)
+			}
+			want := put(tc.want)
 			if rest, ok := strings.CutPrefix(want, "HOME/"); ok {
 				want = filepath.Join(home, rest)
 			}
-			assert.Equal(t, filepath.FromSlash(want), npmrcPrefix("linux", userHome{path: home, current: true}, envOf(tc.vars)))
+			assert.Equal(t, filepath.FromSlash(want), npmrcPrefix(runtime.GOOS, userHome{path: home, current: true}, envOf(vars)))
 		})
 	}
 }
@@ -238,7 +244,8 @@ func TestNPMRCPrefix(t *testing.T) {
 // TestNPMRCPrefixOfAnotherUser expands the .npmrc of another home with the
 // folders of that home, never with the variables of the process.
 func TestNPMRCPrefixOfAnotherUser(t *testing.T) {
-	process := envOf(map[string]string{"HOME": "/root", "USERPROFILE": "/root", "NPM_HOME": "/srv/npm", "APPDATA": "/root/AppData/Roaming"})
+	abs := filepath.ToSlash(t.TempDir())
+	process := envOf(map[string]string{"HOME": abs + "/root", "USERPROFILE": abs + "/root", "NPM_HOME": abs + "/srv/npm", "APPDATA": abs + "/root/AppData/Roaming"})
 	cases := []struct {
 		name    string
 		goos    string
@@ -250,14 +257,14 @@ func TestNPMRCPrefixOfAnotherUser(t *testing.T) {
 		{"USERPROFILE is the home of the user", "windows", "prefix=${USERPROFILE}/npm\n", false, "HOME/npm"},
 		{"APPDATA is the roaming folder of the user", "windows", "prefix=${APPDATA}/npm\n", false, "HOME/AppData/Roaming/npm"},
 		{"another variable of another user", "linux", "prefix=${NPM_HOME}/global\n", false, ""},
-		{"another variable of the current user", "linux", "prefix=${NPM_HOME}/global\n", true, "/srv/npm/global"},
+		{"another variable of the current user", "linux", "prefix=${NPM_HOME}/global\n", true, "ABS/srv/npm/global"},
 		{"an empty variable", "linux", "prefix=${UNSET}/opt/x\n", true, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
 			write(t, filepath.Join(home, ".npmrc"), tc.npmrc)
-			want := tc.want
+			want := strings.ReplaceAll(tc.want, "ABS", abs)
 			if rest, ok := strings.CutPrefix(want, "HOME/"); ok {
 				want = filepath.Join(home, filepath.FromSlash(rest))
 			}
@@ -266,48 +273,71 @@ func TestNPMRCPrefixOfAnotherUser(t *testing.T) {
 	}
 }
 
-// TestReadRegular refuses a file that is not a regular file or that is too
+// TestReadFile refuses a file that is not a regular file or that is too
 // large, so that the .npmrc or a package.json of a user cannot stop or
 // flood an audit of every user.
-func TestReadRegular(t *testing.T) {
+func TestReadFile(t *testing.T) {
 	dir := t.TempDir()
-	write(t, filepath.Join(dir, "small"), "prefix=/opt/npm\n")
+	write(t, filepath.Join(dir, "small"), "prefix=x\n")
 	write(t, filepath.Join(dir, "large"), strings.Repeat("x", 21))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "folder"), 0o700))
 	cases := []struct {
 		name string
-		path string
+		file string
 		err  string
 	}{
-		{"regular", filepath.Join(dir, "small"), ""},
-		{"too large", filepath.Join(dir, "large"), "more than 20 bytes"},
-		{"folder", dir, "not a regular file"},
+		{"regular", "small", ""},
+		{"too large", "large", "more than 20 bytes"},
+		{"folder", "folder", "not a regular file"},
 	}
 	if runtime.GOOS != "windows" {
-		fifo := filepath.Join(dir, "fifo")
-		require.NoError(t, mkfifo(fifo))
-		cases = append(cases, struct {
-			name string
-			path string
-			err  string
-		}{"fifo", fifo, "not a regular file"})
+		require.NoError(t, mkfifo(filepath.Join(dir, "fifo")))
 		require.NoError(t, os.Symlink("/dev/zero", filepath.Join(dir, "zero")))
-		cases = append(cases, struct {
+		cases = append(cases, []struct {
 			name string
-			path string
+			file string
 			err  string
-		}{"link to a device", filepath.Join(dir, "zero"), "not a regular file"})
+		}{{"fifo", "fifo", "not a regular file"}, {"link to a device", "zero", "not a regular file"}}...)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := readRegular(tc.path, 20)
+			data, err := readFile(folderFS(dir), tc.file, 20)
 			if tc.err != "" {
 				assert.ErrorContains(t, err, tc.err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "prefix=/opt/npm\n", string(data))
+			assert.Equal(t, "prefix=x\n", string(data))
 		})
 	}
+}
+
+// TestFencedFS keeps each read inside the folder: a link inside works, and
+// a link out is refused at the open.
+func TestFencedFS(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	base := t.TempDir()
+	home, secret := filepath.Join(base, "alice"), filepath.Join(base, "root")
+	write(t, filepath.Join(home, "dotfiles", "npmrc"), "prefix=in\n")
+	write(t, filepath.Join(secret, "npmrc"), "prefix=out\n")
+	require.NoError(t, os.Symlink(filepath.Join("dotfiles", "npmrc"), filepath.Join(home, ".npmrc")))
+	require.NoError(t, os.Symlink(filepath.Join(secret, "npmrc"), filepath.Join(home, ".out")))
+	g, done, err := fencedFS(home)
+	require.NoError(t, err)
+	defer done()
+
+	data, err := readFile(g, ".npmrc", maxConfigFile)
+	require.NoError(t, err)
+	assert.Equal(t, "prefix=in\n", string(data), "a link inside the home works")
+	_, err = readFile(g, ".out", maxConfigFile)
+	assert.Error(t, err, "a link out of the home is refused")
+	_, err = fs.Stat(g, ".out")
+	assert.Error(t, err)
+	data, err = readFile(folderFS(home), ".out", maxConfigFile)
+	require.NoError(t, err, "the current user follows each link")
+	assert.Equal(t, "prefix=out\n", string(data))
 }
 
 func TestHomeRootsReadTheNPMRCPrefix(t *testing.T) {
@@ -337,7 +367,12 @@ func TestHomeRootsOfAnotherUserStayInTheHome(t *testing.T) {
 // TestHomeRootsWithAGlobCharacter reads the folders of a home directory
 // whose name holds a glob character.
 func TestHomeRootsWithAGlobCharacter(t *testing.T) {
-	home := mkdirs(t, filepath.Join(t.TempDir(), "a[b]*?"), ".npm-global/lib/node_modules", "go/bin")
+	name := "a[b]"
+	if runtime.GOOS != "windows" {
+		// Windows refuses * and ? in a file name.
+		name += "*?"
+	}
+	home := mkdirs(t, filepath.Join(t.TempDir(), name), ".npm-global/lib/node_modules", "go/bin")
 	assert.ElementsMatch(t, []string{"endpoint/npm-global .npm-global/lib/node_modules", "endpoint/go-bin go/bin"},
 		relRoots(t, home, homeRoots("linux", userHome{path: home, current: true}, noEnv)))
 	assert.Equal(t, []string{"endpoint/go-bin go/bin"}, relRoots(t, home, envRoots("linux", envOf(map[string]string{"GOBIN": filepath.Join(home, "go", "bin")}))))
@@ -382,7 +417,7 @@ func TestDedupe(t *testing.T) {
 		t.Skip("no symbolic links")
 	}
 	got := dedupe([]packageRoot{
-		{gemUser, filepath.Join(base, "real")}, {npmGlobal, link}, {gemSystem, filepath.Join(base, "real") + string(filepath.Separator)},
+		{kind: gemUser, path: filepath.Join(base, "real")}, {kind: npmGlobal, path: link}, {kind: gemSystem, path: filepath.Join(base, "real") + string(filepath.Separator)},
 	})
 	assert.Equal(t, []string{"endpoint/gem-user real"}, relRoots(t, base, got), "one folder gives one manifest, of the first kind")
 }
@@ -464,6 +499,7 @@ func TestAuditReadsTheNPMOfPath(t *testing.T) {
 	write(t, cli, "module.exports = require('./npm')\n")
 	write(t, filepath.Join(prefix, "lib", "node_modules", "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
 	sys := fakeSystem(home)
+	sys.OS = "linux"
 	sys.Getenv = envOf(map[string]string{"PATH": filepath.Join(prefix, "bin")})
 
 	a := artifactOf(t, New(Options{}, sys))
@@ -484,4 +520,43 @@ func TestAuditReadsTheNPMOfPath(t *testing.T) {
 	rel, err := filepath.Rel(a.Path, cli)
 	require.NoError(t, err)
 	assert.Contains(t, a.Include, filepath.ToSlash(rel), "vet checks the npm entry scripts of the folder")
+}
+
+func TestNPMBinRoot(t *testing.T) {
+	cases := []struct {
+		name string
+		goos string
+		bin  string
+		want string
+	}{
+		{"node of a prefix", "linux", "/opt/node22/bin/node", "/opt/node22/lib/node_modules"},
+		{"npm of a global install", "linux", "/usr/local/lib/node_modules/npm/bin/npm-cli.js", "/usr/local/lib/node_modules"},
+		{"npm of a project", "linux", "/home/a/app/node_modules/npm/bin/npm-cli.js", ""},
+		{"another package of a global install", "linux", "/usr/local/lib/node_modules/tool/bin/npm", ""},
+		{"a command out of a bin folder", "linux", "/opt/tools/node", ""},
+		{"node on Windows", "windows", "C:/Program Files/nodejs/node.exe", "C:/Program Files/nodejs/node_modules"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := npmBinRoot(tc.goos, filepath.FromSlash(tc.bin))
+			assert.Equal(t, tc.want != "", ok)
+			assert.Equal(t, filepath.FromSlash(tc.want), got)
+		})
+	}
+}
+
+// TestPathRootsSkipTheBinOfAProject reads no global npm folder from the
+// node_modules/.bin of a project, which npm puts on PATH for a script.
+func TestPathRootsSkipTheBinOfAProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	app := mkdirs(t, t.TempDir(), "node_modules/.bin", "node_modules/npm/bin", "node_modules/left-pad")
+	write(t, filepath.Join(app, "node_modules", "npm", "bin", "npm-cli.js"), "x")
+	require.NoError(t, os.Symlink("../npm/bin/npm-cli.js", filepath.Join(app, "node_modules", ".bin", "npm")))
+	assert.Empty(t, pathRoots("linux", filepath.Join(app, "node_modules", ".bin")))
+
+	other := mkdirs(t, t.TempDir(), "bin")
+	require.NoError(t, os.Symlink(filepath.Join(app, "node_modules", "npm", "bin", "npm-cli.js"), filepath.Join(other, "bin", "npm")))
+	assert.Empty(t, pathRoots("linux", filepath.Join(other, "bin")), "a link to the npm of a project names no global folder")
 }

@@ -2,12 +2,7 @@
 
 package endpoint
 
-import (
-	"os"
-	"syscall"
-)
+import "syscall"
 
-// openNoBlock opens a file for reading. A FIFO does not block the open.
-func openNoBlock(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-}
+// noBlock is the open flag that keeps a FIFO from blocking the open.
+const noBlock = syscall.O_NONBLOCK

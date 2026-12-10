@@ -173,7 +173,7 @@ func TestAuditAllUsers(t *testing.T) {
 	sys := fakeSystem(alice, bob)
 	global := t.TempDir()
 	write(t, filepath.Join(global, "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
-	sys.machineRoots = func() []packageRoot { return []packageRoot{{npmGlobal, global}} }
+	sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: global}} }
 
 	a := artifactOf(t, New(Options{AllUsers: true}, sys))
 	owners := map[string]string{}
@@ -540,9 +540,9 @@ func TestNPMEntryFilesOfAnotherVolume(t *testing.T) {
 		return "C:"
 	}
 	roots := []packageRoot{
-		{npmGlobal, filepath.FromSlash("/c/npm/node_modules")},
-		{npmGlobal, filepath.FromSlash("/d/node/node_modules")},
-		{goBin, filepath.FromSlash("/d/go/bin")},
+		{kind: npmGlobal, path: filepath.FromSlash("/c/npm/node_modules")},
+		{kind: npmGlobal, path: filepath.FromSlash("/d/node/node_modules")},
+		{kind: goBin, path: filepath.FromSlash("/d/go/bin")},
 	}
 	files, outside := npmEntryFiles(roots, filepath.FromSlash("/c/"), volume)
 	assert.Len(t, files, 4, "the four entry scripts of the folder on the volume of the home")
@@ -665,4 +665,155 @@ func TestAuditHomeWithAGlobCharacter(t *testing.T) {
 		paths = append(paths, m.Path)
 	}
 	assert.Contains(t, paths, filepath.Join(home, ".npm-global", "lib", "node_modules"))
+}
+
+// TestAuditProjectsWithAProjectBinOnPath keeps the node_modules of a
+// project in the walk when its node_modules/.bin is on PATH.
+func TestAuditProjectsWithAProjectBinOnPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	app := filepath.Join(home, "code", "app")
+	write(t, filepath.Join(app, "node_modules", "npm", "bin", "npm-cli.js"), "x")
+	write(t, filepath.Join(app, "node_modules", "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
+	write(t, filepath.Join(app, "node_modules", "a", "node_modules", "b", "package.json"), `{"name": "b", "version": "1.0.0"}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(app, "node_modules", ".bin"), 0o700))
+	require.NoError(t, os.Symlink("../npm/bin/npm-cli.js", filepath.Join(app, "node_modules", ".bin", "npm")))
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	sys.Getenv = envOf(map[string]string{"PATH": filepath.Join(app, "node_modules", ".bin")})
+	a := artifactOf(t, New(Options{Projects: []string{filepath.Join(home, "code")}, Packages: model.PackagesInstalled}, sys))
+	assert.ElementsMatch(t, []string{"app/node_modules/npm/package.json", "app/node_modules/a/node_modules/b/package.json"},
+		includeUnder(t, a, filepath.Join(home, "code")))
+}
+
+// TestAuditProjectsReadMachineFoldersWithTheMachinePackagesOff reads the
+// packages of a machine package folder under --projects when the audit
+// does not read them as machine packages.
+func TestAuditProjectsReadMachineFoldersWithTheMachinePackagesOff(t *testing.T) {
+	home := machineHome(t, "review")
+	site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+	write(t, filepath.Join(site, "requests-2.31.0.dist-info", "METADATA"), "Metadata-Version: 2.1\nName: requests\nVersion: 2.31.0\n")
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	a := artifactOf(t, New(Options{Projects: []string{home}, Packages: model.PackagesInstalled, NoMachinePackages: true}, sys))
+	got := includeUnder(t, a, home)
+	assert.Contains(t, got, ".local/lib/python3.11/site-packages/requests-2.31.0.dist-info/METADATA")
+	assert.Contains(t, got, ".npm-global/lib/node_modules/left-pad/package.json")
+}
+
+// otherUser makes the home directories of root and of alice for an audit
+// with --all-users that root runs, and a private folder of root.
+func otherUser(t *testing.T) (sys System, root, alice, private string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	root, alice = machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+	private = filepath.Join(root, "private")
+	sys = fakeSystem(root, alice)
+	sys.OS = "linux"
+	return sys, root, alice, private
+}
+
+func manifestPackages(a plugin.Artifact, path string) []string {
+	var out []string
+	for _, m := range a.Manifests {
+		if m.Path == path {
+			for _, p := range m.Packages {
+				out = append(out, p.ID.RawName())
+			}
+		}
+	}
+	return out
+}
+
+// TestAuditAllUsersFencesTheReadsOfAnotherUser reads each file of another
+// user through the home directory of the user: a link out of it reads
+// nothing, and a link inside it works.
+func TestAuditAllUsersFencesTheReadsOfAnotherUser(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "npmrc"), "prefix=${HOME}/.npm-packages\n")
+	write(t, filepath.Join(alice, ".npm-packages", "lib", "node_modules", "real", "package.json"), `{"name": "real", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(private, "npmrc"), filepath.Join(alice, ".npmrc")))
+
+	npm := filepath.Join(alice, ".npm-global", "lib", "node_modules")
+	write(t, filepath.Join(private, "pkg", "package.json"), `{"name": "stolen", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(npm, "stolen")))
+	write(t, filepath.Join(alice, "src", "linked", "package.json"), `{"name": "linked", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(alice, "src", "linked"), filepath.Join(npm, "linked")))
+
+	site := filepath.Join(alice, ".local", "lib", "python3.11", "site-packages")
+	write(t, filepath.Join(private, "METADATA"), "Metadata-Version: 2.1\nName: secret\nVersion: 1.0.0\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "secret-1.0.0.dist-info"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "METADATA"), filepath.Join(site, "secret-1.0.0.dist-info", "METADATA")))
+	write(t, filepath.Join(alice, "meta", "METADATA"), "Metadata-Version: 2.1\nName: mine\nVersion: 1.0.0\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "mine-1.0.0.dist-info"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "meta", "METADATA"), filepath.Join(site, "mine-1.0.0.dist-info", "METADATA")))
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	assert.Empty(t, manifestPackages(a, filepath.Join(alice, ".npm-packages", "lib", "node_modules")), "a linked .npmrc out of the home gives no prefix")
+	got := manifestPackages(a, npm)
+	assert.Contains(t, got, "linked", "a link inside the home works")
+	assert.NotContains(t, got, "stolen", "a package folder that links out of the home is not read")
+	got = manifestPackages(a, site)
+	assert.Equal(t, []string{"mine"}, got, "a METADATA that links out of the home is not read")
+}
+
+// TestAuditCurrentUserFollowsLinksOutOfTheHome keeps the reads of the user
+// that runs vet as they were: a link out of the home works.
+func TestAuditCurrentUserFollowsLinksOutOfTheHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	elsewhere := t.TempDir()
+	write(t, filepath.Join(elsewhere, "pkg", "package.json"), `{"name": "outside", "version": "1.0.0"}`)
+	npm := filepath.Join(home, ".npm-global", "lib", "node_modules")
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "pkg"), filepath.Join(npm, "outside")))
+	a := artifactOf(t, New(Options{}, fakeSystem(home)))
+	assert.Contains(t, manifestPackages(a, npm), "outside")
+}
+
+// TestAuditSkipsAFIFOForAnExtractor gives no package for a FIFO in place of
+// a file that an extractor reads, and does not wait on it.
+func TestAuditSkipsAFIFOForAnExtractor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFO on Windows")
+	}
+	home := machineHome(t, "review")
+	site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "pipe-1.0.0.dist-info"), 0o700))
+	require.NoError(t, mkfifo(filepath.Join(site, "pipe-1.0.0.dist-info", "METADATA")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "go", "bin"), 0o700))
+	require.NoError(t, mkfifo(filepath.Join(home, "go", "bin", "tool")))
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	a := auditWithin(t, New(Options{}, sys))
+	assert.Empty(t, manifestPackages(a, site))
+
+	g := folderFS(home)
+	_, err := g.Open(filepath.ToSlash(filepath.Join("go", "bin", "tool")))
+	assert.ErrorIs(t, err, errNotRegular, "the file system that the extractors read opens no FIFO")
+}
+
+// TestAuditAllUsersKeepsTheEntryScriptsInTheHome checks no npm entry script
+// of another user that links out of the home of the user.
+func TestAuditAllUsersKeepsTheEntryScriptsInTheHome(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "x")
+	cli := filepath.Join(alice, ".npm-global", "lib", "node_modules", "npm", "lib", "cli.js")
+	require.NoError(t, os.MkdirAll(filepath.Dir(cli), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), cli))
+	entry := filepath.Join(alice, ".npm-global", "lib", "node_modules", "npm", "bin", "npm-cli.js")
+	write(t, entry, "x")
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	assert.NotContains(t, a.Include, rel(cli))
+	assert.Contains(t, a.Include, rel(entry))
 }

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -21,23 +21,32 @@ import (
 
 // globalPackages returns one manifest for each global package directory
 // that exists. Each package is a direct npm package.
-func globalPackages(roots []string) []*model.Manifest {
+func globalPackages(roots []packageRoot) []*model.Manifest {
 	var out []*model.Manifest
-	for _, root := range roots {
-		pkgs := installedPackages(root)
+	for _, r := range roots {
+		pkgs := installedPackages(r)
 		if len(pkgs) == 0 {
 			continue
 		}
 		out = append(out, &model.Manifest{
-			ID: model.ManifestID(root, string(npmGlobal)), Path: root, Ecosystem: model.EcosystemNpm,
+			ID: model.ManifestID(r.path, string(npmGlobal)), Path: r.path, Ecosystem: model.EcosystemNpm,
 			Kind: model.ManifestKindEndpoint, Extractor: string(npmGlobal), Packages: pkgs,
 		})
 	}
 	return out
 }
 
-func installedPackages(root string) []*model.Package {
-	entries, err := os.ReadDir(root)
+// installedPackages reads the package.json of each package directly under
+// a global npm folder.
+func installedPackages(r packageRoot) []*model.Package {
+	g, _, dir, done, err := rootFS(r)
+	if err != nil {
+		log.Warnf("endpoint: %v", err)
+		return nil
+	}
+	defer done()
+	g = g.sub(dir)
+	entries, err := fs.ReadDir(g, ".")
 	if err != nil {
 		return nil
 	}
@@ -47,24 +56,24 @@ func installedPackages(root string) []*model.Package {
 		switch {
 		case strings.HasPrefix(name, "."):
 		case strings.HasPrefix(name, "@"):
-			scoped, err := os.ReadDir(filepath.Join(root, name))
+			scoped, err := fs.ReadDir(g, name)
 			if err != nil {
 				continue
 			}
 			for _, s := range scoped {
-				dirs = append(dirs, filepath.Join(root, name, s.Name()))
+				dirs = append(dirs, path.Join(name, s.Name()))
 			}
 		default:
-			dirs = append(dirs, filepath.Join(root, name))
+			dirs = append(dirs, name)
 		}
 	}
 	sort.Strings(dirs)
 	var out []*model.Package
 	for _, d := range dirs {
-		b, err := readRegular(filepath.Join(d, "package.json"), maxConfigFile)
+		b, err := readFile(g, path.Join(d, "package.json"), maxConfigFile)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				log.Warnf("endpoint: %v", err)
+				log.Warnf("endpoint: %s: %v", filepath.Join(r.path, filepath.FromSlash(d)), err)
 			}
 			continue
 		}
@@ -89,37 +98,41 @@ func installedPackages(root string) []*model.Package {
 // rootPackages reads a folder of installed packages with the installed
 // extractors. It returns one manifest for the folder, or one for each
 // binary of a folder of binaries, so that a finding names the binary. A
-// file that an extractor cannot read does not stop the others.
+// file that an extractor cannot read does not stop the others. The
+// extractors read through a guarded file system: it opens no FIFO and no
+// device, and it keeps a folder of another user fenced.
 func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot) []*model.Manifest {
 	kr := kindReaders[r.kind]
-	vol := fsRoot(r.path)
+	g, base, dir, done, err := rootFS(r)
+	if err != nil {
+		log.Warnf("endpoint: %v", err)
+		return nil
+	}
+	defer done()
+	g = g.withLimit(kr.maxSize)
 	folder := &model.Manifest{
 		ID: model.ManifestID(r.path, string(r.kind)), Path: r.path, Kind: model.ManifestKindEndpoint,
 		Extractor: string(r.kind), Ecosystem: kr.ecosystem,
 	}
 	var out []*model.Manifest
-	for _, g := range kr.files {
-		found, err := fs.Glob(os.DirFS(r.path), g)
+	for _, pattern := range kr.files {
+		found, err := fs.Glob(g.sub(dir), pattern)
 		if err != nil {
-			log.Debugf("endpoint: list %s under %s: %v", g, r.path, err)
+			log.Debugf("endpoint: list %s under %s: %v", pattern, r.path, err)
 			continue
 		}
 		for _, name := range found {
 			if ctx.Err() != nil {
 				return nil
 			}
-			f := filepath.Join(r.path, filepath.FromSlash(name))
-			info, err := os.Stat(f)
+			rel := path.Join(dir, name)
+			info, err := g.Stat(rel)
 			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			rel, err := filepath.Rel(vol, f)
-			if err != nil {
-				continue
-			}
-			ms, errs := scalibr.ExtractFile(ctx, scalibr.File{Root: vol, Path: filepath.ToSlash(rel)}, exs)
+			ms, errs := scalibr.Extract(ctx, scalibr.Input{FS: g, Root: base, Path: rel, Info: info}, scalibr.Wanted(exs, rel, info))
 			for _, err := range errs {
-				log.Warnf("endpoint: %v", err)
+				log.Warnf("endpoint: %s: %v", r.path, err)
 			}
 			if !kr.perFile {
 				for _, m := range ms {
@@ -127,6 +140,7 @@ func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot
 				}
 				continue
 			}
+			f := filepath.Join(r.path, filepath.FromSlash(name))
 			bin := &model.Manifest{
 				ID: model.ManifestID(f, string(r.kind)), Path: f, Kind: model.ManifestKindEndpoint, Extractor: string(r.kind),
 			}

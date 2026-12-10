@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"fmt"
-	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/safedep/dry/log"
@@ -44,7 +44,13 @@ type kindReader struct {
 	// perFile gives one manifest for each file, so that a finding names
 	// the binary. A folder of distributions or gems gives one manifest.
 	perFile bool
+	// maxSize caps each file of the folder, or 0. A binary has the caps of
+	// its extractor.
+	maxSize int64
 }
+
+// maxPythonFile caps a metadata file or an egg of a site-packages folder.
+const maxPythonFile = 16 << 20
 
 // pythonFiles are the metadata files of the distributions in a
 // site-packages folder.
@@ -53,10 +59,10 @@ var pythonFiles = []string{"*.dist-info/METADATA", "*.egg-info/PKG-INFO", "*.egg
 // kindReaders holds the reader of each kind. The global npm folders have
 // their own reader, globalPackages.
 var kindReaders = map[rootKind]kindReader{
-	pipUser:   {files: pythonFiles, ecosystem: model.EcosystemPyPI},
-	pipx:      {files: pythonFiles, ecosystem: model.EcosystemPyPI},
-	uvTool:    {files: pythonFiles, ecosystem: model.EcosystemPyPI},
-	pipSystem: {files: pythonFiles, ecosystem: model.EcosystemPyPI},
+	pipUser:   {files: pythonFiles, ecosystem: model.EcosystemPyPI, maxSize: maxPythonFile},
+	pipx:      {files: pythonFiles, ecosystem: model.EcosystemPyPI, maxSize: maxPythonFile},
+	uvTool:    {files: pythonFiles, ecosystem: model.EcosystemPyPI, maxSize: maxPythonFile},
+	pipSystem: {files: pythonFiles, ecosystem: model.EcosystemPyPI, maxSize: maxPythonFile},
 	goBin:     {files: []string{"*"}, perFile: true},
 	cargoBin:  {files: []string{"*"}, perFile: true},
 	gemUser:   {files: []string{"cache/*.gem"}, ecosystem: model.EcosystemRubyGems},
@@ -67,6 +73,10 @@ var kindReaders = map[rootKind]kindReader{
 type packageRoot struct {
 	kind rootKind
 	path string
+	// fence is the home directory of another user that holds the folder,
+	// or "". vet reads a fenced folder through os.Root, so no link takes a
+	// read out of the home directory.
+	fence string
 }
 
 // osSet is the operating systems that a folder pattern applies to.
@@ -192,9 +202,13 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 	}
 	kept := out[:0]
 	for _, r := range out {
-		if within(r.path, allowed) {
+		switch {
+		case within(r.path, allowed[:1]):
+			r.fence = h.path
 			kept = append(kept, r)
-		} else {
+		case within(r.path, allowed[1:]):
+			kept = append(kept, r)
+		default:
 			log.Warnf("endpoint: %s is outside the home directory %s, so vet does not read it", r.path, h.path)
 		}
 	}
@@ -203,8 +217,8 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 
 // within reports a folder whose real path is under the real path of one
 // of the folders.
-func within(path string, folders []string) bool {
-	real, err := filepath.EvalSymlinks(path)
+func within(p string, folders []string) bool {
+	real, err := filepath.EvalSymlinks(p)
 	if err != nil {
 		return false
 	}
@@ -268,16 +282,17 @@ func envRoots(goos string, getenv func(string) string) []packageRoot {
 // pathRoots returns the global npm folders of the node and npm commands on
 // PATH. vet follows the links of each command to find its install, and
 // runs no command. /opt/node22/bin/node gives /opt/node22/lib/node_modules.
-func pathRoots(goos, path string) []packageRoot {
+func pathRoots(goos, list string) []packageRoot {
 	names := []string{"node", "npm"}
 	if goos == "windows" {
 		names = []string{"node.exe", "npm.cmd"}
 	}
 	var out []packageRoot
-	for _, dir := range filepath.SplitList(path) {
+	for _, dir := range filepath.SplitList(list) {
 		// A relative entry names a folder of the current directory, which
-		// is not an install.
-		if !filepath.IsAbs(dir) {
+		// is not an install. npm puts node_modules/.bin of a project on
+		// PATH for a script, and that is not a global install either.
+		if !filepath.IsAbs(dir) || slices.Contains(strings.Split(filepath.ToSlash(dir), "/"), "node_modules") {
 			continue
 		}
 		for _, name := range names {
@@ -285,26 +300,43 @@ func pathRoots(goos, path string) []packageRoot {
 			if _, err := os.Stat(bin); err != nil {
 				continue
 			}
-			out = append(out, folder(npmGlobal, npmBinRoot(goos, bin))...)
+			paths := []string{bin}
 			if real, err := filepath.EvalSymlinks(bin); err == nil && real != bin {
-				out = append(out, folder(npmGlobal, npmBinRoot(goos, real))...)
+				paths = append(paths, real)
+			}
+			for _, p := range paths {
+				if root, ok := npmBinRoot(goos, p); ok {
+					out = append(out, folder(npmGlobal, root)...)
+				}
 			}
 		}
 	}
 	return out
 }
 
-// npmBinRoot returns the global npm folder of a node or npm command. The
-// npm command of a Unix install links to node_modules/npm/bin/npm-cli.js.
-func npmBinRoot(goos, bin string) string {
+// npmBinRoot returns the global npm folder of a node or npm command, when
+// the command has the layout of a global install: PREFIX/bin/node with
+// PREFIX/lib/node_modules, the npm command of PREFIX/lib/node_modules/npm,
+// or on Windows PREFIX\node.exe with PREFIX\node_modules.
+func npmBinRoot(goos, bin string) (string, bool) {
 	slash := filepath.ToSlash(bin)
 	if i := strings.LastIndex(slash, "/node_modules/"); i >= 0 {
-		return filepath.FromSlash(slash[:i+len("/node_modules")])
+		root := slash[:i+len("/node_modules")]
+		if !strings.HasPrefix(slash[i:], "/node_modules/npm/") {
+			return "", false
+		}
+		if goos != "windows" && path.Base(path.Dir(root)) != "lib" {
+			return "", false
+		}
+		return filepath.FromSlash(root), true
 	}
 	if goos == "windows" {
-		return npmPrefixRoot(goos, filepath.Dir(bin))
+		return npmPrefixRoot(goos, filepath.Dir(bin)), true
 	}
-	return npmPrefixRoot(goos, filepath.Dir(filepath.Dir(bin)))
+	if filepath.Base(filepath.Dir(bin)) != "bin" {
+		return "", false
+	}
+	return npmPrefixRoot(goos, filepath.Dir(filepath.Dir(bin))), true
 }
 
 // npmPrefixRoot returns the global npm folder of an npm prefix:
@@ -320,44 +352,6 @@ func npmPrefixRoot(goos, prefix string) string {
 // reads. A real one is a few KiB.
 const maxConfigFile = 1 << 20
 
-// readRegular reads a regular file of at most limit bytes. It follows a
-// link, as a dotfile link is common. It refuses another kind of file, such
-// as a FIFO or a device, before it opens it, so that the file of a user
-// cannot stop or flood an audit of every user.
-func readRegular(path string, limit int64) ([]byte, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	f, err := openNoBlock(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			log.Debugf("endpoint: close %s: %v", path, err)
-		}
-	}()
-	// The file can change between the two checks.
-	if info, err = f.Stat(); err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s has more than %d bytes", path, limit)
-	}
-	return data, nil
-}
-
 // npmrcVar is a variable in an .npmrc value, as ${HOME}.
 var npmrcVar = regexp.MustCompile(`\$\{([^}]+)\}`)
 
@@ -369,10 +363,19 @@ var npmrcVar = regexp.MustCompile(`\$\{([^}]+)\}`)
 // empty variable gives no prefix.
 func npmrcPrefix(goos string, h userHome, getenv func(string) string) string {
 	file := filepath.Join(h.path, ".npmrc")
-	data, err := readRegular(file, maxConfigFile)
+	g, done := folderFS(h.path), func() {}
+	if !h.current {
+		var err error
+		if g, done, err = fencedFS(h.path); err != nil {
+			log.Warnf("endpoint: %v", err)
+			return ""
+		}
+	}
+	data, err := readFile(g, ".npmrc", maxConfigFile)
+	done()
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			log.Warnf("endpoint: %v", err)
+			log.Warnf("endpoint: %s: %v", file, err)
 		}
 		return ""
 	}
@@ -450,11 +453,11 @@ func globUnder(kind rootKind, base, glob string) []packageRoot {
 }
 
 // folder returns a root for a path that is a folder, or nothing.
-func folder(kind rootKind, path string) []packageRoot {
-	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+func folder(kind rootKind, p string) []packageRoot {
+	if info, err := os.Stat(p); err != nil || !info.IsDir() {
 		return nil
 	}
-	return []packageRoot{{kind, path}}
+	return []packageRoot{{kind: kind, path: p}}
 }
 
 // dedupe drops each root that names the folder of an earlier root, by its

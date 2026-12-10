@@ -35,7 +35,7 @@ these folders off. vet still checks the npm entry scripts of each global npm fol
 
 | Folder | Manifest | Where vet looks |
 | --- | --- | --- |
-| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. |
+| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. It skips a `PATH` folder in `node_modules`, such as the `node_modules/.bin` that npm puts on `PATH` for a script, and a command with another layout. |
 | pip `--user`, and the Python that a Windows user installs | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` and `%LOCALAPPDATA%\Programs\Python\Python3*\Lib\site-packages` |
 | pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, `~\.local\pipx\venvs` and `%LOCALAPPDATA%\pipx\pipx\venvs`, and `PIPX_HOME` |
 | uv tools | `endpoint/uv-tool` | `~/.local/share/uv/tools`, Windows `%APPDATA%\uv\tools`, and `UV_TOOL_DIR` |
@@ -51,8 +51,10 @@ folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${U
 on Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives
 no folder. vet reads a folder of another user only when its real path is in the home directory of
 that user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
-another user. vet reads an `.npmrc` or a `package.json` only when it is a regular file of at most
-1 MiB. A folder name with a glob character, such as `a[b]`, is a plain name.
+another user. vet reads each file of such a folder, and the `.npmrc` of the user, through the home
+directory of the user: a link that stays in the home works, and a link out of it gives nothing. The
+folders of the user that runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
+when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
 `/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does

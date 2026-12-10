@@ -185,10 +185,14 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 	if err != nil {
 		return plugin.Artifact{}, err
 	}
+	// The walk reads no package file in a machine package folder that the
+	// audit reads already. With the machine packages off, the walk reads it.
 	machine := map[string]bool{}
-	for _, r := range roots {
-		machine[filepath.Clean(r.path)] = true
-		machine[realPath(r.path)] = true
+	if !s.opts.NoMachinePackages {
+		for _, r := range roots {
+			machine[filepath.Clean(r.path)] = true
+			machine[realPath(r.path)] = true
+		}
 	}
 	for _, dir := range projects {
 		real, err := filepath.EvalSymlinks(dir)
@@ -325,7 +329,12 @@ func npmEntryFiles(roots []packageRoot, root string, volume func(string) string)
 			continue
 		}
 		for _, f := range hiddencode.EntryFiles(filepath.ToSlash(r.path)) {
-			files = append(files, filepath.FromSlash(f))
+			f = filepath.FromSlash(f)
+			// An entry script of another user must stay in the home of the
+			// user, as each read of the folder does.
+			if r.fence == "" || within(f, []string{r.fence}) {
+				files = append(files, f)
+			}
 		}
 	}
 	return files, outside
@@ -338,11 +347,11 @@ func machinePackages(ctx context.Context, roots []packageRoot) ([]*model.Manifes
 	if err != nil {
 		return nil, err
 	}
-	var npm []string
+	var npm []packageRoot
 	var out []*model.Manifest
 	for _, r := range roots {
 		if r.kind == npmGlobal {
-			npm = append(npm, r.path)
+			npm = append(npm, r)
 			continue
 		}
 		out = append(out, rootPackages(ctx, exs, r)...)

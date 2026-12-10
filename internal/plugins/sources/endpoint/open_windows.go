@@ -2,8 +2,6 @@
 
 package endpoint
 
-import "os"
-
-// openNoBlock opens a file for reading. Windows has no FIFO in the file
-// system.
-func openNoBlock(path string) (*os.File, error) { return os.Open(path) }
+// noBlock is the open flag that keeps a FIFO from blocking the open.
+// Windows has no FIFO in the file system.
+const noBlock = 0
