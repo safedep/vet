@@ -104,7 +104,10 @@ variables and headers, never their values.
   own log, so vet never sends the events of one tenant with the credentials of another. Under a
   workload credential, and for an id from `SAFEDEP_ENDPOINT_ID`, a CI runner or a Kubernetes
   workload, each endpoint also has its own log. The events of one run then never go out with the
-  endpoint of another run.
+  endpoint of another run. An audit sends only the log of its own id source. When you move an id
+  from `SAFEDEP_ENDPOINT_ID` to the `endpoint_id` option, the events that wait in the log of the
+  variable stay there. Run one audit with the variable set and with access to SafeDep Cloud
+  before you move the id.
 
 ## Examples
 
