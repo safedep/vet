@@ -76,6 +76,20 @@ variables and headers, never their values.
   machines share a cloned machine id. A value with white space, a control character or more than
   200 characters gives the `inventory_sync_unavailable` diagnostic, and vet does not fall back to
   the machine id.
+- This order changes the endpoint id of some machines that sync with an API key or a keychain
+  profile. Before, each of them sent the host name and the machine id.
+  - A GitHub-hosted runner now sends `gh:<repository>`. Before, its machine id changed with each
+    job. The jobs of one repository now show as one endpoint.
+  - A Pod now sends a `k8s:` id when vet finds its namespace, from the service account of the Pod
+    or from `KUBE_NAMESPACE`. The replicas of one workload now show as one endpoint, and so do the
+    runners of one self-hosted runner set in Kubernetes.
+  - A `k8s:` id with more than 200 characters gives the `inventory_sync_unavailable` diagnostic.
+    Set a shorter id in `SAFEDEP_ENDPOINT_ID` for such a workload.
+
+  Laptops, servers, self-hosted runners outside Kubernetes and runs under a workload credential
+  keep their endpoint id. SafeDep Cloud keeps the endpoint records of the old ids. To keep the old
+  name of an endpoint, set `endpoint_id` or `SAFEDEP_ENDPOINT_ID` to it. The machine id then comes
+  from that name and not from the machine.
 - Under the workload credential of a GitHub Actions job, vet names the endpoint `gh:` and the
   repository, because SafeDep Cloud accepts no other endpoint for the credential. vet then does
   not use `endpoint_id` or `SAFEDEP_ENDPOINT_ID`.
@@ -83,7 +97,9 @@ variables and headers, never their values.
   `inventory_sync_unavailable` diagnostic. vet keeps the events that SafeDep Cloud did not
   confirm in a log in the state directory, and the next audit sends them. Each tenant has its
   own log, so vet never sends the events of one tenant with the credentials of another. Under a
-  workload credential, each endpoint also has its own log.
+  workload credential, and for an id from `SAFEDEP_ENDPOINT_ID`, a CI runner or a Kubernetes
+  workload, each endpoint also has its own log. The events of one run then never go out with the
+  endpoint of another run.
 
 ## Examples
 
