@@ -28,30 +28,65 @@ const CodeUserCloudFile = "credentials_user_cloud_file_invalid"
 
 // HelpUserCloudFile tells the user how to fix the user cloud file.
 const HelpUserCloudFile = "The SafeDep CLI writes the user cloud file. Set cloud.key_storage in it to keychain or file, " +
-	"or set SAFEDEP_API_KEY and SAFEDEP_TENANT_ID."
+	"or remove the file. A newer SafeDep CLI can write a key_storage value that this vet does not know. " +
+	"Each scan then stops until you update vet or set SAFEDEP_API_KEY and SAFEDEP_TENANT_ID in the environment."
+
+// CodeKeyFile is the error code of a plaintext key file that vet cannot
+// read when cloud.key_storage is file. The command exits with code 2.
+const CodeKeyFile = "credentials_key_file_invalid"
+
+// HelpKeyFile tells the user how to fix the plaintext key file.
+const HelpKeyFile = "Remove the plaintext key file of the SafeDep CLI (safedep/creds.json in the user state directory), " +
+	"then run vet auth login to save the key again."
 
 // userCloudFileError names the user cloud file and its path when err
 // comes from it. The file tells vet where the shared credential is. Without
 // this error, vet would run anonymously and ask the user to sign in, and
 // the user would not find the file to fix.
 func userCloudFileError(err error) error {
-	msg := userCloudFileMessage(err)
+	detail := userCloudFileDetail(err)
+	msg := "vet cannot find the SafeDep credential, because the user cloud file is not valid: " + detail
 	return usefulerror.NewUsefulError().
+		Wrap(fmt.Errorf("%w: %s", cloud.ErrInvalidUserCloudFile, detail)).
 		WithCode(CodeUserCloudFile).
 		WithHumanError(msg).
 		WithHelp(HelpUserCloudFile).
 		WithMsg(msg)
 }
 
-// userCloudFileMessage says what is wrong with the user cloud file. The
-// error of the resolver repeats the path in a chain of causes, so vet reads
-// the file again for the error of the file alone.
-func userCloudFileMessage(err error) string {
+// userCloudFileDetail says what is wrong with the user cloud file: its path
+// and the first line of the error. The error of the resolver repeats the
+// path in a chain of causes, so vet reads the file again for the error of
+// the file alone. A YAML parse error quotes lines of the file below its
+// first line. The file can hold a pasted secret, and the message goes to
+// CI logs and to the JSON of vet auth status, so vet keeps the first line.
+func userCloudFileDetail(err error) string {
 	detail := err.Error()
 	if _, rerr := cloud.ReadKeyStorage(); errors.Is(rerr, cloud.ErrInvalidUserCloudFile) {
 		detail = strings.TrimPrefix(rerr.Error(), cloud.ErrInvalidUserCloudFile.Error()+": ")
 	}
-	return "vet cannot find the SafeDep credential, because the user cloud file is not valid: " + detail
+	first, _, _ := strings.Cut(detail, "\n")
+	return strings.TrimSpace(first)
+}
+
+// keyFileError reports a plaintext key file that vet cannot read when the
+// user cloud file says that the key is in it. Without this error, vet runs
+// anonymously with a warning and exits 0, and the audit sends nothing.
+func keyFileError(err error) error {
+	msg := fmt.Sprintf("vet cannot read the SafeDep key, because cloud.key_storage is file and the plaintext key file of the SafeDep CLI is not valid. The error is: %v", err)
+	return usefulerror.NewUsefulError().
+		Wrap(err).
+		WithCode(CodeKeyFile).
+		WithHumanError(msg).
+		WithHelp(HelpKeyFile).
+		WithMsg(msg)
+}
+
+// keyStorageIsFile reports whether the user cloud file keeps the key in the
+// plaintext file of the SafeDep CLI.
+func keyStorageIsFile() bool {
+	storage, err := cloud.ReadKeyStorage()
+	return err == nil && storage == cloud.KeyStorageFile
 }
 
 // Result is the outcome of Resolve.
@@ -223,6 +258,8 @@ func Resolve(opts Options) (*Result, error) {
 		return res, nil
 	case errors.Is(err, cloud.ErrInvalidUserCloudFile):
 		return nil, userCloudFileError(err)
+	case opts.File == "" && keyStorageIsFile():
+		return nil, keyFileError(err)
 	default:
 		res.Warning = fmt.Sprintf("vet runs anonymously: %v", err)
 		return res, nil

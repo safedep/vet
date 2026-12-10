@@ -677,13 +677,22 @@ default state directory is not writable.
 **Keychain profile**:
 The SafeDep credentials of one credential profile: the API key, its tenant and the token. vet, pmg
 and the SafeDep CLI share them. `dry/cloud` keeps them under the service `safedep`, with the profile
-in each key, as `default/api_key`. The **key storage**, `cloud.key_storage` in the **user cloud
-file** of the SafeDep CLI, says where: `keychain` (the OS keychain, the default) or `file` (the
-plaintext file of the SafeDep CLI). `cloud.insecure_keychain_fallback` lets vet use the plaintext file
-only with the key storage `keychain` and no OS keychain. `cloud.keychain_file` replaces both, for
-tests. A user cloud file that vet cannot read is the error `credentials_user_cloud_file_invalid`.
-`internal/credentials`.
+in each key, as `default/api_key`. The **key storage**, `cloud.key_storage` in the user cloud file,
+says where: `keychain` (the OS keychain, the default) or `file` (the plaintext key file of the
+SafeDep CLI, `safedep/creds.json` in the user state directory). `cloud.insecure_keychain_fallback`
+lets vet use the plaintext key file only with the key storage `keychain` and no OS keychain.
+`cloud.keychain_file` replaces both, for tests. A key file that vet cannot read with the key storage
+`file` is the error `credentials_key_file_invalid`. `internal/credentials`.
 _Avoid_: credential store, keyring, login file
+
+**User cloud file**:
+The file that the SafeDep CLI writes for the SafeDep tools of one user: `safedep/cloud.yml` in the
+user config directory (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%`
+on Windows). vet reads only its `cloud.key_storage` and never writes it. `cloud.UserCloudFilePath`
+in dry gives the path. A file that vet cannot read, or an unknown `key_storage`, is the error
+`credentials_user_cloud_file_invalid`, which names the path and quotes no line of the file.
+`cloud.keychain_file` skips it.
+_Avoid_: cloud config, CLI config
 
 ## Endpoint
 

@@ -49,7 +49,13 @@ and `%LOCALAPPDATA%\safedep\creds.json` on Windows.
 
 A user cloud file that vet cannot read, or a `cloud.key_storage` other than `keychain` or `file`, is
 an error: the command exits 2 with the code `credentials_user_cloud_file_invalid` and names the file.
-`SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID` do not need the file, so they still work.
+The error quotes no line of the file. Fix `cloud.key_storage` or remove the file. A newer SafeDep CLI
+can write a value that this vet does not know. Each scan then stops until you update vet or set
+`SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`, which do not need the file.
+
+With `cloud.key_storage: file`, a plaintext file that vet cannot read or that does not parse is also
+an error: the command exits 2 with the code `credentials_key_file_invalid`. A missing file or a
+profile with no key means no credentials.
 
 vet takes no token login yet. The safedep cli signs in to the control plane.
 

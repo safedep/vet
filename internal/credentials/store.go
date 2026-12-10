@@ -87,7 +87,7 @@ func StatusOf(o Options) (*Status, error) {
 	if errors.Is(err, cloud.ErrInvalidUserCloudFile) {
 		// The API key came from the environment, which does not need the
 		// file. The user still sees why vet cannot read the keychain.
-		st.Warning = userCloudFileMessage(err)
+		st.Warning = "vet cannot read the keychain profile, because the user cloud file is not valid: " + userCloudFileDetail(err)
 		return st, nil
 	}
 	if err != nil {

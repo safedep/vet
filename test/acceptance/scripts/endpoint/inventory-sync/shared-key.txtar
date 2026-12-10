@@ -23,6 +23,14 @@ stub calls endpointsync 2
 stub events
 stdout -count=1 'tenant=file\.safedep\.io endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
 
+# A key file that does not parse stops the audit with exit 2. vet does not
+# run anonymously.
+cp creds-bad.json home/.local/state/safedep/creds.json
+execexit 2 vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stderr 'credentials_key_file_invalid'
+! stderr 'runs anonymously'
+stub calls endpointsync 2
+
 # With key storage keychain, vet reads only the OS keychain and never the
 # plaintext file. On Linux, an unreachable D-Bus session bus makes the OS
 # keychain unavailable, so the audit has no credentials and sends nothing.
@@ -53,6 +61,8 @@ plugins:
 -- cloud-keychain.yml --
 cloud:
   key_storage: keychain
+-- creds-bad.json --
+{"version": 1, "secrets":
 -- cloud-bad.yml --
 cloud:
   key_storage: vault

@@ -67,10 +67,11 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 		name      string
 		cloudFile string
 		keyFile   string
+		keyDir    bool
 		opts      Options
 		env       map[string]string
 		wantKey   string
-		wantErr   bool
+		wantCode  string
 	}{
 		{
 			name:      "key storage file reads the key file of the SafeDep CLI",
@@ -95,12 +96,38 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			name:      "an unknown key storage names the user cloud file",
 			cloudFile: "cloud:\n  key_storage: vault\n",
 			keyFile:   cliKeyFile,
-			wantErr:   true,
+			wantCode:  CodeUserCloudFile,
 		},
 		{
 			name:      "a user cloud file that does not parse names the file",
 			cloudFile: "cloud: [",
-			wantErr:   true,
+			wantCode:  CodeUserCloudFile,
+		},
+		{
+			name:      "a parse error does not quote the user cloud file",
+			cloudFile: "cloud:\n  key_storage: file\n  api_key: \"sk_pasted_secret\n",
+			wantCode:  CodeUserCloudFile,
+		},
+		{
+			name:      "cloud.keychain_file does not read a broken user cloud file",
+			cloudFile: "cloud: [",
+			opts:      Options{File: "vet-keychain.json"},
+		},
+		{
+			name:      "a key file that does not parse stops the run",
+			cloudFile: "cloud:\n  key_storage: file\n",
+			keyFile:   "{sk_pasted_secret",
+			wantCode:  CodeKeyFile,
+		},
+		{
+			name:      "a key file that vet cannot read stops the run",
+			cloudFile: "cloud:\n  key_storage: file\n",
+			keyDir:    true,
+			wantCode:  CodeKeyFile,
+		},
+		{
+			name:      "no key file is no credentials",
+			cloudFile: "cloud:\n  key_storage: file\n",
 		},
 		{
 			name:      "credentials in the environment do not need the user cloud file",
@@ -116,6 +143,9 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			if tc.keyFile != "" {
 				writeFile(t, files.keyFile, tc.keyFile)
 			}
+			if tc.keyDir {
+				require.NoError(t, os.MkdirAll(files.keyFile, 0o700))
+			}
 			if tc.opts.File != "" {
 				tc.opts.File = filepath.Join(t.TempDir(), tc.opts.File)
 			}
@@ -124,13 +154,19 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			}
 
 			res, err := Resolve(tc.opts)
-			if tc.wantErr {
+			if tc.wantCode != "" {
 				require.Error(t, err)
 				ue, ok := usefulerror.AsUsefulError(err)
 				require.True(t, ok)
-				assert.Equal(t, CodeUserCloudFile, ue.Code())
-				assert.Contains(t, ue.HumanError(), "the user cloud file is not valid: "+files.cloudFile)
-				assert.Equal(t, HelpUserCloudFile, ue.Help())
+				assert.Equal(t, tc.wantCode, ue.Code())
+				for _, text := range []string{ue.HumanError(), err.Error()} {
+					assert.NotContains(t, text, "sk_pasted_secret", "the error quotes no line of the file")
+				}
+				if tc.wantCode == CodeUserCloudFile {
+					assert.Contains(t, ue.HumanError(), "the user cloud file is not valid: "+files.cloudFile)
+					assert.Equal(t, HelpUserCloudFile, ue.Help())
+					assert.ErrorIs(t, err, cloud.ErrInvalidUserCloudFile)
+				}
 				return
 			}
 			require.NoError(t, err)
@@ -181,10 +217,11 @@ func TestLoginSavesTheKeyWhereTheUserCloudFileSays(t *testing.T) {
 
 // TestStatusWarnsOfABrokenUserCloudFile guards auth status with the API key
 // in the environment. The key works with no user cloud file, but the user
-// must still see why vet cannot read the keychain profile.
+// must still see why vet cannot read the keychain profile. The warning goes
+// to the JSON of auth status, so it quotes no line of the file.
 func TestStatusWarnsOfABrokenUserCloudFile(t *testing.T) {
 	files := isolateUserDirs(t)
-	writeFile(t, files.cloudFile, "cloud:\n  key_storage: vault\n")
+	writeFile(t, files.cloudFile, "cloud:\n  key_storage: keychain\n  api_key: \"sk_pasted_secret\n")
 	t.Setenv("SAFEDEP_API_KEY", "sk_env_4321")
 	t.Setenv("SAFEDEP_TENANT_ID", "env.safedep.io")
 
@@ -192,4 +229,5 @@ func TestStatusWarnsOfABrokenUserCloudFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "environment", st.APIKey)
 	assert.Contains(t, st.Warning, "the user cloud file is not valid: "+files.cloudFile)
+	assert.NotContains(t, st.Warning, "sk_pasted_secret")
 }

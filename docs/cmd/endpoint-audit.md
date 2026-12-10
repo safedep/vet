@@ -100,6 +100,6 @@ sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 | --- | --- |
 | 0 | The audit completed, and the gate passed or no gate was set. |
 | 1 | The gate failed. |
-| 2 | A flag is not valid, `--all-users` runs without root, or a `--projects` path is not a folder. |
+| 2 | A flag is not valid, `--all-users` runs without root, a `--projects` path is not a folder, or the credentials are not valid: a half credential, a user cloud file that vet cannot read, or a key file that vet cannot read. |
 | 3 | A runtime error. |
 | 130 | A signal stopped the audit. It continues on the next run. |

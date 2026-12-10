@@ -129,7 +129,14 @@ func TestCredentialCheckGivesTheFixOfTheError(t *testing.T) {
 				tc.wantText += path
 			}
 
-			res, c := credentialCheck(&config.Config{})
+			cfg := &config.Config{}
+			if !tc.badFile {
+				// A keychain file keeps the test off the keychain of the host.
+				// It would also skip the user cloud file, so the case of the
+				// broken file does not set it.
+				cfg.Cloud.KeychainFile = filepath.Join(t.TempDir(), "keychain.json")
+			}
+			res, c := credentialCheck(cfg)
 			assert.Nil(t, res)
 			assert.Equal(t, Fail, c.Status)
 			assert.Equal(t, tc.wantFix, c.Fix)
