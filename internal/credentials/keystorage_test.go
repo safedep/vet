@@ -135,6 +135,12 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeKeyFile,
 		},
 		{
+			name:      "a key file with a null secret stops the run",
+			cloudFile: "cloud:\n  key_storage: file\n",
+			keyFile:   `{"version": 1, "secrets": {"default/api_key": null, "ci/api_key": {"Value": "sk_pasted_secret"}}}`,
+			wantCode:  CodeKeyFile,
+		},
+		{
 			name:      "a key file that vet cannot read stops the run",
 			cloudFile: "cloud:\n  key_storage: file\n",
 			keyDir:    true,

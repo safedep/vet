@@ -28,7 +28,7 @@ require (
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/rust-secure-code/go-rustaudit v0.0.0-20250226111315-e20ec32e963c
 	github.com/safedep/code v0.0.0-20261205092139-a81406af3e1a
-	github.com/safedep/dry v0.0.0-20261210052516-0211d92b60e8
+	github.com/safedep/dry v0.0.0-20261210085726-2dc403c5d41c
 	github.com/safedep/vuln-symbols v0.0.0-20261020060134-9f7738baafb4
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/smacker/go-tree-sitter v0.0.0-20240827094217-dd81d9e9be82

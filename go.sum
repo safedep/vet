@@ -589,8 +589,8 @@ github.com/ryanuber/go-glob v1.0.0 h1:iQh3xXAumdQ+4Ufa5b25cRpC5TYKlno6hsv6Cb3pkB
 github.com/ryanuber/go-glob v1.0.0/go.mod h1:807d1WSdnB0XRJzKNil9Om6lcp/3a0v4qIHxIXzX/Yc=
 github.com/safedep/code v0.0.0-20261205092139-a81406af3e1a h1:S/58fo8CRXVBUspWExLCnihU0BVVWDwocqbDdICS/XY=
 github.com/safedep/code v0.0.0-20261205092139-a81406af3e1a/go.mod h1:keBa9W0u0v3i/X9K/tQHZ8v4JalWFnQq7Ik3+YLqom4=
-github.com/safedep/dry v0.0.0-20261210052516-0211d92b60e8 h1:WzVSgBXbdvdV59EAy0ez2389PqgHnsArFGIa6GPpJJ8=
-github.com/safedep/dry v0.0.0-20261210052516-0211d92b60e8/go.mod h1:2OYRRPj1Qw/9mU0ZPkh2c0jL7RVfmULeFzLC6p0uBA8=
+github.com/safedep/dry v0.0.0-20261210085726-2dc403c5d41c h1:C0Do9oYX1Fe7/RJL2jLcHES7fkf9++BJcsJma5R/UeU=
+github.com/safedep/dry v0.0.0-20261210085726-2dc403c5d41c/go.mod h1:KM0SzzVgmvJuJTEdKFG8hMUDdBI35YuXvW0P3zzfMpk=
 github.com/safedep/vuln-symbols v0.0.0-20261020060134-9f7738baafb4 h1:xt+/q9T+Vjs4OSaLjq9AaMgYjFNIRQDOBKW3qhKH2CE=
 github.com/safedep/vuln-symbols v0.0.0-20261020060134-9f7738baafb4/go.mod h1:myhNwY+PnOfCkfu63g1YgUZlaQhPFZQz94P4yUq7eVs=
 github.com/saferwall/pe v1.6.4 h1:sevZnbF2R3okkOfG1PCwuG7D16UNdn92EpXTuH2q8Eg=
