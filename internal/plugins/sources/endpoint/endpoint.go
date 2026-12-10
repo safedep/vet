@@ -639,11 +639,12 @@ func pythonFolder(name, parent string) bool {
 	return name == "EGG-INFO" && strings.HasSuffix(parent, ".egg")
 }
 
-// packageCache reports a folder that is a package cache.
+// packageCache reports a folder that is a package cache or is in one, such
+// as a --projects folder under ~/.cache.
 func packageCache(p string) bool {
 	slash := filepath.ToSlash(p)
 	for _, c := range packageCaches {
-		if strings.HasSuffix(slash, "/"+c) {
+		if strings.HasSuffix(slash, "/"+c) || strings.Contains(slash, "/"+c+"/") {
 			return true
 		}
 	}
