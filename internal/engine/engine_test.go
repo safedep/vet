@@ -421,3 +421,32 @@ func TestEndpointReadsThroughTheArtifactRoot(t *testing.T) {
 	require.NotNil(t, p, "the extraction reads the Root, not the folder on disk")
 	assert.Equal(t, 1, res.Scan.Trailer().Summary.Findings, "the control reads the Root")
 }
+
+// TestEndpointSkipsAFileThatTheRootRefuses reads the other files of an
+// endpoint when its Root refuses one, as the fence of a home does for a
+// link out of the home. The report gives a diagnostic for that file.
+func TestEndpointSkipsAFileThatTheRootRefuses(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: t.TempDir(),
+		Root: fstest.MapFS{
+			"proj/package.json": {Data: []byte(`{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}`)},
+		},
+		Include: []string{"home/alice/.claude/settings.json", "proj/package.json"},
+	}}
+	res := runScan(t, o)
+	p, err := res.Scan.Package(context.Background(), model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"))
+	require.NoError(t, err)
+	require.NotNil(t, p, "the audit reads the other files")
+	var diags []*report.Diagnostic
+	for rec, err := range res.Scan.Records(context.Background()) {
+		require.NoError(t, err)
+		if rec.Diagnostic != nil {
+			diags = append(diags, rec.Diagnostic)
+		}
+	}
+	require.Len(t, diags, 1)
+	assert.Equal(t, report.CodeExtractFailed, diags[0].Code)
+	assert.Contains(t, diags[0].Message, "home/alice/.claude/settings.json")
+}

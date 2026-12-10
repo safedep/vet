@@ -165,6 +165,8 @@ func (g guardedFS) Open(name string) (fs.File, error) {
 	return nil, err
 }
 
+var errNegativeOffset = errors.New("negative offset")
+
 // errNotRegular is the error of a file that is not a regular file, such as
 // a FIFO or a device.
 var errNotRegular = errors.New("not a regular file")
@@ -235,10 +237,23 @@ func (l *limitedFile) grew() error {
 	return &fs.PathError{Op: "read", Path: l.name, Err: tooLarge(l.limit)}
 }
 
+// past returns the error of a read that starts past the cap: io.EOF for a
+// file that still fits the cap, else the error of a file that grew.
+func (l *limitedFile) past() error {
+	info, err := l.f.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() <= l.limit {
+		return io.EOF
+	}
+	return l.grew()
+}
+
 // Read reads up to one byte past the cap, to find a file that grew.
 func (l *limitedFile) Read(p []byte) (int, error) {
 	if l.off > l.limit {
-		return 0, l.grew()
+		return 0, l.past()
 	}
 	if room := l.limit + 1 - l.off; int64(len(p)) > room {
 		p = p[:room]
@@ -253,8 +268,11 @@ func (l *limitedFile) Read(p []byte) (int, error) {
 
 // ReadAt reads up to one byte past the cap, to find a file that grew.
 func (l *limitedFile) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, &fs.PathError{Op: "readat", Path: l.name, Err: errNegativeOffset}
+	}
 	if off > l.limit {
-		return 0, l.grew()
+		return 0, l.past()
 	}
 	q := p
 	if room := l.limit + 1 - off; int64(len(q)) > room {

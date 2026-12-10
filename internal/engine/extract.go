@@ -134,7 +134,13 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 		for _, rel := range a.Include {
 			info, err := fs.Stat(fsys, rel)
 			if err != nil {
-				return err
+				if a.Kind != plugin.ArtifactEndpoint {
+					return err
+				}
+				// An endpoint file can go away after the source found it, or the
+				// fence of a home can refuse it. The audit reads the other files.
+				r.diags.addIn(stageRun, report.DiagnosticWarning, report.CodeExtractFailed, "walk", rel+": "+readError(err))
+				continue
 			}
 			if err := visit(rel, info); err != nil {
 				return err
