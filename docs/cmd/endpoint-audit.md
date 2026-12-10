@@ -83,6 +83,11 @@ variables and headers, never their values.
   - A Pod now sends a `k8s:` id when vet finds its namespace, from the service account of the Pod
     or from `KUBE_NAMESPACE`. The replicas of one workload now show as one endpoint, and so do the
     runners of one self-hosted runner set in Kubernetes.
+  - Without `KUBE_WORKLOAD_KIND` or `KUBE_WORKLOAD_NAME`, vet derives the workload name from the
+    Pod name. This can merge two workloads with no warning. For example, the Pods
+    `scanner-2026-bcdfg` and `scanner-2027-cdfgh` of the DaemonSets `scanner-2026` and
+    `scanner-2027` both get the id `k8s:jobs/scanner`. Set `KUBE_WORKLOAD_NAME` for each such
+    workload, or set `KUBE_WORKLOAD_KIND=DaemonSet` for a DaemonSet.
   - A `k8s:` id with more than 200 characters gives the `inventory_sync_unavailable` diagnostic.
     Set a shorter id in `SAFEDEP_ENDPOINT_ID` for such a workload.
 

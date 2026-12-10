@@ -54,8 +54,10 @@ can write a value that this vet does not know. Each scan then stops until you up
 `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`, which do not need the file.
 
 With `cloud.key_storage: file`, a plaintext file that vet cannot read or that does not parse is also
-an error: the command exits 2 with the code `credentials_key_file_invalid`. A missing file or a
-profile with no key means no credentials.
+an error. A scan, `vet endpoint audit` and `vet auth status` exit 2 with the code
+`credentials_key_file_invalid`. `vet auth login` and `vet auth logout` exit 3 and show the error of
+the file. Remove the file, then run `vet auth login` again. A missing file or a profile with no key
+means no credentials.
 
 vet takes no token login yet. The safedep cli signs in to the control plane.
 

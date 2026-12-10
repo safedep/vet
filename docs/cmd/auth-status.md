@@ -34,7 +34,8 @@ part of it.
 An API key with no tenant, or a tenant with no API key and no workload identity, is a half
 credential. vet exits 2 and names the missing value, as `vet scan` does. A user cloud file that vet
 cannot read also exits 2, and the error names the file. With the API key in the environment, vet
-shows the credentials and warns about the file.
+shows the credentials and warns about the file. With `cloud.key_storage: file`, a plaintext key file
+that vet cannot read exits 2 with the code `credentials_key_file_invalid`.
 
 ## Examples
 
@@ -48,5 +49,5 @@ vet --profile work auth status -o json
 | Code | Meaning |
 | --- | --- |
 | 0 | vet showed the credentials, or that there are none. |
-| 2 | The credentials are half set, the user cloud file is not valid, or a flag is not valid. |
+| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, or a flag is not valid. |
 | 3 | vet could not read the keychain. |
