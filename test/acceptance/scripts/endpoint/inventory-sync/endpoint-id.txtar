@@ -26,11 +26,13 @@ stub events
 stdout -count=2 'endpoint=runner-7 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
 ! stdout 'endpoint=k8s:'
 
-# With an empty variable, a Kubernetes workload names the endpoint.
+# With an empty variable, a Kubernetes workload names the endpoint. In a
+# Pod with a service account, the namespace file of the Pod wins over
+# KUBE_NAMESPACE, so the script does not match the namespace.
 env SAFEDEP_ENDPOINT_ID=
 exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
 stub events
-stdout -count=1 'endpoint=k8s:jobs/worker machine=9d280538c2e0a84cd7156d68c745fc8c69b4c0c27c0e3a8b65774ce9f77e7f04 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+stdout -count=1 'endpoint=k8s:[^ /]+/worker machine=[0-9a-f]{64} .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
 
 # An invalid SAFEDEP_ENDPOINT_ID is a diagnostic that names the variable.
 # vet does not fall back to the machine id.

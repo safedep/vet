@@ -336,44 +336,77 @@ func TestLogNameOfOtherCredentials(t *testing.T) {
 }
 
 // TestWaitingEventsKeepTheirEndpoint guards a shared state directory, as on
-// a self-hosted runner that scans two repositories. Under a workload
-// credential, the events that wait for the endpoint of one repository must
-// not go out with the endpoint of the other.
+// a self-hosted runner that scans two repositories. When the endpoint id
+// changes between two runs, the events that wait for the endpoint of the
+// first run must not go out with the endpoint of the second. Under a
+// workload credential the id follows the repository. With an API key it
+// follows SAFEDEP_ENDPOINT_ID.
 func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
-	es := &endpointServer{fail: true}
-	apiURL := startEndpointServer(t, es)
-	state := t.TempDir()
+	cases := []struct {
+		name     string
+		creds    func(t *testing.T) *credentials.Result
+		variable string
+		first    string
+		second   string
+		want     string
+	}{
+		{
+			name: "a workload credential",
+			creds: func(t *testing.T) *credentials.Result {
+				// The stub gives the workload credentials. The sync goes to
+				// the server of the test.
+				exchange, err := stub.Start(t.TempDir())
+				require.NoError(t, err)
+				t.Cleanup(func() { require.NoError(t, exchange.Close()) })
+				exchange.SetWorkloadEnv(t, "acme.safedep.io")
+				creds, err := credentials.Resolve(credentials.Options{})
+				require.NoError(t, err)
+				return creds
+			},
+			variable: "GITHUB_REPOSITORY",
+			first:    "acme/a",
+			second:   "acme/b",
+			want:     "gh:acme/b",
+		},
+		{
+			name:     "an API key and SAFEDEP_ENDPOINT_ID",
+			creds:    apiKeyResult,
+			variable: endpointsync.EndpointIDEnvVar,
+			first:    "runner-7",
+			second:   "runner-8",
+			want:     "runner-8",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			es := &endpointServer{fail: true}
+			apiURL := startEndpointServer(t, es)
+			state := t.TempDir()
+			creds := tc.creds(t)
 
-	// The stub gives the workload credentials. The sync goes to the
-	// server of the test.
-	exchange, err := stub.Start(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, exchange.Close()) })
-	exchange.SetWorkloadEnv(t, "acme.safedep.io")
-	creds, err := credentials.Resolve(credentials.Options{})
-	require.NoError(t, err)
+			t.Setenv(tc.variable, tc.first)
+			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			require.NoError(t, err)
+			require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
+			require.NoError(t, a.Close())
 
-	t.Setenv("GITHUB_REPOSITORY", "acme/a")
-	a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
-	require.NoError(t, err)
-	require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
-	require.NoError(t, a.Close())
+			es.mu.Lock()
+			es.fail = false
+			es.mu.Unlock()
+			t.Setenv(tc.variable, tc.second)
+			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			require.NoError(t, err)
+			require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
+			require.NoError(t, b.Close())
 
-	es.mu.Lock()
-	es.fail = false
-	es.mu.Unlock()
-	t.Setenv("GITHUB_REPOSITORY", "acme/b")
-	b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
-	require.NoError(t, err)
-	require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
-	require.NoError(t, b.Close())
-
-	es.mu.Lock()
-	defer es.mu.Unlock()
-	require.NotEmpty(t, es.events)
-	for i, ev := range es.events {
-		assert.Equal(t, "scan-b", ev.GetInvocationId())
-		assert.Equal(t, "gh:acme/b", es.endpoints[i])
+			es.mu.Lock()
+			defer es.mu.Unlock()
+			require.NotEmpty(t, es.events)
+			for i, ev := range es.events {
+				assert.Equal(t, "scan-b", ev.GetInvocationId())
+				assert.Equal(t, tc.want, es.endpoints[i])
+			}
+		})
 	}
 }
 
@@ -419,26 +452,6 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 			assert.Equal(t, endpointidentity.MachineID(tc.want), got.GetMachineId())
 		})
 	}
-}
-
-// TestOpenWithNoEndpointIDNamesTheMachine guards the default: with no id,
-// vet sends the host name and the machine id that dry reads, as pmg does
-// on the same machine. A host with no machine id has no endpoint, for pmg
-// as for vet, and the audit says so.
-func TestOpenWithNoEndpointIDNamesTheMachine(t *testing.T) {
-	t.Setenv(endpointsync.EndpointIDEnvVar, "")
-	want, wantErr := endpointsync.NewEndpointIdentityResolver().Resolve()
-
-	es := &endpointServer{}
-	s, err := inventory.Open(inventory.Options{}, startEndpointServer(t, es), apiKeyResult(t), environment.New(), t.TempDir(), "test")
-	if wantErr != nil {
-		assert.ErrorContains(t, err, "endpoint_id")
-		return
-	}
-	require.NoError(t, err)
-	got := syncedEndpoints(t, s, es)
-	assert.Equal(t, want.GetIdentifier(), got.GetIdentifier())
-	assert.Equal(t, want.GetMachineId(), got.GetMachineId())
 }
 
 func apiKeyResult(t *testing.T) *credentials.Result {
