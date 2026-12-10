@@ -109,6 +109,16 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeUserCloudFile,
 		},
 		{
+			name:      "a key pasted as the key storage is not in the error",
+			cloudFile: "cloud:\n  key_storage: sk_pasted_secret\n",
+			wantCode:  CodeUserCloudFile,
+		},
+		{
+			name:      "a YAML error that names a part of the file is not in the error",
+			cloudFile: "cloud:\n  key_storage: *sk_pasted_secret\n",
+			wantCode:  CodeUserCloudFile,
+		},
+		{
 			name:      "cloud.keychain_file does not read a broken user cloud file",
 			cloudFile: "cloud: [",
 			opts:      Options{File: "vet-keychain.json"},

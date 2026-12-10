@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/safedep/dry/cloud"
@@ -55,19 +56,34 @@ func userCloudFileError(err error) error {
 }
 
 // userCloudFileDetail says what is wrong with the user cloud file: its path
-// and the first line of the error. The error of the resolver repeats the
-// path in a chain of causes, so vet reads the file again for the error of
-// the file alone. A YAML parse error quotes lines of the file below its
-// first line. The file can hold a pasted secret, and the message goes to
-// CI logs and to the JSON of vet auth status, so vet keeps the first line.
+// and a reason that holds no text of the file. The file can hold a pasted
+// secret, and the message goes to CI logs and to the JSON of vet auth
+// status. The error of dry quotes an unknown cloud.key_storage value, and a
+// YAML error can quote a name from the file, so vet replaces both reasons.
+// The other errors of dry hold only the path and an error of the OS.
 func userCloudFileDetail(err error) string {
 	detail := err.Error()
 	if _, rerr := cloud.ReadKeyStorage(); errors.Is(rerr, cloud.ErrInvalidUserCloudFile) {
 		detail = strings.TrimPrefix(rerr.Error(), cloud.ErrInvalidUserCloudFile.Error()+": ")
 	}
 	first, _, _ := strings.Cut(detail, "\n")
-	return strings.TrimSpace(first)
+	first = strings.TrimSpace(first)
+	path, perr := cloud.UserCloudFilePath()
+	if perr != nil {
+		path = "the user cloud file"
+	}
+	if strings.Contains(first, "cloud.key_storage is ") {
+		return path + `: cloud.key_storage is not "keychain" or "file"`
+	}
+	if m := yamlErrorPosition.FindStringSubmatch(first); m != nil {
+		return path + ": the file is not valid YAML at line " + m[1] + ", column " + m[2]
+	}
+	return first
 }
+
+// yamlErrorPosition finds the position that starts the message of a YAML
+// error, as in "[2:17] mapping value is not allowed".
+var yamlErrorPosition = regexp.MustCompile(`: \[(\d+):(\d+)\] `)
 
 // keyFileError reports a plaintext key file that vet cannot read when the
 // user cloud file says that the key is in it. Without this error, vet runs
