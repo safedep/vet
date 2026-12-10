@@ -112,8 +112,9 @@ inventory. The preset `inventory` applies to `vet endpoint audit` only (see
 
 With `--preset cbom`, vet calls no SafeDep service, unless a config file (the user file or the
 managed file), the environment or a flag turns a lookup or the tenant policy on again. With
-`plugins.tenant-policy.enabled: true`, vet reads the policy of the tenant from SafeDep Cloud. With a
-workload identity, vet then also exchanges the ID token of the job for a workload credential.
+`plugins.tenant-policy.enabled: true` and a workload identity, vet exchanges the ID token of the job
+for a workload credential. vet does not fetch the tenant policy from SafeDep Cloud yet, so it applies
+the local policy only.
 The vulnerability, license and malware controls then find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
 check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
 skipped the vulnerability, license, malware and action commit checks`. The report header names the preset in

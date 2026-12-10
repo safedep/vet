@@ -126,8 +126,9 @@ sets `endpoint.packages: all`, so the audit reads every package of the repositor
 config file (the user file or the managed file) or the environment can set another value. The preset
 makes no call to SafeDep for package data, unless a config file, the environment or a flag turns a
 lookup on again, such as `plugins.insights.enabled: true`. The inventory sync stays on, and so do
-the local controls. With `plugins.tenant-policy.enabled: true`, vet also reads the policy of the
-tenant from SafeDep Cloud, as in `vet scan --preset cbom`.
+the local controls. With `plugins.tenant-policy.enabled: true` and a workload identity, vet
+exchanges the ID token of the job for a workload credential, as in `vet scan --preset cbom`. vet
+does not fetch the tenant policy from SafeDep Cloud yet.
 
 | Key | Value |
 | --- | --- |
