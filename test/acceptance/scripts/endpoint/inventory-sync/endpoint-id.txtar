@@ -41,6 +41,31 @@ exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
 stdout '"code":"inventory_sync_unavailable".*SAFEDEP_ENDPOINT_ID'
 stub calls endpointsync 4
 
+# On a GitHub-hosted runner, a run with an API key names the endpoint gh:
+# and the repository. The machine id of a hosted runner changes with each
+# job, so the jobs of one repository show as one endpoint.
+env SAFEDEP_ENDPOINT_ID=
+env KUBE_NAMESPACE=
+env KUBE_WORKLOAD_NAME=
+env GITHUB_ACTIONS=true
+env GITHUB_RUN_ID=1234
+env RUNNER_ENVIRONMENT=github-hosted
+env GITHUB_REPOSITORY=acme/web
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=1 'endpoint=gh:acme/web machine=a9de23f27f00956189c20ff431787fba55be4c81178bf084afcd4a529fab9cdc .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+stub calls endpointsync 5
+
+# A Kubernetes id with more than 200 characters is a diagnostic. vet does
+# not fall back to the machine id and sends no event.
+env GITHUB_ACTIONS=
+env KUBE_NAMESPACE=jobs
+env KUBE_WORKLOAD_NAME=wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stdout '"code":"inventory_sync_unavailable".*longer than 200 characters'
+stub calls endpointsync 5
+
 -- named.yml --
 plugins:
   cloud-inventory:
