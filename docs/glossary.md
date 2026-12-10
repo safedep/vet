@@ -77,7 +77,9 @@ _Avoid_: lockfile (when you mean any manifest), dependency file
 **Manifest kind**:
 What a manifest is: `lockfile`, `manifest`, `workflow`, `sbom`, `image`, `purl`, `endpoint`,
 `agent-config`, `file`, `model`, `installed`. `model.ManifestKind`. The value `manifest` means a file of declared
-dependencies with no lockfile, such as `package.json` in manifest mode. A `workflow`, `agent-config` or
+dependencies with no lockfile, such as `package.json` in manifest mode. A lockfile in the folder of the
+file or in a parent folder up to the root of its Git repository locks the file, and the file then gives
+no package (`manifestmode.Locked`). A `workflow`, `agent-config` or
 `file` manifest can hold no package, because its controls read the file. A `file` manifest exists only
 for a file with a sign of hidden code: the extractor gives `scalibr.ErrNoManifest` for a clean file, so
 a clean file adds nothing to the report. A `model` manifest is one model file of the target, such as
@@ -800,7 +802,14 @@ A folder that `vet endpoint audit --projects` walks for the repositories of a ma
 the agent and editor configs, build configs, assets and scripts of each one, and follows a linked
 config folder. `agentfiles.ConfigDirs` names the config folders. With `--packages`, the walk also
 adds the files of the package extractors of the selection, with a cap of its own, and reads no
-package file in a package cache.
+package file in a package cache. The Go module cache that `GOMODCACHE` or `GOPATH` names is a package
+cache too.
+
+**Control-only file**:
+A file that a source names for the controls only, such as a `package.json` in a package cache or any
+file of a `--projects` folder with no package selection. The engine runs on it only the extractors
+whose controls read the file itself (`scalibr.ReadsFileOnly`), so it gives no package.
+`plugin.Artifact.ControlOnly` lists these files of `Artifact.Include`.
 
 ## Model files
 

@@ -117,11 +117,16 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 			d.unlocked = b.unlocked(fsys)
 		}
 	}
+	controlOnly := controlOnlyExtractors(a, exs)
 	visit := func(rel string, info fs.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.extractFile(ctx, a, fsys, rel, info, exs, d); err != nil {
+		use := exs
+		if e, ok := controlOnly[rel]; ok {
+			use = e
+		}
+		if err := r.extractFile(ctx, a, fsys, rel, info, use, d); err != nil {
 			return err
 		}
 		*done++
@@ -159,6 +164,21 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 		return r.commitRemoved(ctx, a, d.base.removed(d.seen))
 	}
 	return nil
+}
+
+// controlOnlyExtractors maps each ControlOnly path of the artifact to the
+// extractors whose controls read the file itself. No package extractor
+// reads such a file.
+func controlOnlyExtractors(a plugin.Artifact, exs []plugin.Extractor) map[string][]plugin.Extractor {
+	if len(a.ControlOnly) == 0 {
+		return nil
+	}
+	fileOnly := slices.DeleteFunc(slices.Clone(exs), func(e plugin.Extractor) bool { return !scalibr.ReadsFileOnly(e) })
+	out := make(map[string][]plugin.Extractor, len(a.ControlOnly))
+	for _, rel := range a.ControlOnly {
+		out[rel] = fileOnly
+	}
+	return out
 }
 
 // artifactFS returns the file system that the engine reads an artifact

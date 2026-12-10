@@ -1,14 +1,14 @@
 # vet endpoint audit --packages reads the packages of the repositories
 # under --projects. With no --packages the audit reads only the files of
-# the controls, as before the flag came: a package.json with no lockfile
-# gives its declared packages, and node_modules and site-packages stay
-# out. installed reads node_modules and site-packages, each manifest keeps
+# the controls: a package.json gives no package, and node_modules and
+# site-packages stay out. installed reads node_modules and site-packages, each manifest keeps
 # the path of its repository, and the malware control checks the
 # packages. all also reads the lockfiles, and installed-not-locked reports
 # an installed package that the lockfile does not list. endpoint.packages
-# sets the selection, and scan.packages does not change an audit.
+# sets the selection, and scan.packages does not change an audit. A
+# package.json in a package cache gives no package with any selection.
 exec vet endpoint audit --mode plain -o jsonl --projects $HOME/code
-stdout '"path":"[^"]*code/web/package.json","ecosystem":"npm","kind":"manifest"'
+! stdout '"ecosystem":"npm"'
 ! stdout '"kind":"installed"'
 ! stdout '"kind":"lockfile"'
 ! stdout 'safedep-test-pkg'
@@ -23,6 +23,8 @@ stdout '"control_id":"malware".*"path":"[^"]*code/app/node_modules/safedep-test-
 
 exec vet endpoint audit --mode plain -o jsonl --fresh --projects $HOME/code --packages all
 stdout '"path":"[^"]*code/app/package-lock.json","ecosystem":"npm","kind":"lockfile"'
+stdout '"path":"[^"]*code/web/package.json","ecosystem":"npm","kind":"manifest"'
+! stdout 'cached-dep'
 stdout '"control_id":"installed-not-locked".*"raw_name":"safedep-test-pkg"'
 ! stdout '"control_id":"installed-not-locked".*"raw_name":"left-pad"'
 
@@ -40,6 +42,8 @@ stderr 'not valid'
 
 -- home/code/web/package.json --
 {"name": "web", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}
+-- home/code/go/pkg/mod/example.org/demo@v1.2.0/web/package.json --
+{"name": "demo-web", "version": "1.0.0", "dependencies": {"cached-dep": "1.0.0"}}
 -- home/code/app/package.json --
 {"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}
 -- home/code/app/package-lock.json --

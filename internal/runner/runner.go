@@ -129,8 +129,8 @@ func packagesOf(o Options, cfg *config.Config) (model.Packages, error) {
 // packagesFor returns where vet finds the packages of an artifact. An image
 // holds installed packages, so it reads both by default. The selection
 // applies to directories, images and the --projects folders of an endpoint.
-// The endpoint source reads only the files of the controls with no
-// selection, and the declared extractors read them.
+// With no selection, the endpoint source names each file as control only,
+// so the engine runs no package extractor on it.
 func packagesFor(p model.Packages, k plugin.ArtifactKind) model.Packages {
 	switch {
 	case k == plugin.ArtifactEndpoint:

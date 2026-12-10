@@ -980,7 +980,7 @@
   title: "endpoint audit: --packages reads the packages of local repositories"
   category: endpoint
   tier: P1
-  guarantee: "vet endpoint audit --projects DIR with no --packages reads only the files of the controls, so node_modules and site-packages stay out. --packages installed reads node_modules and site-packages with the repository in each manifest path, and the malware control checks the packages. --packages all also reads the lockfiles and runs installed-not-locked. endpoint.packages sets the selection, and scan.packages does not change an audit. A bad value exits 2."
+  guarantee: "vet endpoint audit --projects DIR with no --packages reads only the files of the controls, so a package.json gives no package, and node_modules and site-packages stay out. A package.json in a package cache gives no package with any selection. --packages installed reads node_modules and site-packages with the repository in each manifest path, and the malware control checks the packages. --packages all also reads the lockfiles and runs installed-not-locked. endpoint.packages sets the selection, and scan.packages does not change an audit. A bad value exits 2."
   labels: [endpoint, packages]
 - id: endpoint/audit/machine-packages
   title: "endpoint audit: the installed packages of the machine"

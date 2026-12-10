@@ -56,6 +56,11 @@ type Artifact struct {
 	// Root, for example the one file of an SBOM artifact. Empty means every
 	// file.
 	Include []string
+	// ControlOnly lists the paths of Include that the source names for the
+	// controls only, such as a package.json in a package cache. The engine
+	// runs on them only the extractors whose controls read the file itself,
+	// so these files give no packages.
+	ControlOnly []string
 	// Manifests holds the manifests that the source reads itself, such as
 	// the IDE extensions and the global packages of an endpoint. The engine
 	// commits them with the manifests that it extracts.

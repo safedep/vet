@@ -103,8 +103,8 @@ the install folders (see below):
 
 | Value | vet also reads |
 | --- | --- |
-| Not set (the default) | Nothing. vet reads only the files of the controls, as above. A `package.json` with no lockfile next to it gives its declared packages. |
-| `declared` | The lockfiles and the manifests. |
+| Not set (the default) | Nothing. vet reads only the files of the controls, as above. A `package.json` gives no package. |
+| `declared` | The lockfiles and the manifests. A `package.json`, `Cargo.toml` or `pyproject.toml` gives no package when a lockfile is in its folder or in a parent folder. vet looks for the lockfile up to the root of the Git repository of the manifest, and not above it. |
 | `installed` | The packages on disk: `node_modules`, Python `site-packages` and `dist-packages` (also in `.venv` and `venv`), Go binaries, installed gems and Rust binaries built with cargo-auditable. |
 | `all` | Both. The `installed-not-locked` control reports a package in `node_modules` that the npm lockfile of its repository does not list. |
 
@@ -115,8 +115,12 @@ of a package, and it does not read a binary inside a package, such as
 `node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. In
 `site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
 file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
-`.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`), and none in a machine package folder,
-which the audit reads already, as with `--projects ~`, or when `--projects` names that folder. The package files have their own cap of
+`.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The Go module cache is also a package
+cache at the path of `GOMODCACHE`, or at `pkg/mod` in the first `GOPATH` folder when `GOMODCACHE`
+is not set. vet reads these variables and runs no `go` command. vet reads no package file in a
+machine package folder, which the audit reads already, as with `--projects ~`, or when `--projects`
+names that folder. The controls still read their files in a package cache, such as a
+`package.json`, but such a file gives no package. The package files have their own cap of
 100,000 files for each folder, so they never take the place of a file of the controls. A folder
 over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet does not enter
 another install folder of it.

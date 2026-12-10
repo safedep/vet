@@ -354,9 +354,21 @@ var projectTree = []string{
 // includeUnder returns the files of a.Include under dir, relative to dir.
 func includeUnder(t *testing.T, a plugin.Artifact, dir string) []string {
 	t.Helper()
+	return filesUnder(t, a, dir, a.Include)
+}
+
+// controlOnlyUnder returns the files of a.ControlOnly under dir, relative to
+// dir.
+func controlOnlyUnder(t *testing.T, a plugin.Artifact, dir string) []string {
+	t.Helper()
+	return filesUnder(t, a, dir, a.ControlOnly)
+}
+
+func filesUnder(t *testing.T, a plugin.Artifact, dir string, files []string) []string {
+	t.Helper()
 	prefix := under(t, a, dir)
 	var got []string
-	for _, f := range a.Include {
+	for _, f := range files {
 		if rel, ok := strings.CutPrefix(f, prefix); ok {
 			got = append(got, rel)
 		}
@@ -366,8 +378,7 @@ func includeUnder(t *testing.T, a plugin.Artifact, dir string) []string {
 
 // TestAuditProjectsDefaultReadsTheControlFilesOnly pins the files that an
 // audit with no --packages reads: the same files as before --packages came.
-// The engine reads them with the declared extractors, so a package.json
-// with no lockfile next to it still gives its declared packages.
+// Each one is control only, so a package.json gives no package.
 func TestAuditProjectsDefaultReadsTheControlFilesOnly(t *testing.T) {
 	home := machineHome(t, "review")
 	code := filepath.Join(home, "code")
@@ -375,9 +386,10 @@ func TestAuditProjectsDefaultReadsTheControlFilesOnly(t *testing.T) {
 		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
 	}
 	a := artifactOf(t, New(Options{Projects: []string{code}}, fakeSystem(home)))
-	assert.ElementsMatch(t, []string{
-		"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js",
-	}, includeUnder(t, a, code))
+	want := []string{"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js"}
+	assert.ElementsMatch(t, want, includeUnder(t, a, code))
+	assert.ElementsMatch(t, want, controlOnlyUnder(t, a, code))
+	assert.Equal(t, a.Include, a.ControlOnly, "the files of the home are control only too")
 }
 
 func TestAuditProjectsPackages(t *testing.T) {
@@ -391,12 +403,13 @@ func TestAuditProjectsPackages(t *testing.T) {
 		"py/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA",
 	}
 	cases := []struct {
-		packages model.Packages
-		want     [][]string
+		packages    model.Packages
+		want        [][]string
+		controlOnly []string
 	}{
-		{model.PackagesDeclared, [][]string{controls, declared}},
-		{model.PackagesInstalled, [][]string{controls, installed}},
-		{model.PackagesAll, [][]string{controls, declared, installed}},
+		{model.PackagesDeclared, [][]string{controls, declared}, controls[1:]},
+		{model.PackagesInstalled, [][]string{controls, installed}, controls},
+		{model.PackagesAll, [][]string{controls, declared, installed}, controls[1:]},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.packages), func(t *testing.T) {
@@ -412,6 +425,8 @@ func TestAuditProjectsPackages(t *testing.T) {
 			}
 			assert.ElementsMatch(t, want, includeUnder(t, a, code),
 				"a package cache, the other folders of a package and the files of the controls in node_modules stay out")
+			assert.ElementsMatch(t, tc.controlOnly, controlOnlyUnder(t, a, code),
+				"a package.json that the selection reads gives its packages")
 		})
 	}
 }
@@ -457,7 +472,7 @@ func TestProjectWalkStopsEnteringNodeModulesAtTheCap(t *testing.T) {
 			dir := t.TempDir()
 			w := projectWalk{installed: true, pkgsFull: tc.full}
 			p := filepath.Join(dir, filepath.FromSlash(tc.folder))
-			s := w.enter(p, filepath.Base(p), scope{controls: true, packages: true, in: tc.in})
+			s := w.enter(p, p, scope{controls: true, packages: true, in: tc.in})
 			assert.Equal(t, tc.entered, s.packages)
 		})
 	}
@@ -499,6 +514,83 @@ func TestPackageCache(t *testing.T) {
 	}
 	for p, want := range cases {
 		assert.Equal(t, want, packageCache(filepath.FromSlash(p)), p)
+	}
+}
+
+// TestAuditProjectsReadsNoPackageFileOfAGoModuleCache keeps the package files
+// of the Go module cache out, and makes its control files control only, at
+// the default path and at the path that GOMODCACHE or GOPATH names.
+func TestAuditProjectsReadsNoPackageFileOfAGoModuleCache(t *testing.T) {
+	cases := []struct {
+		name  string
+		cache string
+		env   map[string]string
+		// link is a link in the home to the cache, by which GOMODCACHE names it.
+		link string
+	}{
+		{"default", "go/pkg/mod", nil, ""},
+		{"GOPATH", "workspace/.go/pkg/mod", map[string]string{"GOPATH": "workspace/.go"}, ""},
+		{"GOPATH with two folders", "workspace/.go/pkg/mod", map[string]string{"GOPATH": "workspace/.go" + string(os.PathListSeparator) + "other"}, ""},
+		{"GOMODCACHE", "workspace/modcache", map[string]string{"GOMODCACHE": "workspace/modcache", "GOPATH": "workspace/.go"}, ""},
+		{"GOMODCACHE by a link", "workspace/modcache", map[string]string{"GOMODCACHE": "modlink"}, "modlink"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.link != "" && runtime.GOOS == "windows" {
+				t.Skip("the test makes symbolic links")
+			}
+			home := machineHome(t, "review")
+			mod := filepath.Join(home, filepath.FromSlash(tc.cache), "example.org", "demo@v1.2.0")
+			write(t, filepath.Join(mod, "go.mod"), "module example.org/demo\n")
+			write(t, filepath.Join(mod, "web", "package.json"), `{"name": "web", "version": "1.0.0"}`)
+			write(t, filepath.Join(home, "workspace", "app", "go.mod"), "module example.org/app\n")
+			if tc.link != "" {
+				require.NoError(t, os.Symlink(filepath.Join(home, filepath.FromSlash(tc.cache)), filepath.Join(home, tc.link)))
+			}
+			sys := fakeSystem(home)
+			sys.Getenv = func(name string) string {
+				if v, ok := tc.env[name]; ok {
+					var out []string
+					for _, p := range filepath.SplitList(v) {
+						out = append(out, filepath.Join(home, filepath.FromSlash(p)))
+					}
+					return strings.Join(out, string(os.PathListSeparator))
+				}
+				return ""
+			}
+			for _, dir := range []string{home, mod} {
+				a := artifactOf(t, New(Options{Projects: []string{dir}, Packages: model.PackagesAll}, sys))
+				got := includeUnder(t, a, home)
+				webJSON := filepath.ToSlash(filepath.Join(tc.cache, "example.org", "demo@v1.2.0", "web", "package.json"))
+				assert.NotContains(t, got, filepath.ToSlash(filepath.Join(tc.cache, "example.org", "demo@v1.2.0", "go.mod")), dir)
+				assert.Contains(t, got, webJSON, "the controls read a file in the cache")
+				assert.Contains(t, controlOnlyUnder(t, a, home), webJSON, "a file in the cache gives no package")
+				if dir != mod {
+					assert.Contains(t, got, "workspace/app/go.mod")
+				}
+			}
+		})
+	}
+}
+
+func TestGoModCache(t *testing.T) {
+	abs := func(p string) string { return filepath.Join(t.TempDir(), p) }
+	gopath, modcache := abs("gopath"), abs("modcache")
+	cases := []struct {
+		name string
+		vars map[string]string
+		want string
+	}{
+		{"none", nil, ""},
+		{"GOMODCACHE", map[string]string{"GOMODCACHE": modcache, "GOPATH": gopath}, modcache},
+		{"GOPATH", map[string]string{"GOPATH": gopath + string(os.PathListSeparator) + abs("other")}, filepath.Join(gopath, "pkg", "mod")},
+		{"relative GOMODCACHE", map[string]string{"GOMODCACHE": "modcache", "GOPATH": gopath}, filepath.Join(gopath, "pkg", "mod")},
+		{"relative GOPATH", map[string]string{"GOPATH": "gopath"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, goModCache(envOf(tc.vars)))
+		})
 	}
 }
 

@@ -153,7 +153,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		Kind: plugin.ArtifactEndpoint, Label: "endpoint " + host, Key: Key(host),
 		Path: root,
 	}
-	files := map[string]bool{}
+	files := fileUses{}
 	for _, home := range homes {
 		items, err := s.inventory(ctx, home)
 		if err != nil {
@@ -166,14 +166,14 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		for _, it := range items {
 			a.Inventory = append(a.Inventory, toRecord(it, user))
 			if p := configFile(it); p != "" {
-				files[p] = true
+				files.add(p, forControls)
 			}
 			if m := extensionManifest(it); m != nil {
 				a.Manifests = mergeManifest(a.Manifests, m)
 			}
 		}
 		for _, f := range agentfiles.HomeFiles {
-			files[filepath.Join(home, filepath.FromSlash(f))] = true
+			files.add(filepath.Join(home, filepath.FromSlash(f)), forControls)
 		}
 	}
 	roots := s.roots(homes)
@@ -186,7 +186,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 	}
 	entries, outside := npmEntryFiles(roots, root, filepath.VolumeName)
 	for _, f := range entries {
-		files[f] = true
+		files.add(f, forControls)
 	}
 	for _, r := range outside {
 		a.Diagnostics = append(a.Diagnostics, otherVolume(r, root))
@@ -208,6 +208,10 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 			machine[realPath(r.path)] = true
 		}
 	}
+	var caches []string
+	if c := goModCache(s.getenv); c != "" {
+		caches = []string{c, realPath(c)}
+	}
 	for _, dir := range projects {
 		real, err := filepath.EvalSymlinks(dir)
 		if err != nil {
@@ -215,7 +219,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 		w := projectWalk{
 			ctx: ctx, project: dir, files: files, root: root, readers: readers,
-			installed: s.opts.Packages.Installed(), machine: machine, vol: &vol,
+			installed: s.opts.Packages.Installed(), machine: machine, caches: caches, vol: &vol,
 		}
 		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
 			return plugin.Artifact{}, err
@@ -228,7 +232,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 	}
 	a.Root = vol
-	a.Include = include(root, files)
+	a.Include, a.ControlOnly = include(root, files)
 	sortManifests(a.Manifests)
 	return a, nil
 }
@@ -289,10 +293,24 @@ func configFile(it *inventory.Item) string {
 	return ""
 }
 
-// include returns the paths relative to root of the files that exist.
-func include(root string, files map[string]bool) []string {
-	var out []string
-	for f := range files {
+// fileUse is what reads a file of the artifact: the controls, the package
+// extractors, or both.
+type fileUse uint8
+
+const (
+	forControls fileUse = 1 << iota
+	forPackages
+)
+
+// fileUses holds the files of the artifact and what reads each one.
+type fileUses map[string]fileUse
+
+func (f fileUses) add(p string, u fileUse) { f[p] |= u }
+
+// include returns the paths relative to root of the files that exist, and
+// those of them that only the controls read.
+func include(root string, files fileUses) (out, controlOnly []string) {
+	for f, use := range files {
 		info, err := os.Stat(f)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
@@ -304,9 +322,13 @@ func include(root string, files map[string]bool) []string {
 			continue
 		}
 		out = append(out, filepath.ToSlash(rel))
+		if use&forPackages == 0 {
+			controlOnly = append(controlOnly, filepath.ToSlash(rel))
+		}
 	}
 	sort.Strings(out)
-	return out
+	sort.Strings(controlOnly)
+	return out, controlOnly
 }
 
 // roots returns the folders of installed packages of the machine: those of
@@ -475,7 +497,7 @@ type scope struct {
 type projectWalk struct {
 	ctx     context.Context
 	project string
-	files   map[string]bool
+	files   fileUses
 	links   extractors.Links
 	// root is the root of the artifact. The extractors get the path of a
 	// file from it.
@@ -487,6 +509,9 @@ type projectWalk struct {
 	// machine holds the machine package folders. The walk reads no package
 	// file in them, because the audit reads them already.
 	machine map[string]bool
+	// caches holds the package caches that the environment names, by name
+	// and by real path. The walk reads no package file in them.
+	caches []string
 	// vol is the file system of the artifact. The walk binds a folder of
 	// another user that it reads under another name to the fence of the
 	// home.
@@ -522,7 +547,7 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 		}
 		return stack[len(stack)-1].s
 	}
-	if w.machine[filepath.Clean(dir)] || w.machine[real] || packageCache(dir) || packageCache(real) {
+	if w.readsNoPackages(dir, real) {
 		at.packages = false
 	}
 	if err := w.vol.bind(w.root, dir, real); err != nil {
@@ -532,6 +557,7 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 		if w.done() {
 			return fs.SkipAll
 		}
+		onDisk := p
 		if rel, relErr := filepath.Rel(real, p); relErr == nil {
 			p = filepath.Join(dir, rel)
 		}
@@ -549,7 +575,7 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 		if d.IsDir() {
 			s := at
 			if p != dir {
-				s = w.enter(p, d.Name(), scopeOf(filepath.Dir(p)))
+				s = w.enter(p, onDisk, scopeOf(filepath.Dir(p)))
 			}
 			if !s.controls && !s.packages {
 				return fs.SkipDir
@@ -574,8 +600,8 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 		} else if !d.Type().IsRegular() {
 			return nil
 		}
-		if s.controls && projectFile(filepath.ToSlash(p)) && w.addControl(p) {
-			return nil
+		if s.controls && projectFile(filepath.ToSlash(p)) {
+			w.addControl(p)
 		}
 		if s.packages && !w.pkgsFull {
 			w.addPackage(p, d, info)
@@ -587,15 +613,17 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 	})
 }
 
-// enter returns the scope of the folder p from the scope of its parent.
-func (w *projectWalk) enter(p, name string, parent scope) scope {
+// enter returns the scope of the folder p, at real on disk, from the scope
+// of its parent.
+func (w *projectWalk) enter(p, real string, parent scope) scope {
+	name := filepath.Base(p)
 	s := scope{in: parent.in}
 	if s.in == "" && installed.IsInstallDir(name) {
 		s.in = name
 	}
 	skip := projectSkipDirs[name] && !repository(p)
 	s.controls = parent.controls && !skip
-	if !parent.packages || w.pkgsFull || packageCache(p) || w.machine[filepath.Clean(p)] {
+	if !parent.packages || w.pkgsFull || w.readsNoPackages(p, real) {
 		return s
 	}
 	switch {
@@ -639,6 +667,24 @@ func pythonFolder(name, parent string) bool {
 	return name == "EGG-INFO" && strings.HasSuffix(parent, ".egg")
 }
 
+// readsNoPackages reports a folder whose package files the walk does not
+// read: a machine package folder, or a package cache or a folder in one.
+// p is the name of the folder in the walk, and real is its path on disk.
+func (w *projectWalk) readsNoPackages(p, real string) bool {
+	if w.machine[filepath.Clean(p)] || w.machine[real] || packageCache(p) || packageCache(real) {
+		return true
+	}
+	for _, c := range w.caches {
+		if _, ok := relUnder(c, p); ok {
+			return true
+		}
+		if _, ok := relUnder(c, real); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // packageCache reports a folder that is a package cache or is in one, such
 // as a --projects folder under ~/.cache.
 func packageCache(p string) bool {
@@ -651,20 +697,18 @@ func packageCache(p string) bool {
 	return false
 }
 
-// addControl adds a file of the controls, up to maxProjectFiles. It
-// returns false for a file over the cap.
-func (w *projectWalk) addControl(p string) bool {
+// addControl adds a file of the controls, up to maxProjectFiles.
+func (w *projectWalk) addControl(p string) {
 	if w.full {
-		return false
+		return
 	}
 	if w.added >= maxProjectFiles {
 		w.full = true
 		log.Warnf("endpoint: --projects %s holds more than %d files to check. vet checks the first %d", w.project, maxProjectFiles, maxProjectFiles)
-		return false
+		return
 	}
-	w.files[p] = true
+	w.files.add(p, forControls)
 	w.added++
-	return true
 }
 
 // addPackage adds a file that a package extractor reads, up to
@@ -685,7 +729,7 @@ func (w *projectWalk) addPackage(p string, d fs.DirEntry, info fs.FileInfo) {
 		log.Warnf("endpoint: --projects %s holds more than %d package files. vet reads the first %d", w.project, maxPackageFiles, maxPackageFiles)
 		return
 	}
-	w.files[p] = true
+	w.files.add(p, forPackages)
 	w.packages++
 }
 
@@ -700,7 +744,7 @@ func (w *projectWalk) follow(p string, at scope) error {
 	if err != nil {
 		return nil
 	}
-	err = w.links.Follow(from, target, func() error { return w.walk(p, target, w.enter(p, filepath.Base(p), at)) })
+	err = w.links.Follow(from, target, func() error { return w.walk(p, target, w.enter(p, target, at)) })
 	if errors.Is(err, extractors.ErrTooManyLinks) {
 		log.Warnf("endpoint: %s: %v", p, err)
 		return nil

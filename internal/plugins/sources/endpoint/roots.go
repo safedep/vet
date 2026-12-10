@@ -287,6 +287,20 @@ func envRoots(goos string, getenv func(string) string) []packageRoot {
 	return out
 }
 
+// goModCache returns the Go module cache that the variables of the process
+// name: GOMODCACHE, else pkg/mod in the first GOPATH folder. It returns ""
+// when neither is set. The go/pkg/mod entry of packageCaches matches the
+// default cache, ~/go/pkg/mod.
+func goModCache(getenv func(string) string) string {
+	if v := getenv("GOMODCACHE"); filepath.IsAbs(v) {
+		return filepath.Clean(v)
+	}
+	if list := filepath.SplitList(getenv("GOPATH")); len(list) > 0 && filepath.IsAbs(list[0]) {
+		return filepath.Join(list[0], "pkg", "mod")
+	}
+	return ""
+}
+
 // pathRoots returns the global npm folders of the node and npm commands on
 // PATH. vet follows the links of each command to find its install, and
 // runs no command. /opt/node22/bin/node gives /opt/node22/lib/node_modules.
