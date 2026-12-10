@@ -491,7 +491,9 @@ func TestPackageCache(t *testing.T) {
 		"/home/a/.npm":                true,
 		"/home/a/.pnpm-store":         true,
 		"/Users/a/Library/Caches":     true,
-		"/Users/a/Library/Caches/pip": false,
+		"/Users/a/Library/Caches/pip": true,
+		"/home/a/.cache/x/y":          true,
+		"/home/a/.cachex/y":           false,
 		"/home/a/code/mod":            false,
 		"/home/a/Library":             false,
 	}
