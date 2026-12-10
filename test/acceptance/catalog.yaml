@@ -194,6 +194,12 @@
   tier: P0
   guarantee: "A refused workload identity exchange is a diagnostic that gives the reason. The scan completes and makes no other call to SafeDep Cloud."
   labels: [credentials, ci]
+- id: auth/shared-key/key-storage
+  title: "auth login and logout follow the key storage of the SafeDep CLI"
+  category: auth
+  tier: P1
+  guarantee: "With cloud.key_storage: file in the user cloud file, vet auth login saves the key in the plaintext file of the SafeDep CLI and vet auth logout removes it. A user cloud file that vet cannot read stops login and logout with exit 2 and credentials_user_cloud_file_invalid. With the key in the environment, vet auth status warns about the file. No message holds text of the file."
+  labels: [credentials]
 - id: auth/status/no-secrets
   title: "auth status prints no secret"
   category: auth
