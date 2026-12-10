@@ -756,9 +756,11 @@ global folders of the user, and of the machine with `--all-users`.
 
 **Machine package folder**:
 A folder of installed packages that `vet endpoint audit` reads on each run: a global npm folder,
-the user site-packages of pip, a pipx venv, a folder of Go or Rust binaries, or a gem folder of a
-user. With `--all-users`, also the machine-wide npm, pip and gem folders. Each one is one `endpoint`
-manifest with the path of the folder, and its extractor names its kind, as `endpoint/pip-user`.
+the user site-packages of pip, a pipx venv, a uv tool, a folder of Go or Rust binaries, or a gem
+folder of a user. With `--all-users`, also the machine-wide npm, pip and gem folders. A folder is
+one `endpoint` manifest with its path, and each binary of a folder of binaries is one with the path
+of the binary. The extractor names the kind, as `endpoint/pip-user`. `endpoint.machine_packages:
+false` turns their packages off.
 `internal/plugins/sources/endpoint/roots.go` is the one list of the folders of each OS. vet finds
 a global npm folder also from the `node` and `npm` commands on `PATH` and from the npm prefix, and
 runs no command. `packageRoot` in the code.

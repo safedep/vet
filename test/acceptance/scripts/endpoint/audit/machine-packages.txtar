@@ -2,7 +2,9 @@
 # flag: the user site-packages of pip, the pipx venvs, the Go binaries in
 # ~/go/bin, and the global npm folders that the node command on PATH, the
 # npm prefix of ~/.npmrc and NPM_CONFIG_PREFIX name. Each folder is one
-# endpoint manifest with its path. vet runs no command to find a folder.
+# endpoint manifest with its path, and each Go binary has its own. vet
+# runs no command to find a folder. endpoint.machine_packages false turns
+# the packages of these folders off.
 [!unix] skip 'the layout and the link of node are the ones of Unix'
 mkdir $HOME/go/bin
 exec sh -c 'cp "$(command -v vet)" "$HOME/go/bin/tool"'
@@ -15,12 +17,18 @@ stdout '"path":"[^"]*/home/.npm-packages/lib/node_modules","ecosystem":"npm","ki
 stdout '"raw_name":"npmrc-cli"'
 stdout '"path":"[^"]*/prefix/lib/node_modules","ecosystem":"npm","kind":"endpoint"'
 stdout '"raw_name":"env-cli"'
-stdout '"path":"[^"]*/home/go/bin","ecosystem":"go","kind":"endpoint"'
+stdout '"path":"[^"]*/home/go/bin/tool","ecosystem":"go","kind":"endpoint"'
 stdout '"raw_name":"stdlib"'
 stdout '"path":"[^"]*/home/.local/share/pipx/venvs/black/lib/python3.12/site-packages","ecosystem":"pypi","kind":"endpoint"'
 stdout '"raw_name":"black"'
 [linux] stdout '"path":"[^"]*/home/.local/lib/python3.12/site-packages","ecosystem":"pypi","kind":"endpoint"'
 [linux] stdout '"raw_name":"requests"'
+
+env VET_ENDPOINT_MACHINE_PACKAGES=false
+exec vet endpoint audit --mode plain -o jsonl --fresh
+! stdout '"raw_name":"black"'
+! stdout '"raw_name":"path-cli"'
+! stdout '"ecosystem":"[a-z]*","kind":"endpoint"'
 
 -- opt/node22/bin/node --
 ELF

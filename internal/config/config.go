@@ -47,6 +47,9 @@ type EndpointConfig struct {
 	// Packages is declared, installed or all, for the --projects folders.
 	// Empty reads only the files of the controls.
 	Packages string `yaml:"packages" json:"packages"`
+	// MachinePackages reads the packages of the machine package folders,
+	// such as the global npm folders and the user site-packages of pip.
+	MachinePackages bool `yaml:"machine_packages" json:"machine_packages"`
 }
 
 // PolicyConfig sets the gate. Both empty means report only, with no gate.
@@ -146,8 +149,9 @@ func (c *Config) PluginOptions(name string) map[string]any {
 // default value.
 func Default() Config {
 	return Config{
-		Output: OutputConfig{Mode: "auto", Color: "auto"},
-		Scan:   ScanConfig{Concurrency: 8},
+		Output:   OutputConfig{Mode: "auto", Color: "auto"},
+		Scan:     ScanConfig{Concurrency: 8},
+		Endpoint: EndpointConfig{MachinePackages: true},
 		State: StateConfig{
 			ContinueWithin: "24h",
 			Retention:      RetentionConfig{PerTarget: 10, Interrupted: "7d", MaxSize: "2GB"},

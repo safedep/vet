@@ -82,9 +82,10 @@ report show" and "vet report diff" compare the audits of a machine.`,
 				}
 			}
 			o.Kind = report.ScanKindEndpoint
-			o.Source = func(p model.Packages) plugin.Source {
-				src.Packages = p
-				return endpoint.New(src, sys)
+			o.Source = func(cfg *config.Config, p model.Packages) plugin.Source {
+				s := src
+				s.Packages, s.NoMachinePackages = p, !cfg.Endpoint.MachinePackages
+				return endpoint.New(s, sys)
 			}
 			return runner.Scan(cmd.Context(), a, o)
 		},

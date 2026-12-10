@@ -3,12 +3,18 @@ package endpoint
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/safedep/dry/log"
+
+	"github.com/safedep/vet/v2/model"
 )
 
 // rootKind is a kind of folder that holds installed packages. It names the
@@ -19,6 +25,7 @@ const (
 	npmGlobal rootKind = "endpoint/npm-global"
 	pipUser   rootKind = "endpoint/pip-user"
 	pipx      rootKind = "endpoint/pipx"
+	uvTool    rootKind = "endpoint/uv-tool"
 	pipSystem rootKind = "endpoint/pip-system"
 	goBin     rootKind = "endpoint/go-bin"
 	cargoBin  rootKind = "endpoint/cargo-bin"
@@ -26,21 +33,34 @@ const (
 	gemSystem rootKind = "endpoint/gem-system"
 )
 
+// kindReader is how vet reads a folder of one kind with the installed
+// extractors.
+type kindReader struct {
+	// files are the globs, relative to the folder, of the files that the
+	// installed extractors read.
+	files []string
+	// ecosystem is the ecosystem of the packages of the folder.
+	ecosystem model.Ecosystem
+	// perFile gives one manifest for each file, so that a finding names
+	// the binary. A folder of distributions or gems gives one manifest.
+	perFile bool
+}
+
 // pythonFiles are the metadata files of the distributions in a
 // site-packages folder.
 var pythonFiles = []string{"*.dist-info/METADATA", "*.egg-info/PKG-INFO", "*.egg-info", "*.egg", "*.egg/EGG-INFO/PKG-INFO"}
 
-// kindFiles are the globs, relative to a folder of each kind, of the files
-// that the installed extractors read. The global npm folders have their own
-// reader, globalPackages.
-var kindFiles = map[rootKind][]string{
-	pipUser:   pythonFiles,
-	pipx:      pythonFiles,
-	pipSystem: pythonFiles,
-	goBin:     {"*"},
-	cargoBin:  {"*"},
-	gemUser:   {"cache/*.gem"},
-	gemSystem: {"cache/*.gem"},
+// kindReaders holds the reader of each kind. The global npm folders have
+// their own reader, globalPackages.
+var kindReaders = map[rootKind]kindReader{
+	pipUser:   {files: pythonFiles, ecosystem: model.EcosystemPyPI},
+	pipx:      {files: pythonFiles, ecosystem: model.EcosystemPyPI},
+	uvTool:    {files: pythonFiles, ecosystem: model.EcosystemPyPI},
+	pipSystem: {files: pythonFiles, ecosystem: model.EcosystemPyPI},
+	goBin:     {files: []string{"*"}, perFile: true},
+	cargoBin:  {files: []string{"*"}, perFile: true},
+	gemUser:   {files: []string{"cache/*.gem"}, ecosystem: model.EcosystemRubyGems},
+	gemSystem: {files: []string{"cache/*.gem"}, ecosystem: model.EcosystemRubyGems},
 }
 
 // packageRoot is one folder of installed packages on the machine.
@@ -76,10 +96,15 @@ func (s osSet) has(goos string) bool {
 	return true
 }
 
-// rootPattern is a glob of folders of installed packages, with "/".
+// rootPattern is a glob of folders of installed packages, with "/". vet
+// globs it under a fixed folder, so a glob character in the name of a home
+// directory or of a variable value is a plain character.
 type rootPattern struct {
 	kind rootKind
 	os   osSet
+	// base is the fixed folder: "" for the home directory, an absolute
+	// path, or a variable of the process as ${NAME}.
+	base string
 	glob string
 }
 
@@ -87,59 +112,113 @@ type rootPattern struct {
 // directory. The npm folders apply to each OS, as they did before the other
 // kinds came.
 var homePatterns = []rootPattern{
-	{npmGlobal, anyOS, ".npm-global/lib/node_modules"},
-	{npmGlobal, anyOS, "AppData/Roaming/npm/node_modules"},
-	{npmGlobal, anyOS, ".nvm/versions/node/*/lib/node_modules"},
-	{npmGlobal, anyOS, ".volta/tools/image/node/*/lib/node_modules"},
-	{npmGlobal, anyOS, ".local/share/fnm/node-versions/*/installation/lib/node_modules"},
-	{npmGlobal, anyOS, "Library/Application Support/fnm/node-versions/*/installation/lib/node_modules"},
-	{npmGlobal, anyOS, ".asdf/installs/nodejs/*/lib/node_modules"},
-	{npmGlobal, anyOS, ".local/share/mise/installs/node/*/lib/node_modules"},
-	{pipUser, linuxOS, ".local/lib/python*/site-packages"},
-	{pipUser, macOS, "Library/Python/*/lib/python/site-packages"},
-	{pipUser, windowsOS, "AppData/Roaming/Python/Python*/site-packages"},
-	{pipx, unixOS, ".local/share/pipx/venvs/*/lib/python*/site-packages"},
-	{pipx, unixOS, ".local/pipx/venvs/*/lib/python*/site-packages"},
-	{pipx, macOS, "Library/Application Support/pipx/venvs/*/lib/python*/site-packages"},
-	{pipx, windowsOS, "pipx/venvs/*/Lib/site-packages"},
-	{pipx, windowsOS, ".local/pipx/venvs/*/Lib/site-packages"},
-	{goBin, anyOS, "go/bin"},
-	{cargoBin, anyOS, ".cargo/bin"},
-	{gemUser, unixOS, ".gem/ruby/*"},
-	{gemUser, unixOS, ".local/share/gem/ruby/*"},
+	{npmGlobal, anyOS, "", ".npm-global/lib/node_modules"},
+	{npmGlobal, anyOS, "", "AppData/Roaming/npm/node_modules"},
+	{npmGlobal, anyOS, "", ".nvm/versions/node/*/lib/node_modules"},
+	{npmGlobal, anyOS, "", ".volta/tools/image/node/*/lib/node_modules"},
+	{npmGlobal, anyOS, "", ".local/share/fnm/node-versions/*/installation/lib/node_modules"},
+	{npmGlobal, anyOS, "", "Library/Application Support/fnm/node-versions/*/installation/lib/node_modules"},
+	{npmGlobal, anyOS, "", ".asdf/installs/nodejs/*/lib/node_modules"},
+	{npmGlobal, anyOS, "", ".local/share/mise/installs/node/*/lib/node_modules"},
+	{pipUser, linuxOS, "", ".local/lib/python*/site-packages"},
+	{pipUser, macOS, "", "Library/Python/*/lib/python/site-packages"},
+	{pipUser, windowsOS, "", "AppData/Roaming/Python/Python*/site-packages"},
+	{pipUser, windowsOS, "", "AppData/Local/Programs/Python/Python3*/Lib/site-packages"},
+	{pipx, unixOS, "", ".local/share/pipx/venvs/*/lib/python*/site-packages"},
+	{pipx, unixOS, "", ".local/pipx/venvs/*/lib/python*/site-packages"},
+	{pipx, macOS, "", "Library/Application Support/pipx/venvs/*/lib/python*/site-packages"},
+	{pipx, windowsOS, "", "pipx/venvs/*/Lib/site-packages"},
+	{pipx, windowsOS, "", ".local/pipx/venvs/*/Lib/site-packages"},
+	{pipx, windowsOS, "", "AppData/Local/pipx/pipx/venvs/*/Lib/site-packages"},
+	{uvTool, unixOS, "", ".local/share/uv/tools/*/lib/python*/site-packages"},
+	{uvTool, windowsOS, "", "AppData/Roaming/uv/tools/*/Lib/site-packages"},
+	{goBin, anyOS, "", "go/bin"},
+	{cargoBin, anyOS, "", ".cargo/bin"},
+	{gemUser, unixOS, "", ".gem/ruby/*"},
+	{gemUser, unixOS, "", ".local/share/gem/ruby/*"},
 }
 
 // systemPatterns are the machine-wide folders of installed packages. vet
-// reads them with --all-users only. ${NAME} is a variable of the process.
-// The Python and Ruby folders of the OS package manager stay out: they
-// hold the packages of the distribution, not what a user installed.
+// reads them with --all-users only. The Python and Ruby folders of the OS
+// package manager stay out: they hold the packages of the distribution, not
+// what a user installed.
 var systemPatterns = []rootPattern{
-	{npmGlobal, unixOS, "/usr/local/lib/node_modules"},
-	{npmGlobal, unixOS, "/usr/lib/node_modules"},
-	{npmGlobal, unixOS, "/opt/homebrew/lib/node_modules"},
-	{npmGlobal, windowsOS, "${ProgramFiles}/nodejs/node_modules"},
-	{pipSystem, linuxOS, "/usr/local/lib/python3*/site-packages"},
-	{pipSystem, linuxOS, "/usr/local/lib/python3*/dist-packages"},
-	{pipSystem, macOS, "/Library/Python/*/site-packages"},
-	{pipSystem, macOS, "/opt/homebrew/lib/python3*/site-packages"},
-	{pipSystem, windowsOS, "${ProgramFiles}/Python3*/Lib/site-packages"},
-	{gemSystem, linuxOS, "/var/lib/gems/*"},
-	{gemSystem, macOS, "/opt/homebrew/lib/ruby/gems/*"},
+	{npmGlobal, unixOS, "/usr/local/lib", "node_modules"},
+	{npmGlobal, unixOS, "/usr/lib", "node_modules"},
+	{npmGlobal, unixOS, "/opt/homebrew/lib", "node_modules"},
+	{npmGlobal, windowsOS, "${ProgramFiles}", "nodejs/node_modules"},
+	{pipSystem, unixOS, "/usr/local/lib", "python3*/site-packages"},
+	{pipSystem, linuxOS, "/usr/local/lib", "python3*/dist-packages"},
+	{pipSystem, macOS, "/Library/Python", "*/site-packages"},
+	{pipSystem, macOS, "/opt/homebrew/lib", "python3*/site-packages"},
+	{pipSystem, windowsOS, "${ProgramFiles}", "Python3*/Lib/site-packages"},
+	{gemSystem, linuxOS, "/var/lib/gems", "*"},
+	{gemSystem, macOS, "/opt/homebrew/lib/ruby/gems", "*"},
+}
+
+// userHome is a home directory whose folders vet reads.
+type userHome struct {
+	path string
+	// current is the home of the user that runs vet. vet puts the
+	// variables of the process only in a value of its .npmrc.
+	current bool
 }
 
 // homeRoots returns the folders of installed packages of one home
-// directory: the patterns of the OS and the npm prefix of its .npmrc.
-func homeRoots(goos, home string, getenv func(string) string) []packageRoot {
+// directory: the patterns of the OS and the npm prefix of its .npmrc. A
+// folder of another user must be under the home directory or be a
+// machine-wide folder, so that the .npmrc or a link of a user cannot make
+// root read a folder that the user cannot read.
+func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoot {
 	var out []packageRoot
 	for _, p := range homePatterns {
 		if p.os.has(goos) {
-			out = append(out, glob(p.kind, filepath.Join(home, filepath.FromSlash(p.glob)))...)
+			out = append(out, globUnder(p.kind, h.path, p.glob)...)
 		}
 	}
-	if prefix := npmrcPrefix(home, getenv); prefix != "" {
+	if prefix := npmrcPrefix(goos, h, getenv); prefix != "" {
 		out = append(out, folder(npmGlobal, npmPrefixRoot(goos, prefix))...)
 	}
-	return out
+	if h.current {
+		return out
+	}
+	allowed := []string{h.path}
+	for _, p := range systemPatterns {
+		if p.kind == npmGlobal && p.os.has(goos) {
+			if base, ok := expand(p.base, getenv); ok {
+				allowed = append(allowed, filepath.Join(base, filepath.FromSlash(p.glob)))
+			}
+		}
+	}
+	kept := out[:0]
+	for _, r := range out {
+		if within(r.path, allowed) {
+			kept = append(kept, r)
+		} else {
+			log.Warnf("endpoint: %s is outside the home directory %s, so vet does not read it", r.path, h.path)
+		}
+	}
+	return kept
+}
+
+// within reports a folder whose real path is under the real path of one
+// of the folders.
+func within(path string, folders []string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	for _, f := range folders {
+		base, err := filepath.EvalSymlinks(f)
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(base, real)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // systemRoots returns the machine-wide folders of installed packages.
@@ -149,8 +228,8 @@ func systemRoots(goos string, getenv func(string) string) []packageRoot {
 		if !p.os.has(goos) {
 			continue
 		}
-		if g, ok := expand(p.glob, getenv); ok {
-			out = append(out, glob(p.kind, filepath.FromSlash(g))...)
+		if base, ok := expand(p.base, getenv); ok {
+			out = append(out, globUnder(p.kind, filepath.FromSlash(base), p.glob)...)
 		}
 	}
 	return out
@@ -160,33 +239,26 @@ func systemRoots(goos string, getenv func(string) string) []packageRoot {
 // the process name. They belong to the user that runs vet.
 func envRoots(goos string, getenv func(string) string) []packageRoot {
 	var out []packageRoot
-	add := func(kind rootKind, parts ...string) {
-		out = append(out, glob(kind, filepath.Join(parts...))...)
+	add := func(kind rootKind, base, glob string) {
+		if filepath.IsAbs(base) {
+			out = append(out, globUnder(kind, base, glob)...)
+		}
 	}
-	if v := getenv("GOBIN"); v != "" {
-		add(goBin, v)
+	site := "*/lib/python*/site-packages"
+	if goos == "windows" {
+		site = "*/Lib/site-packages"
 	}
+	add(goBin, getenv("GOBIN"), ".")
 	for _, p := range filepath.SplitList(getenv("GOPATH")) {
-		if p != "" {
-			add(goBin, p, "bin")
-		}
+		add(goBin, p, "bin")
 	}
-	if v := getenv("CARGO_HOME"); v != "" {
-		add(cargoBin, v, "bin")
-	}
-	if v := getenv("GEM_HOME"); v != "" {
-		add(gemUser, v)
-	}
-	if v := getenv("PIPX_HOME"); v != "" {
-		if goos == "windows" {
-			add(pipx, v, "venvs", "*", "Lib", "site-packages")
-		} else {
-			add(pipx, v, "venvs", "*", "lib", "python*", "site-packages")
-		}
-	}
+	add(cargoBin, getenv("CARGO_HOME"), "bin")
+	add(gemUser, getenv("GEM_HOME"), ".")
+	add(pipx, getenv("PIPX_HOME"), "venvs/"+site)
+	add(uvTool, getenv("UV_TOOL_DIR"), site)
 	// npm reads its config variables with no regard to case.
 	for _, name := range []string{"NPM_CONFIG_PREFIX", "npm_config_prefix"} {
-		if v := getenv(name); v != "" && filepath.IsAbs(v) {
+		if v := getenv(name); filepath.IsAbs(v) {
 			out = append(out, folder(npmGlobal, npmPrefixRoot(goos, v))...)
 		}
 	}
@@ -244,15 +316,64 @@ func npmPrefixRoot(goos, prefix string) string {
 	return filepath.Join(prefix, "lib", "node_modules")
 }
 
+// maxConfigFile is the largest .npmrc or package.json that the source
+// reads. A real one is a few KiB.
+const maxConfigFile = 1 << 20
+
+// readRegular reads a regular file of at most limit bytes. It follows a
+// link, as a dotfile link is common. It refuses another kind of file, such
+// as a FIFO or a device, before it opens it, so that the file of a user
+// cannot stop or flood an audit of every user.
+func readRegular(path string, limit int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	f, err := openNoBlock(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			log.Debugf("endpoint: close %s: %v", path, err)
+		}
+	}()
+	// The file can change between the two checks.
+	if info, err = f.Stat(); err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s has more than %d bytes", path, limit)
+	}
+	return data, nil
+}
+
 // npmrcVar is a variable in an .npmrc value, as ${HOME}.
 var npmrcVar = regexp.MustCompile(`\$\{([^}]+)\}`)
 
 // npmrcPrefix returns the absolute prefix key of the .npmrc of a home
 // directory, or "". npm puts ${NAME} variables in a value, and vet puts a
-// leading ~ to the home directory.
-func npmrcPrefix(home string, getenv func(string) string) string {
-	data, err := os.ReadFile(filepath.Join(home, ".npmrc"))
+// leading ~ to the home directory. HOME, USERPROFILE and, on Windows,
+// APPDATA name the folders of the home directory. vet puts another
+// variable only in the .npmrc of the current user, and a value with an
+// empty variable gives no prefix.
+func npmrcPrefix(goos string, h userHome, getenv func(string) string) string {
+	file := filepath.Join(h.path, ".npmrc")
+	data, err := readRegular(file, maxConfigFile)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Warnf("endpoint: %v", err)
+		}
 		return ""
 	}
 	var prefix string
@@ -268,11 +389,30 @@ func npmrcPrefix(home string, getenv func(string) string) string {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		log.Debugf("endpoint: read %s/.npmrc: %v", home, err)
+		log.Debugf("endpoint: read %s: %v", file, err)
 	}
-	prefix = npmrcVar.ReplaceAllStringFunc(prefix, func(v string) string { return getenv(v[2 : len(v)-1]) })
+	vars := func(name string) string {
+		switch {
+		case name == "HOME" || name == "USERPROFILE":
+			return h.path
+		case goos == "windows" && strings.EqualFold(name, "APPDATA"):
+			return filepath.Join(h.path, "AppData", "Roaming")
+		case h.current:
+			return getenv(name)
+		}
+		return ""
+	}
+	empty := false
+	prefix = npmrcVar.ReplaceAllStringFunc(prefix, func(v string) string {
+		value := vars(v[2 : len(v)-1])
+		empty = empty || value == ""
+		return value
+	})
+	if empty {
+		return ""
+	}
 	if rest, ok := strings.CutPrefix(prefix, "~"); ok && (rest == "" || rest[0] == '/' || rest[0] == '\\') {
-		prefix = home + rest
+		prefix = h.path + rest
 	}
 	if !filepath.IsAbs(prefix) {
 		return ""
@@ -293,16 +433,18 @@ func expand(pattern string, getenv func(string) string) (string, bool) {
 	return out, ok
 }
 
-// glob returns a root for each folder that matches a pattern.
-func glob(kind rootKind, pattern string) []packageRoot {
-	found, err := filepath.Glob(pattern)
+// globUnder returns a root for each folder under base that matches a glob
+// with "/". base is a plain path, so a glob character in it matches only
+// itself.
+func globUnder(kind rootKind, base, glob string) []packageRoot {
+	found, err := fs.Glob(os.DirFS(base), glob)
 	if err != nil {
-		log.Debugf("endpoint: list %s: %v", pattern, err)
+		log.Debugf("endpoint: list %s under %s: %v", glob, base, err)
 		return nil
 	}
 	var out []packageRoot
 	for _, f := range found {
-		out = append(out, folder(kind, f)...)
+		out = append(out, folder(kind, filepath.Join(base, filepath.FromSlash(f)))...)
 	}
 	return out
 }
@@ -315,22 +457,28 @@ func folder(kind rootKind, path string) []packageRoot {
 	return []packageRoot{{kind, path}}
 }
 
-// dedupe drops each root of a kind that names a folder of an earlier root,
-// by its real path.
+// dedupe drops each root that names the folder of an earlier root, by its
+// real path. The first kind wins, so GEM_HOME of a machine-wide gem folder
+// gives one manifest.
 func dedupe(roots []packageRoot) []packageRoot {
-	seen := map[packageRoot]bool{}
+	seen := map[string]bool{}
 	var out []packageRoot
 	for _, r := range roots {
-		real := filepath.Clean(r.path)
-		if p, err := filepath.EvalSymlinks(real); err == nil {
-			real = p
-		}
-		key := packageRoot{r.kind, real}
-		if seen[key] {
+		real := realPath(r.path)
+		if seen[real] {
 			continue
 		}
-		seen[key] = true
+		seen[real] = true
 		out = append(out, r)
 	}
 	return out
+}
+
+// realPath returns the real path of a path, or the clean path when vet
+// cannot resolve it.
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return filepath.Clean(p)
 }

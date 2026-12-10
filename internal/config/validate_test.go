@@ -61,3 +61,31 @@ func TestValidateStrictUnknownKey(t *testing.T) {
 	assert.ErrorContains(t, err, filepath.Base(user))
 	assert.ErrorContains(t, err, "Did you mean scan.include_dev?")
 }
+
+func TestEndpointMachinePackages(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"default", nil, true},
+		{"off", map[string]string{"VET_ENDPOINT_MACHINE_PACKAGES": "false"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := Load(LoadOptions{LookupEnv: env(tc.env)})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, l.Config.Endpoint.MachinePackages)
+		})
+	}
+}
+
+func TestValidateOrdersTheErrors(t *testing.T) {
+	flags := map[string]string{"scan.packages": "every", "endpoint.packages": "any"}
+	for range 20 {
+		l, err := Load(LoadOptions{LookupEnv: env(nil), Flags: flags})
+		require.NoError(t, err)
+		assert.Equal(t, "endpoint.packages must be declared, installed or all, got \"any\" (flag)\n"+
+			"scan.packages must be declared, installed or all, got \"every\" (flag)", humanError(t, l.Validate()))
+	}
+}

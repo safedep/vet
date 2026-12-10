@@ -64,11 +64,15 @@ func (r *run) extract(ctx context.Context, artifacts []plugin.Artifact) error {
 	return err
 }
 
-// extractSourced commits the manifests and the inventory that the source
-// read itself. Each manifest commits as its own artifact, keyed by its
+// extractSourced commits the manifests, the inventory and the diagnostics
+// that the source read itself. Each manifest commits as its own artifact, keyed by its
 // path, so a continued scan revives it like an extracted file.
 func (r *run) extractSourced(ctx context.Context, a plugin.Artifact) error {
 	scan := r.res.Scan
+	for _, d := range a.Diagnostics {
+		c := *d
+		r.diags.putIn(stageRun, &c)
+	}
 	for _, m := range a.Manifests {
 		rec := state.ArtifactRecord{Key: a.Key + "::source::" + m.Path, Kind: string(a.Kind), Path: m.Path}
 		if err := scan.CommitArtifact(ctx, rec, []*model.Manifest{m}); err != nil {

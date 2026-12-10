@@ -28,23 +28,36 @@ reads the home directory.
 
 vet reads the installed packages of the machine in each audit, whatever `--packages` says. vet runs
 no command to find a folder. It reads each folder with the extractors of `vet scan --packages
-installed`.
+installed`. A folder of Python distributions or of gems gives one manifest with the path of the
+folder. Each binary of a folder of Go or Rust binaries gives its own manifest with the path of the
+binary, so a finding names the binary. `endpoint.machine_packages: false` turns the packages of
+these folders off. vet still checks the npm entry scripts of each global npm folder.
 
 | Folder | Manifest | Where vet looks |
 | --- | --- | --- |
 | Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. |
-| pip `--user` | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` |
-| pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, and `PIPX_HOME` |
+| pip `--user`, and the Python that a Windows user installs | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` and `%LOCALAPPDATA%\Programs\Python\Python3*\Lib\site-packages` |
+| pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, `~\.local\pipx\venvs` and `%LOCALAPPDATA%\pipx\pipx\venvs`, and `PIPX_HOME` |
+| uv tools | `endpoint/uv-tool` | `~/.local/share/uv/tools`, Windows `%APPDATA%\uv\tools`, and `UV_TOOL_DIR` |
 | Go binaries | `endpoint/go-bin` | `~/go/bin`, `GOBIN` and the `bin` folder of each `GOPATH` entry |
 | Rust binaries built with cargo-auditable | `endpoint/cargo-bin` | `~/.cargo/bin` and `CARGO_HOME/bin` |
 | User gems (the `.gem` files of the gem cache) | `endpoint/gem-user` | `~/.gem/ruby/*`, `~/.local/share/gem/ruby/*` and `GEM_HOME` |
 | With `--all-users`, machine-wide npm | `endpoint/npm-global` | `/usr/local/lib/node_modules`, `/usr/lib/node_modules`, `/opt/homebrew/lib/node_modules`, Windows `%ProgramFiles%\nodejs\node_modules` |
-| With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
+| With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/usr/local/lib/python3*/site-packages`, `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
 | With `--all-users`, machine-wide gems | `endpoint/gem-system` | Linux `/var/lib/gems/*`, macOS `/opt/homebrew/lib/ruby/gems/*` |
 
 The variables of the process apply to the user that runs vet. With `--all-users`, vet reads the
-folders of each home directory. vet does not read the Python and Ruby folders of the OS package
-manager, such as `/usr/lib/python3/dist-packages`: they hold the packages of the distribution.
+folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and,
+on Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives
+no folder. vet reads a folder of another user only when its real path is in the home directory of
+that user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
+another user. vet reads an `.npmrc` or a `package.json` only when it is a regular file of at most
+1 MiB. A folder name with a glob character, such as `a[b]`, is a plain name.
+
+vet does not read the Python and Ruby folders of the OS package manager, such as
+`/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does
+not read the cargo install list (`~/.cargo/.crates2.json`), so a Rust binary that cargo-auditable
+did not build gives no package. vet does not read the global packages of pnpm, yarn and bun.
 
 vet reads the config and the MCP servers of these coding agents: Claude Code, Cursor, Windsurf,
 Antigravity, VS Code, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Qwen Code, Amp, Augment Code,
@@ -72,7 +85,8 @@ folder, exits 2.
 
 `--packages` also reads the packages of the repositories under each `--projects` folder. The
 `endpoint.packages` config key sets it for every audit. `scan.packages` does not change an audit.
-The values have the meaning of `vet scan --packages`:
+The values select the kinds of package that `vet scan --packages` selects, with a shorter walk of
+the install folders (see below):
 
 | Value | vet also reads |
 | --- | --- |
@@ -84,11 +98,15 @@ The values have the meaning of `vet scan --packages`:
 Each package keeps the path of its file in the repository, so the findings group by repository.
 In `node_modules`, vet enters only the folders that can hold a package: each package, scope,
 nested `node_modules` and the pnpm store. It does not read a `node_modules` inside another folder
-of a package. In `site-packages`, vet enters only the metadata folders of each distribution. vet
-reads no package file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`,
-`.m2/repository`, `.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The package files
-have their own cap of 100,000 files for each folder, so they never take the place of a file of
-the controls.
+of a package, and it does not read a binary inside a package, such as
+`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. In
+`site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
+file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
+`.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`), and none in a machine package folder,
+which the audit reads already, as with `--projects ~`. The package files have their own cap of
+100,000 files for each folder, so they never take the place of a file of the controls. A folder
+over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet does not enter
+another install folder of it.
 
 `--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
 reads every package of the repositories and makes no call to SafeDep for package data. The

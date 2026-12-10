@@ -59,8 +59,8 @@ type Options struct {
 	Target string
 	// Source builds the source that replaces the one that vet builds from
 	// Target, for example the endpoint source of vet endpoint audit. It gets
-	// the package selection of the run.
-	Source  func(model.Packages) plugin.Source
+	// the config and the package selection of the run.
+	Source  func(*config.Config, model.Packages) plugin.Source
 	Kind    report.ScanKind
 	BaseRef string
 
@@ -365,7 +365,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	defer RevokeWorkload(ctx, creds)
 	var src plugin.Source
 	if o.Source != nil {
-		src = o.Source(packages)
+		src = o.Source(cfg, packages)
 	} else if src, err = sources.New(o.Target, sources.Options{Tokens: github.DefaultProvider()}); err != nil {
 		return err
 	}

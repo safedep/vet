@@ -1,10 +1,14 @@
 package endpoint
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,8 +61,11 @@ func installedPackages(root string) []*model.Package {
 	sort.Strings(dirs)
 	var out []*model.Package
 	for _, d := range dirs {
-		b, err := os.ReadFile(filepath.Join(d, "package.json"))
+		b, err := readRegular(filepath.Join(d, "package.json"), maxConfigFile)
 		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Warnf("endpoint: %v", err)
+			}
 			continue
 		}
 		var pj struct {
@@ -80,24 +87,28 @@ func installedPackages(root string) []*model.Package {
 }
 
 // rootPackages reads a folder of installed packages with the installed
-// extractors, and returns one manifest for the folder, or nil when it holds
-// no package. A file that an extractor cannot read does not stop the others.
-func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot) *model.Manifest {
+// extractors. It returns one manifest for the folder, or one for each
+// binary of a folder of binaries, so that a finding names the binary. A
+// file that an extractor cannot read does not stop the others.
+func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot) []*model.Manifest {
+	kr := kindReaders[r.kind]
 	vol := fsRoot(r.path)
-	m := &model.Manifest{
-		ID: model.ManifestID(r.path, string(r.kind)), Path: r.path, Kind: model.ManifestKindEndpoint, Extractor: string(r.kind),
+	folder := &model.Manifest{
+		ID: model.ManifestID(r.path, string(r.kind)), Path: r.path, Kind: model.ManifestKindEndpoint,
+		Extractor: string(r.kind), Ecosystem: kr.ecosystem,
 	}
-	seen := map[model.PackageKey]bool{}
-	for _, g := range kindFiles[r.kind] {
-		found, err := filepath.Glob(filepath.Join(r.path, filepath.FromSlash(g)))
+	var out []*model.Manifest
+	for _, g := range kr.files {
+		found, err := fs.Glob(os.DirFS(r.path), g)
 		if err != nil {
-			log.Debugf("endpoint: list %s: %v", g, err)
+			log.Debugf("endpoint: list %s under %s: %v", g, r.path, err)
 			continue
 		}
-		for _, f := range found {
+		for _, name := range found {
 			if ctx.Err() != nil {
 				return nil
 			}
+			f := filepath.Join(r.path, filepath.FromSlash(name))
 			info, err := os.Stat(f)
 			if err != nil || !info.Mode().IsRegular() {
 				continue
@@ -110,22 +121,40 @@ func rootPackages(ctx context.Context, exs []filesystem.Extractor, r packageRoot
 			for _, err := range errs {
 				log.Warnf("endpoint: %v", err)
 			}
-			for _, fm := range ms {
-				if m.Ecosystem == "" {
-					m.Ecosystem = fm.Ecosystem
+			if !kr.perFile {
+				for _, m := range ms {
+					addPackages(folder, m.Packages)
 				}
-				for _, p := range fm.Packages {
-					if !seen[p.ID.Key()] {
-						seen[p.ID.Key()] = true
-						m.Packages = append(m.Packages, p)
-					}
-				}
+				continue
+			}
+			bin := &model.Manifest{
+				ID: model.ManifestID(f, string(r.kind)), Path: f, Kind: model.ManifestKindEndpoint, Extractor: string(r.kind),
+			}
+			for _, m := range ms {
+				bin.Ecosystem = cmp.Or(bin.Ecosystem, m.Ecosystem)
+				addPackages(bin, m.Packages)
+			}
+			if len(bin.Packages) > 0 {
+				out = append(out, sortPackages(bin))
 			}
 		}
 	}
-	if len(m.Packages) == 0 {
-		return nil
+	if len(folder.Packages) > 0 {
+		out = append(out, sortPackages(folder))
 	}
-	sort.Slice(m.Packages, func(i, j int) bool { return m.Packages[i].ID.Key() < m.Packages[j].ID.Key() })
+	return out
+}
+
+// addPackages adds each package that the manifest does not hold yet.
+func addPackages(m *model.Manifest, pkgs []*model.Package) {
+	for _, p := range pkgs {
+		if !slices.ContainsFunc(m.Packages, func(q *model.Package) bool { return q.ID.Equal(p.ID) }) {
+			m.Packages = append(m.Packages, p)
+		}
+	}
+}
+
+func sortPackages(m *model.Manifest) *model.Manifest {
+	slices.SortStableFunc(m.Packages, func(a, b *model.Package) int { return strings.Compare(string(a.ID.Key()), string(b.ID.Key())) })
 	return m
 }

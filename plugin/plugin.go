@@ -64,6 +64,10 @@ type Artifact struct {
 	// packages, such as the MCP servers and the agent skills of an
 	// endpoint (decisions P5).
 	Inventory []report.InventoryItem
+	// Diagnostics holds what the source could not read, such as the
+	// package files of an endpoint over the cap. The report shows them with
+	// the diagnostics of the scan.
+	Diagnostics []*report.Diagnostic
 	// Close frees what the artifact holds, such as a clone or an image. It
 	// is nil when there is nothing to free. The engine calls it after the
 	// extraction.

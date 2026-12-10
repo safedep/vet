@@ -73,6 +73,10 @@ func TestHomeRoots(t *testing.T) {
 		".local/share/pipx/venvs/black/lib/python3.12/site-packages",
 		"Library/Application Support/pipx/venvs/ruff/lib/python3.12/site-packages",
 		"pipx/venvs/httpie/Lib/site-packages",
+		"AppData/Local/pipx/pipx/venvs/poetry/Lib/site-packages",
+		"AppData/Local/Programs/Python/Python312/Lib/site-packages",
+		".local/share/uv/tools/ruff/lib/python3.12/site-packages",
+		"AppData/Roaming/uv/tools/ruff/Lib/site-packages",
 		"go/bin",
 		".cargo/bin",
 		".gem/ruby/3.2.0",
@@ -88,15 +92,20 @@ func TestHomeRoots(t *testing.T) {
 		{"linux", [][]string{npm, {
 			"endpoint/pip-user .local/lib/python3.11/site-packages",
 			"endpoint/pipx .local/share/pipx/venvs/black/lib/python3.12/site-packages",
+			"endpoint/uv-tool .local/share/uv/tools/ruff/lib/python3.12/site-packages",
 		}, common, unixGems}},
 		{"darwin", [][]string{npm, {
 			"endpoint/pip-user Library/Python/3.9/lib/python/site-packages",
 			"endpoint/pipx .local/share/pipx/venvs/black/lib/python3.12/site-packages",
 			"endpoint/pipx Library/Application Support/pipx/venvs/ruff/lib/python3.12/site-packages",
+			"endpoint/uv-tool .local/share/uv/tools/ruff/lib/python3.12/site-packages",
 		}, common, unixGems}},
 		{"windows", [][]string{npm, {
 			"endpoint/pip-user AppData/Roaming/Python/Python312/site-packages",
+			"endpoint/pip-user AppData/Local/Programs/Python/Python312/Lib/site-packages",
 			"endpoint/pipx pipx/venvs/httpie/Lib/site-packages",
+			"endpoint/pipx AppData/Local/pipx/pipx/venvs/poetry/Lib/site-packages",
+			"endpoint/uv-tool AppData/Roaming/uv/tools/ruff/Lib/site-packages",
 		}, common}},
 	}
 	for _, tc := range cases {
@@ -105,7 +114,7 @@ func TestHomeRoots(t *testing.T) {
 			for _, w := range tc.want {
 				want = append(want, w...)
 			}
-			assert.ElementsMatch(t, want, relRoots(t, home, homeRoots(tc.goos, home, noEnv)))
+			assert.ElementsMatch(t, want, relRoots(t, home, homeRoots(tc.goos, userHome{path: home, current: true}, noEnv)))
 		})
 	}
 }
@@ -221,7 +230,82 @@ func TestNPMRCPrefix(t *testing.T) {
 			if rest, ok := strings.CutPrefix(want, "HOME/"); ok {
 				want = filepath.Join(home, rest)
 			}
-			assert.Equal(t, filepath.FromSlash(want), npmrcPrefix(home, envOf(tc.vars)))
+			assert.Equal(t, filepath.FromSlash(want), npmrcPrefix("linux", userHome{path: home, current: true}, envOf(tc.vars)))
+		})
+	}
+}
+
+// TestNPMRCPrefixOfAnotherUser expands the .npmrc of another home with the
+// folders of that home, never with the variables of the process.
+func TestNPMRCPrefixOfAnotherUser(t *testing.T) {
+	process := envOf(map[string]string{"HOME": "/root", "USERPROFILE": "/root", "NPM_HOME": "/srv/npm", "APPDATA": "/root/AppData/Roaming"})
+	cases := []struct {
+		name    string
+		goos    string
+		npmrc   string
+		current bool
+		want    string
+	}{
+		{"HOME is the home of the user", "linux", "prefix=${HOME}/.npm-packages\n", false, "HOME/.npm-packages"},
+		{"USERPROFILE is the home of the user", "windows", "prefix=${USERPROFILE}/npm\n", false, "HOME/npm"},
+		{"APPDATA is the roaming folder of the user", "windows", "prefix=${APPDATA}/npm\n", false, "HOME/AppData/Roaming/npm"},
+		{"another variable of another user", "linux", "prefix=${NPM_HOME}/global\n", false, ""},
+		{"another variable of the current user", "linux", "prefix=${NPM_HOME}/global\n", true, "/srv/npm/global"},
+		{"an empty variable", "linux", "prefix=${UNSET}/opt/x\n", true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			write(t, filepath.Join(home, ".npmrc"), tc.npmrc)
+			want := tc.want
+			if rest, ok := strings.CutPrefix(want, "HOME/"); ok {
+				want = filepath.Join(home, filepath.FromSlash(rest))
+			}
+			assert.Equal(t, filepath.FromSlash(want), npmrcPrefix(tc.goos, userHome{path: home, current: tc.current}, process))
+		})
+	}
+}
+
+// TestReadRegular refuses a file that is not a regular file or that is too
+// large, so that the .npmrc or a package.json of a user cannot stop or
+// flood an audit of every user.
+func TestReadRegular(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "small"), "prefix=/opt/npm\n")
+	write(t, filepath.Join(dir, "large"), strings.Repeat("x", 21))
+	cases := []struct {
+		name string
+		path string
+		err  string
+	}{
+		{"regular", filepath.Join(dir, "small"), ""},
+		{"too large", filepath.Join(dir, "large"), "more than 20 bytes"},
+		{"folder", dir, "not a regular file"},
+	}
+	if runtime.GOOS != "windows" {
+		fifo := filepath.Join(dir, "fifo")
+		require.NoError(t, mkfifo(fifo))
+		cases = append(cases, struct {
+			name string
+			path string
+			err  string
+		}{"fifo", fifo, "not a regular file"})
+		require.NoError(t, os.Symlink("/dev/zero", filepath.Join(dir, "zero")))
+		cases = append(cases, struct {
+			name string
+			path string
+			err  string
+		}{"link to a device", filepath.Join(dir, "zero"), "not a regular file"})
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := readRegular(tc.path, 20)
+			if tc.err != "" {
+				assert.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "prefix=/opt/npm\n", string(data))
 		})
 	}
 }
@@ -229,7 +313,34 @@ func TestNPMRCPrefix(t *testing.T) {
 func TestHomeRootsReadTheNPMRCPrefix(t *testing.T) {
 	home := mkdirs(t, t.TempDir(), ".npm-packages/lib/node_modules")
 	write(t, filepath.Join(home, ".npmrc"), "prefix=~/.npm-packages\n")
-	assert.Equal(t, []string{"endpoint/npm-global .npm-packages/lib/node_modules"}, relRoots(t, home, homeRoots("linux", home, noEnv)))
+	assert.Equal(t, []string{"endpoint/npm-global .npm-packages/lib/node_modules"},
+		relRoots(t, home, homeRoots("linux", userHome{path: home, current: true}, noEnv)))
+}
+
+// TestHomeRootsOfAnotherUserStayInTheHome drops a folder of another user
+// whose real path leaves the home directory, such as an .npmrc prefix or a
+// link to a folder of root.
+func TestHomeRootsOfAnotherUserStayInTheHome(t *testing.T) {
+	base := mkdirs(t, t.TempDir(), "alice", "root/.npm-packages/lib/node_modules", "root/go/bin", "alice/.mine/lib/node_modules")
+	alice := filepath.Join(base, "alice")
+	write(t, filepath.Join(alice, ".npmrc"), "prefix="+filepath.Join(base, "root", ".npm-packages")+"\n")
+	if err := os.Symlink(filepath.Join(base, "root", "go"), filepath.Join(alice, "go")); err != nil {
+		t.Skip("no symbolic links")
+	}
+	assert.Empty(t, homeRoots("linux", userHome{path: alice}, noEnv), "root reads no folder of root for alice")
+	assert.Len(t, homeRoots("linux", userHome{path: alice, current: true}, noEnv), 2, "the current user reads its own links and prefix")
+
+	write(t, filepath.Join(alice, ".npmrc"), "prefix=~/.mine\n")
+	assert.Equal(t, []string{"endpoint/npm-global alice/.mine/lib/node_modules"}, relRoots(t, base, homeRoots("linux", userHome{path: alice}, noEnv)))
+}
+
+// TestHomeRootsWithAGlobCharacter reads the folders of a home directory
+// whose name holds a glob character.
+func TestHomeRootsWithAGlobCharacter(t *testing.T) {
+	home := mkdirs(t, filepath.Join(t.TempDir(), "a[b]*?"), ".npm-global/lib/node_modules", "go/bin")
+	assert.ElementsMatch(t, []string{"endpoint/npm-global .npm-global/lib/node_modules", "endpoint/go-bin go/bin"},
+		relRoots(t, home, homeRoots("linux", userHome{path: home, current: true}, noEnv)))
+	assert.Equal(t, []string{"endpoint/go-bin go/bin"}, relRoots(t, home, envRoots("linux", envOf(map[string]string{"GOBIN": filepath.Join(home, "go", "bin")}))))
 }
 
 func TestSystemRootsOnWindows(t *testing.T) {
@@ -253,8 +364,15 @@ func TestSystemPatternsOfEachOS(t *testing.T) {
 	assert.Equal(t, []rootKind{npmGlobal, pipSystem, gemSystem}, kinds("darwin"))
 	assert.Equal(t, []rootKind{npmGlobal, pipSystem}, kinds("windows"))
 	for _, p := range systemPatterns {
-		assert.Contains(t, []string{"/", "$"}, p.glob[:1], "a machine-wide pattern is absolute: %s", p.glob)
+		assert.Contains(t, []string{"/", "$"}, p.base[:1], "a machine-wide folder is absolute: %s", p.base)
 	}
+	var mac []string
+	for _, p := range systemPatterns {
+		if p.kind == pipSystem && p.os.has("darwin") {
+			mac = append(mac, p.base+"/"+p.glob)
+		}
+	}
+	assert.Contains(t, mac, "/usr/local/lib/python3*/site-packages", "the Python of Homebrew on Intel")
 }
 
 func TestDedupe(t *testing.T) {
@@ -264,14 +382,16 @@ func TestDedupe(t *testing.T) {
 		t.Skip("no symbolic links")
 	}
 	got := dedupe([]packageRoot{
-		{npmGlobal, filepath.Join(base, "real")}, {npmGlobal, link}, {goBin, filepath.Join(base, "real") + string(filepath.Separator)},
+		{gemUser, filepath.Join(base, "real")}, {npmGlobal, link}, {gemSystem, filepath.Join(base, "real") + string(filepath.Separator)},
 	})
-	assert.Equal(t, []string{"endpoint/npm-global real", "endpoint/go-bin real"}, relRoots(t, base, got))
+	assert.Equal(t, []string{"endpoint/gem-user real"}, relRoots(t, base, got), "one folder gives one manifest, of the first kind")
 }
 
 // TestMachinePackages reads the installed packages of a home directory with
-// the installed extractors. Each folder gives one endpoint manifest, whatever
-// the package selection of the --projects folders.
+// the installed extractors, whatever the package selection of the
+// --projects folders. A folder of distributions gives one endpoint
+// manifest, and each binary of a folder of binaries gives its own, with the
+// ecosystem of the binary.
 func TestMachinePackages(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the layout is the one of Linux")
@@ -287,6 +407,10 @@ func TestMachinePackages(t *testing.T) {
 	bin := filepath.Join(home, "go", "bin")
 	require.NoError(t, os.MkdirAll(bin, 0o700))
 	require.NoError(t, os.Symlink(exe, filepath.Join(bin, "tool")))
+	require.NoError(t, os.Symlink(exe, filepath.Join(bin, "other")))
+	cargo := filepath.Join(home, ".cargo", "bin")
+	require.NoError(t, os.MkdirAll(cargo, 0o700))
+	require.NoError(t, os.Symlink(exe, filepath.Join(cargo, "gotool")))
 
 	sys := fakeSystem(home)
 	sys.OS = "linux"
@@ -310,8 +434,17 @@ func TestMachinePackages(t *testing.T) {
 		assert.Equal(t, "endpoint/pip-user", byPath[site].Extractor)
 		assert.Equal(t, []string{"pkg:pypi/black@24.1.0"}, ids(venv))
 		assert.Equal(t, "endpoint/pipx", byPath[venv].Extractor)
-		assert.Contains(t, ids(bin), "pkg:golang/stdlib@"+goVersion(t), "a Go binary gives its modules")
-		assert.Equal(t, model.EcosystemGo, byPath[bin].Ecosystem)
+		for _, name := range []string{"tool", "other"} {
+			tool := filepath.Join(bin, name)
+			assert.Contains(t, ids(tool), "pkg:golang/stdlib@"+goVersion(t), "a Go binary gives its modules")
+			assert.Equal(t, model.EcosystemGo, byPath[tool].Ecosystem)
+			assert.Equal(t, "endpoint/go-bin", byPath[tool].Extractor)
+		}
+		assert.Nil(t, byPath[bin], "a finding names the binary, not the folder")
+		gotool := filepath.Join(cargo, "gotool")
+		assert.Contains(t, ids(gotool), "pkg:golang/stdlib@"+goVersion(t))
+		assert.Equal(t, model.EcosystemGo, byPath[gotool].Ecosystem, "the ecosystem is that of the binary")
+		assert.Equal(t, "endpoint/cargo-bin", byPath[gotool].Extractor)
 	}
 }
 

@@ -27,9 +27,9 @@ func (l *Loaded) Validate() error {
 	check("output.color", c.Output.Color, slices.Contains([]string{"auto", "always", "never"}, c.Output.Color), "must be auto, always or never")
 	check("scan.concurrency", fmt.Sprint(c.Scan.Concurrency), c.Scan.Concurrency >= 1 && c.Scan.Concurrency <= 256, "must be a number from 1 to 256")
 
-	for key, p := range map[string]string{"scan.packages": c.Scan.Packages, "endpoint.packages": c.Endpoint.Packages} {
-		if p != "" {
-			check(key, p, slices.Contains(model.PackagesValues, model.Packages(p)), "must be declared, installed or all")
+	for _, kv := range [][2]string{{"scan.packages", c.Scan.Packages}, {"endpoint.packages", c.Endpoint.Packages}} {
+		if kv[1] != "" {
+			check(kv[0], kv[1], slices.Contains(model.PackagesValues, model.Packages(kv[1])), "must be declared, installed or all")
 		}
 	}
 

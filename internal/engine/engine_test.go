@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -354,4 +355,32 @@ func TestWalkBoundsLinkedFolders(t *testing.T) {
 	assert.True(t, slices.ContainsFunc(msgs, func(m string) bool {
 		return strings.Contains(m, fmt.Sprintf("at most %d linked folders", extractors.MaxLinkedDirs))
 	}), "the walk stops at the bound and says so: %v", msgs)
+}
+
+// artifactSource yields one artifact.
+type artifactSource struct{ a plugin.Artifact }
+
+func (s artifactSource) Artifacts(context.Context) iter.Seq2[plugin.Artifact, error] {
+	return func(yield func(plugin.Artifact, error) bool) { yield(s.a, nil) }
+}
+
+func TestSourceDiagnosticsReachTheReport(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	d := &report.Diagnostic{Level: report.DiagnosticWarning, Code: "endpoint_package_cap", Component: "endpoint", Message: "too many package files"}
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Diagnostics: []*report.Diagnostic{d},
+	}}
+	res := runScan(t, o)
+	var diags []*report.Diagnostic
+	for rec, err := range res.Scan.Records(context.Background()) {
+		require.NoError(t, err)
+		if rec.Diagnostic != nil {
+			diags = append(diags, rec.Diagnostic)
+		}
+	}
+	require.Len(t, diags, 1)
+	assert.Equal(t, "endpoint_package_cap", diags[0].Code)
+	assert.Equal(t, "too many package files", diags[0].Message)
+	assert.Equal(t, 1, res.Scan.Trailer().Summary.Diagnostics)
 }
