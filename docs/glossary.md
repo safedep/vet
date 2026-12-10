@@ -674,6 +674,17 @@ key.
 A run with no saved state: `--ephemeral` or `VET_EPHEMERAL`. vet also falls back to it when the
 default state directory is not writable.
 
+**Keychain profile**:
+The SafeDep credentials of one credential profile: the API key, its tenant and the token. vet, pmg
+and the SafeDep CLI share them. `dry/cloud` keeps them under the service `safedep`, with the profile
+in each key, as `default/api_key`. The **key storage**, `cloud.key_storage` in the **user cloud
+file** of the SafeDep CLI, says where: `keychain` (the OS keychain, the default) or `file` (the
+plaintext file of the SafeDep CLI). `cloud.insecure_keychain_fallback` lets vet use the plaintext file
+only with the key storage `keychain` and no OS keychain. `cloud.keychain_file` replaces both, for
+tests. A user cloud file that vet cannot read is the error `credentials_user_cloud_file_invalid`.
+`internal/credentials`.
+_Avoid_: credential store, keyring, login file
+
 ## Endpoint
 
 **Endpoint**:

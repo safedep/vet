@@ -13,7 +13,9 @@ vet auth status [--insecure-keychain-fallback] [--profile NAME] [-o table|plain|
 `vet auth status` shows the profile and where vet found it, the API key and its tenant, and the
 cloud access (the control plane token), with the source of each one. With no API key and no workload
 identity, vet uses the community endpoints, which have a rate limit. vet reads `SAFEDEP_API_KEY` and
-`SAFEDEP_TENANT_ID` first, then the keychain profile.
+`SAFEDEP_TENANT_ID` first, then the keychain profile. `cloud.key_storage` in the user cloud file of
+the SafeDep CLI says whether the profile is in the OS keychain or in the plaintext file of the
+SafeDep CLI. See [where vet keeps the key](auth-login.md#where-vet-keeps-the-key).
 
 In a CI job with a workload identity, such as a GitHub Actions job with the permission
 `id-token: write`, `SAFEDEP_TENANT_ID` with no `SAFEDEP_API_KEY` selects the workload identity. The
@@ -30,7 +32,9 @@ vet prints no secret. The table shows the last 4 characters of the API key. The 
 part of it.
 
 An API key with no tenant, or a tenant with no API key and no workload identity, is a half
-credential. vet exits 2 and names the missing value, as `vet scan` does.
+credential. vet exits 2 and names the missing value, as `vet scan` does. A user cloud file that vet
+cannot read also exits 2, and the error names the file. With the API key in the environment, vet
+shows the credentials and warns about the file.
 
 ## Examples
 
@@ -44,5 +48,5 @@ vet --profile work auth status -o json
 | Code | Meaning |
 | --- | --- |
 | 0 | vet showed the credentials, or that there are none. |
-| 2 | The credentials are half set, or a flag is not valid. |
+| 2 | The credentials are half set, the user cloud file is not valid, or a flag is not valid. |
 | 3 | vet could not read the keychain. |

@@ -2,11 +2,17 @@ package doctor
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/safedep/dry/cloud"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/safedep/vet/v2/internal/config"
+	"github.com/safedep/vet/v2/internal/credentials"
 	"github.com/safedep/vet/v2/internal/github"
 	"github.com/safedep/vet/v2/internal/tui/checklist"
 	"github.com/safedep/vet/v2/report"
@@ -84,6 +90,50 @@ func TestSymbolData(t *testing.T) {
 			assert.Equal(t, "reach.symbol-data", got.ID)
 			assert.Equal(t, c.status, got.Status)
 			assert.Contains(t, got.Message, c.message)
+		})
+	}
+}
+
+// TestCredentialCheckGivesTheFixOfTheError guards the fix line of a failed
+// credentials check. A broken user cloud file needs a fix in that file, not
+// the advice for a half credential.
+func TestCredentialCheckGivesTheFixOfTheError(t *testing.T) {
+	cases := []struct {
+		name     string
+		vars     map[string]string
+		badFile  bool
+		wantFix  string
+		wantText string
+	}{
+		{name: "half credential", vars: map[string]string{"SAFEDEP_API_KEY": "sk_test"}, wantFix: credentials.HelpIncomplete, wantText: "SAFEDEP_TENANT_ID"},
+		{name: "invalid user cloud file", badFile: true, wantFix: credentials.HelpUserCloudFile, wantText: "the user cloud file is not valid: "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			for k, v := range map[string]string{
+				"HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+				"AppData": filepath.Join(home, "AppData", "Roaming"), "LocalAppData": filepath.Join(home, "AppData", "Local"),
+				"SAFEDEP_API_KEY": "", "SAFEDEP_TENANT_ID": "", "SAFEDEP_PROFILE": "",
+			} {
+				t.Setenv(k, v)
+			}
+			for k, v := range tc.vars {
+				t.Setenv(k, v)
+			}
+			if tc.badFile {
+				path, err := cloud.UserCloudFilePath()
+				require.NoError(t, err)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte("cloud:\n  key_storage: vault\n"), 0o600))
+				tc.wantText += path
+			}
+
+			res, c := credentialCheck(&config.Config{})
+			assert.Nil(t, res)
+			assert.Equal(t, Fail, c.Status)
+			assert.Equal(t, tc.wantFix, c.Fix)
+			assert.Contains(t, c.Message, tc.wantText)
 		})
 	}
 }

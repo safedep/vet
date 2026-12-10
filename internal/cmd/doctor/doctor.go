@@ -12,6 +12,7 @@ import (
 
 	"github.com/safedep/dry/cloud"
 	"github.com/safedep/dry/localdb"
+	"github.com/safedep/dry/usefulerror"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
@@ -313,7 +314,11 @@ func githubTokenCheck(ctx context.Context, tp github.TokenProvider) Check {
 func credentialCheck(cfg *config.Config) (*credentials.Result, Check) {
 	res, err := credentials.Resolve(credentials.FromConfig(cfg.Cloud.Profile, cfg.Cloud.InsecureKeychainFallback, cfg.Cloud.KeychainFile))
 	if err != nil {
-		return nil, Check{ID: "credentials", Status: Fail, Message: err.Error(), Fix: credentials.HelpIncomplete}
+		c := Check{ID: "credentials", Status: Fail, Message: err.Error(), Fix: credentials.HelpIncomplete}
+		if ue, ok := usefulerror.AsUsefulError(err); ok {
+			c.Message, c.Fix = ue.HumanError(), ue.Help()
+		}
+		return nil, c
 	}
 	c := Check{ID: "credentials", Status: Pass}
 	switch {

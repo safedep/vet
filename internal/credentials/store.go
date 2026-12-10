@@ -13,9 +13,9 @@ import (
 // the safedep cli read the same profile.
 func Login(o Options, apiKey, tenant string) (string, error) {
 	profile := cloud.ResolveProfile(o.Profile)
-	st, err := cloud.NewKeychainCredentialStore(o.keychainOptions(profile)...)
+	st, err := openStore(o, profile)
 	if err != nil {
-		return profile, fmt.Errorf("open the keychain: %w", err)
+		return profile, err
 	}
 	defer closeStore(st)
 	return profile, st.SaveAPIKeyCredential(strings.TrimSpace(apiKey), strings.TrimSpace(tenant))
@@ -24,12 +24,26 @@ func Login(o Options, apiKey, tenant string) (string, error) {
 // Logout deletes every field of the keychain profile.
 func Logout(o Options) (string, error) {
 	profile := cloud.ResolveProfile(o.Profile)
-	st, err := cloud.NewKeychainCredentialStore(o.keychainOptions(profile)...)
+	st, err := openStore(o, profile)
 	if err != nil {
-		return profile, fmt.Errorf("open the keychain: %w", err)
+		return profile, err
 	}
 	defer closeStore(st)
 	return profile, st.Clear()
+}
+
+// openStore opens the keychain that cloud.key_storage in the user cloud
+// file selects, so that vet saves the key where the SafeDep CLI and pmg
+// read it.
+func openStore(o Options, profile string) (cloud.CredentialStore, error) {
+	st, err := cloud.NewKeychainCredentialStore(o.keychainOptions(profile)...)
+	if errors.Is(err, cloud.ErrInvalidUserCloudFile) {
+		return nil, userCloudFileError(err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open the keychain: %w", err)
+	}
+	return st, nil
 }
 
 func closeStore(st cloud.CredentialStore) {
@@ -70,6 +84,12 @@ func StatusOf(o Options) (*Status, error) {
 		}
 	}
 	r, err := cloud.NewKeychainCredentialResolver(cloud.CredentialTypeToken, o.keychainOptions(profile)...)
+	if errors.Is(err, cloud.ErrInvalidUserCloudFile) {
+		// The API key came from the environment, which does not need the
+		// file. The user still sees why vet cannot read the keychain.
+		st.Warning = userCloudFileMessage(err)
+		return st, nil
+	}
 	if err != nil {
 		return st, nil
 	}

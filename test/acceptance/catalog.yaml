@@ -982,6 +982,12 @@
   tier: P1
   guarantee: "Under a workload credential, the inventory sync names the endpoint gh:<repository> with the machine id of that endpoint id, which SafeDep Cloud requires, in place of the configured endpoint_id."
   labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/shared-key
+  title: "inventory sync: the shared key of the SafeDep CLI"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit sends the inventory with the key of the keychain profile. With cloud.key_storage: file in the user cloud file, vet reads the key from the plaintext file of the SafeDep CLI and prints no part of it. With key_storage: keychain and no OS keychain, vet never reads the plaintext file. A user cloud file that vet cannot read exits 2 with credentials_user_cloud_file_invalid and names the file."
+  labels: [endpoint, cloud, stub, credentials]
 # --- 4.9 Live rows. They call production and run with ACCEPTANCE_LIVE=1 only. ---
 - id: live/malware/known-malicious
   title: "live: known malicious package"

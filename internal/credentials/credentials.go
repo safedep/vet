@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/safedep/dry/cloud"
 	"github.com/safedep/dry/log"
@@ -20,6 +21,38 @@ const CodeIncomplete = "credentials_incomplete"
 // HelpIncomplete tells the user how to fix a half credential.
 const HelpIncomplete = "Set both SAFEDEP_API_KEY and SAFEDEP_TENANT_ID, or neither, or run vet auth login. " +
 	"In GitHub Actions, SAFEDEP_TENANT_ID with the job permission id-token: write needs no API key."
+
+// CodeUserCloudFile is the error code of a user cloud file that vet cannot
+// read. The command exits with code 2.
+const CodeUserCloudFile = "credentials_user_cloud_file_invalid"
+
+// HelpUserCloudFile tells the user how to fix the user cloud file.
+const HelpUserCloudFile = "The SafeDep CLI writes the user cloud file. Set cloud.key_storage in it to keychain or file, " +
+	"or set SAFEDEP_API_KEY and SAFEDEP_TENANT_ID."
+
+// userCloudFileError names the user cloud file and its path when err
+// comes from it. The file tells vet where the shared credential is. Without
+// this error, vet would run anonymously and ask the user to sign in, and
+// the user would not find the file to fix.
+func userCloudFileError(err error) error {
+	msg := userCloudFileMessage(err)
+	return usefulerror.NewUsefulError().
+		WithCode(CodeUserCloudFile).
+		WithHumanError(msg).
+		WithHelp(HelpUserCloudFile).
+		WithMsg(msg)
+}
+
+// userCloudFileMessage says what is wrong with the user cloud file. The
+// error of the resolver repeats the path in a chain of causes, so vet reads
+// the file again for the error of the file alone.
+func userCloudFileMessage(err error) string {
+	detail := err.Error()
+	if _, rerr := cloud.ReadKeyStorage(); errors.Is(rerr, cloud.ErrInvalidUserCloudFile) {
+		detail = strings.TrimPrefix(rerr.Error(), cloud.ErrInvalidUserCloudFile.Error()+": ")
+	}
+	return "vet cannot find the SafeDep credential, because the user cloud file is not valid: " + detail
+}
 
 // Result is the outcome of Resolve.
 type Result struct {
@@ -121,9 +154,14 @@ type Options struct {
 	Resolver cloud.CredentialResolver
 	// KeychainOptions pass through to the dry/cloud resolver.
 	KeychainOptions []cloud.KeychainOption
-	// Fallback is cloud.insecure_keychain_fallback.
+	// Fallback is cloud.insecure_keychain_fallback. With cloud.key_storage
+	// "keychain" in the user cloud file, it lets vet use the plaintext file
+	// of the SafeDep CLI when the machine has no OS keychain. With "file",
+	// vet uses only that file, and Fallback has no effect.
 	Fallback bool
-	// File is cloud.keychain_file.
+	// File is cloud.keychain_file. It replaces the OS keychain and the
+	// plaintext file of the SafeDep CLI, and vet then does not read the user
+	// cloud file.
 	File string
 }
 
@@ -148,6 +186,10 @@ func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
 // keychain profile. SAFEDEP_TENANT_ID with no SAFEDEP_API_KEY in a CI job
 // with a workload identity selects the workload identity exchange. No
 // credentials is not an error: the run is anonymous.
+//
+// cloud.key_storage in the user cloud file of the SafeDep CLI says where
+// the keychain profile is: in the OS keychain, or in the plaintext file of
+// the SafeDep CLI. A user cloud file that vet cannot read is an error.
 func Resolve(opts Options) (*Result, error) {
 	profile := cloud.ResolveProfile(opts.Profile)
 	res := &Result{Profile: profile}
@@ -179,6 +221,8 @@ func Resolve(opts Options) (*Result, error) {
 			WithMsg(err.Error())
 	case errors.Is(err, cloud.ErrMissingCredentials):
 		return res, nil
+	case errors.Is(err, cloud.ErrInvalidUserCloudFile):
+		return nil, userCloudFileError(err)
 	default:
 		res.Warning = fmt.Sprintf("vet runs anonymously: %v", err)
 		return res, nil
