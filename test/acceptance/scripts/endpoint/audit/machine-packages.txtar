@@ -1,0 +1,42 @@
+# vet endpoint audit reads the installed packages of the machine with no
+# flag: the user site-packages of pip, the pipx venvs, the Go binaries in
+# ~/go/bin, and the global npm folders that the node command on PATH, the
+# npm prefix of ~/.npmrc and NPM_CONFIG_PREFIX name. Each folder is one
+# endpoint manifest with its path. vet runs no command to find a folder.
+[!unix] skip 'the layout and the link of node are the ones of Unix'
+mkdir $HOME/go/bin
+exec sh -c 'cp "$(command -v vet)" "$HOME/go/bin/tool"'
+env PATH=$WORK/opt/node22/bin${:}$PATH
+env NPM_CONFIG_PREFIX=$WORK/prefix
+exec vet endpoint audit --mode plain -o jsonl
+stdout '"path":"[^"]*/opt/node22/lib/node_modules","ecosystem":"npm","kind":"endpoint"'
+stdout '"raw_name":"path-cli"'
+stdout '"path":"[^"]*/home/.npm-packages/lib/node_modules","ecosystem":"npm","kind":"endpoint"'
+stdout '"raw_name":"npmrc-cli"'
+stdout '"path":"[^"]*/prefix/lib/node_modules","ecosystem":"npm","kind":"endpoint"'
+stdout '"raw_name":"env-cli"'
+stdout '"path":"[^"]*/home/go/bin","ecosystem":"go","kind":"endpoint"'
+stdout '"raw_name":"stdlib"'
+stdout '"path":"[^"]*/home/.local/share/pipx/venvs/black/lib/python3.12/site-packages","ecosystem":"pypi","kind":"endpoint"'
+stdout '"raw_name":"black"'
+[linux] stdout '"path":"[^"]*/home/.local/lib/python3.12/site-packages","ecosystem":"pypi","kind":"endpoint"'
+[linux] stdout '"raw_name":"requests"'
+
+-- opt/node22/bin/node --
+ELF
+-- opt/node22/lib/node_modules/path-cli/package.json --
+{"name": "path-cli", "version": "1.0.0"}
+-- home/.npmrc --
+prefix=~/.npm-packages
+-- home/.npm-packages/lib/node_modules/npmrc-cli/package.json --
+{"name": "npmrc-cli", "version": "1.0.0"}
+-- prefix/lib/node_modules/env-cli/package.json --
+{"name": "env-cli", "version": "1.0.0"}
+-- home/.local/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA --
+Metadata-Version: 2.1
+Name: requests
+Version: 2.31.0
+-- home/.local/share/pipx/venvs/black/lib/python3.12/site-packages/black-24.1.0.dist-info/METADATA --
+Metadata-Version: 2.1
+Name: black
+Version: 24.1.0

@@ -5,7 +5,8 @@ Audit the tools on this machine.
 ## Synopsis
 
 ```text
-vet endpoint audit [--all-users] [--projects DIR]... [--fail-on SEVERITY|attacks] [--policy FILE] [--report FORMAT=PATH]...
+vet endpoint audit [--all-users] [--projects DIR]... [--packages declared|installed|all] [--preset inventory]
+                   [--fail-on SEVERITY|attacks] [--policy FILE] [--report FORMAT=PATH]...
                    [--strict] [--resume | --fresh] [--no-cache] [--cooldown-days N]
                    [--ephemeral] [--state-dir DIR] [--cache-dir DIR] [-o FORMAT]
 ```
@@ -19,10 +20,31 @@ reads the home directory.
 | --- | --- |
 | AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. |
 | VS Code, Cursor, Windsurf, Antigravity and VSCodium extensions, and the extensions of the VS Code and Cursor servers (`~/.vscode-server`, `~/.cursor-server`) on WSL, over Remote SSH and in a dev container | Packages of the `vscode` or `openvsx` ecosystem. The malware control checks them. |
-| Global npm packages (`~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix) | Packages of the `npm` ecosystem. Every package control checks them. |
+| Installed packages of the machine (see the table below) | One `endpoint` manifest for each folder, with the path of the folder. Every package control checks the packages. |
 | Agent and editor config files (`.vscode/tasks.json`, `.claude/settings.json`, MCP configs, the user tasks and settings of each editor) | Manifests that the agent configuration controls read. |
-| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) of the user, and of the machine with `--all-users` | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. |
+| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) in each global npm folder of the table below | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. |
 | With `--projects DIR`, the agent and editor configs, build configs, fonts and images, and scripts of the repositories under `DIR` | Manifests that the agent configuration and hidden-code controls read. |
+| With `--projects DIR --packages`, the lockfiles and manifests, or the installed packages, of the repositories under `DIR` | Manifests of kind `lockfile`, `manifest` or `installed`, with the path of the file in the repository. |
+
+vet reads the installed packages of the machine in each audit, whatever `--packages` says. vet runs
+no command to find a folder. It reads each folder with the extractors of `vet scan --packages
+installed`.
+
+| Folder | Manifest | Where vet looks |
+| --- | --- | --- |
+| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. |
+| pip `--user` | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` |
+| pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, and `PIPX_HOME` |
+| Go binaries | `endpoint/go-bin` | `~/go/bin`, `GOBIN` and the `bin` folder of each `GOPATH` entry |
+| Rust binaries built with cargo-auditable | `endpoint/cargo-bin` | `~/.cargo/bin` and `CARGO_HOME/bin` |
+| User gems (the `.gem` files of the gem cache) | `endpoint/gem-user` | `~/.gem/ruby/*`, `~/.local/share/gem/ruby/*` and `GEM_HOME` |
+| With `--all-users`, machine-wide npm | `endpoint/npm-global` | `/usr/local/lib/node_modules`, `/usr/lib/node_modules`, `/opt/homebrew/lib/node_modules`, Windows `%ProgramFiles%\nodejs\node_modules` |
+| With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
+| With `--all-users`, machine-wide gems | `endpoint/gem-system` | Linux `/var/lib/gems/*`, macOS `/opt/homebrew/lib/ruby/gems/*` |
+
+The variables of the process apply to the user that runs vet. With `--all-users`, vet reads the
+folders of each home directory. vet does not read the Python and Ruby folders of the OS package
+manager, such as `/usr/lib/python3/dist-packages`: they hold the packages of the distribution.
 
 vet reads the config and the MCP servers of these coding agents: Claude Code, Cursor, Windsurf,
 Antigravity, VS Code, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Qwen Code, Amp, Augment Code,
@@ -38,8 +60,8 @@ The table counts the tools by kind and lists each one, with its client and its p
 10 rows. `vet report show --all` lists every tool.
 
 vet reads the home directory of the current user. `--all-users` reads the home directory of every
-user and the machine-wide global packages (`/usr/local/lib/node_modules` and others). It needs
-root: run it with `sudo`. Under sudo, vet keeps its state in the directories of root.
+user and the machine-wide packages of the table above. It needs root: run it with `sudo`. Under
+sudo, vet keeps its state in the directories of root.
 
 `--projects DIR` also checks the repositories under `DIR`. Repeat it for more folders. A worm such
 as PolinRider adds its loader to the build configs of each repository on an infected machine, and
@@ -47,6 +69,40 @@ the audit finds each one. vet skips `node_modules`, `.git` and other folders tha
 the project, and it does not read the source files. It checks at most 100,000 files of each folder.
 A relative path is read from the current folder. A path that does not exist, or that is not a
 folder, exits 2.
+
+`--packages` also reads the packages of the repositories under each `--projects` folder. The
+`endpoint.packages` config key sets it for every audit. `scan.packages` does not change an audit.
+The values have the meaning of `vet scan --packages`:
+
+| Value | vet also reads |
+| --- | --- |
+| none | Nothing. vet reads only the files of the controls, as above. A `package.json` with no lockfile next to it gives its declared packages. |
+| `declared` | The lockfiles and the manifests. |
+| `installed` | The packages on disk: `node_modules`, Python `site-packages` and `dist-packages` (also in `.venv` and `venv`), Go binaries, installed gems and Rust binaries built with cargo-auditable. |
+| `all` | Both. The `installed-not-locked` control reports a package in `node_modules` that the npm lockfile of its repository does not list. |
+
+Each package keeps the path of its file in the repository, so the findings group by repository.
+In `node_modules`, vet enters only the folders that can hold a package: each package, scope,
+nested `node_modules` and the pnpm store. It does not read a `node_modules` inside another folder
+of a package. In `site-packages`, vet enters only the metadata folders of each distribution. vet
+reads no package file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`,
+`.m2/repository`, `.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The package files
+have their own cap of 100,000 files for each folder, so they never take the place of a file of
+the controls.
+
+`--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
+reads every package of the repositories and makes no call to SafeDep for package data. The
+inventory sync stays on, and so do the local controls.
+
+| Key | Value |
+| --- | --- |
+| `endpoint.packages` | `all` |
+| `plugins.insights.enabled` | `false` |
+| `plugins.malysis.enabled` | `false` |
+
+The report header names the preset in `header.scan.preset`, and stderr names the checks that the
+preset skipped. The preset `cbom` of `vet scan` does not apply to an audit. An audit with it exits 2
+and names the presets of the audit.
 
 The target key is `endpoint:<hostname>`. `vet report show`, `vet report list` and
 `vet report diff` work on the audits of the machine as on the scans of a project. The gate,
@@ -76,6 +132,8 @@ variables and headers, never their values.
 vet endpoint audit
 vet endpoint audit --fail-on high -o json
 vet endpoint audit --projects ~/code --fail-on attacks
+vet endpoint audit --projects ~/code --packages installed
+vet endpoint audit --projects ~/code --preset inventory
 sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 ```
 
@@ -85,6 +143,6 @@ sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 | --- | --- |
 | 0 | The audit completed, and the gate passed or no gate was set. |
 | 1 | The gate failed. |
-| 2 | A flag is not valid, `--all-users` runs without root, or a `--projects` path is not a folder. |
+| 2 | A flag is not valid, `--all-users` runs without root, a `--projects` path is not a folder, or `--preset` names a preset of another command. |
 | 3 | A runtime error. |
 | 130 | A signal stopped the audit. It continues on the next run. |

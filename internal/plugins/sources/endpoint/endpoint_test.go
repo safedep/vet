@@ -45,7 +45,9 @@ func fakeSystem(home string, others ...string) System {
 		Home:        func() (string, error) { return home, nil },
 		Homes:       func() ([]string, error) { return append([]string{home}, others...), nil },
 		Privileged:  func() bool { return true },
-		GlobalRoots: func() []string { return nil },
+		OS:          runtime.GOOS,
+		Getenv:      func(string) string { return "" },
+		SystemRoots: func() []packageRoot { return nil },
 		Scanners: func() ([]inventory.Scanner, error) {
 			return scanners.Build([]string{scanners.KindAITool, scanners.KindAgentSkill, scanners.KindIDEExtension})
 		},
@@ -170,7 +172,7 @@ func TestAuditAllUsers(t *testing.T) {
 	sys := fakeSystem(alice, bob)
 	global := t.TempDir()
 	write(t, filepath.Join(global, "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
-	sys.GlobalRoots = func() []string { return []string{global} }
+	sys.SystemRoots = func() []packageRoot { return []packageRoot{{npmGlobal, global}} }
 
 	a := artifactOf(t, New(Options{AllUsers: true}, sys))
 	owners := map[string]string{}
@@ -196,7 +198,7 @@ func TestAuditAllUsers(t *testing.T) {
 
 func TestOneUserReadsNoSystemRoot(t *testing.T) {
 	sys := fakeSystem(machineHome(t, "s"))
-	sys.GlobalRoots = func() []string {
+	sys.SystemRoots = func() []packageRoot {
 		t.Error("an audit of one user reads no machine-wide directory")
 		return nil
 	}
@@ -324,4 +326,118 @@ func under(t *testing.T, a plugin.Artifact, dir string) string {
 	rel, err := filepath.Rel(a.Path, dir)
 	require.NoError(t, err)
 	return filepath.ToSlash(rel) + "/"
+}
+
+// projectTree is a folder of repositories with control files, declared
+// package files, installed packages and a package cache.
+var projectTree = []string{
+	"app/package.json", "app/package-lock.json", "app/next.config.mjs", "app/src/index.ts",
+	"app/node_modules/left-pad/package.json",
+	"app/node_modules/left-pad/test/fixture/package.json",
+	"app/node_modules/left-pad/postcss.config.js",
+	"app/node_modules/@scope/x/package.json",
+	"app/node_modules/a/node_modules/b/package.json",
+	"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+	"app/node_modules/.cache/d/package.json",
+	"py/requirements.txt",
+	"py/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA",
+	"py/.venv/lib/python3.12/site-packages/requests/__init__.py",
+	"py/.venv/lib/python3.12/site-packages/requests/vendor/x.dist-info/METADATA",
+	"rs/target/release/Cargo.lock",
+	"go/pkg/mod/example.com/x@v1.0.0/go.mod",
+	"go/pkg/mod/example.com/x@v1.0.0/next.config.js",
+}
+
+// includeUnder returns the files of a.Include under dir, relative to dir.
+func includeUnder(t *testing.T, a plugin.Artifact, dir string) []string {
+	t.Helper()
+	prefix := under(t, a, dir)
+	var got []string
+	for _, f := range a.Include {
+		if rel, ok := strings.CutPrefix(f, prefix); ok {
+			got = append(got, rel)
+		}
+	}
+	return got
+}
+
+// TestAuditProjectsDefaultReadsTheControlFilesOnly pins the files that an
+// audit with no --packages reads: the same files as before --packages came.
+// The engine reads them with the declared extractors, so a package.json
+// with no lockfile next to it still gives its declared packages.
+func TestAuditProjectsDefaultReadsTheControlFilesOnly(t *testing.T) {
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range projectTree {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{
+		"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js",
+	}, includeUnder(t, a, code))
+}
+
+func TestAuditProjectsPackages(t *testing.T) {
+	controls := []string{"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js"}
+	declared := []string{"app/package-lock.json", "py/requirements.txt"}
+	installed := []string{
+		"app/node_modules/left-pad/package.json",
+		"app/node_modules/@scope/x/package.json",
+		"app/node_modules/a/node_modules/b/package.json",
+		"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+		"py/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA",
+	}
+	cases := []struct {
+		packages model.Packages
+		want     [][]string
+	}{
+		{model.PackagesDeclared, [][]string{controls, declared}},
+		{model.PackagesInstalled, [][]string{controls, installed}},
+		{model.PackagesAll, [][]string{controls, declared, installed}},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.packages), func(t *testing.T) {
+			home := machineHome(t, "review")
+			code := filepath.Join(home, "code")
+			for _, f := range projectTree {
+				write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+			}
+			a := artifactOf(t, New(Options{Projects: []string{code}, Packages: tc.packages}, fakeSystem(home)))
+			var want []string
+			for _, w := range tc.want {
+				want = append(want, w...)
+			}
+			assert.ElementsMatch(t, want, includeUnder(t, a, code),
+				"a package cache, the other folders of a package and the files of the controls in node_modules stay out")
+		})
+	}
+}
+
+func TestAuditProjectsPackageCapKeepsTheControlFiles(t *testing.T) {
+	old := maxPackageFiles
+	maxPackageFiles = 1
+	t.Cleanup(func() { maxPackageFiles = old })
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range []string{
+		"a/node_modules/x/package.json", "a/node_modules/y/package.json", "b/next.config.mjs", "c/vite.config.js",
+	} {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{"a/node_modules/x/package.json", "b/next.config.mjs", "c/vite.config.js"}, includeUnder(t, a, code),
+		"the package cap holds apart from the cap of the control files")
+}
+
+func TestAuditProjectsControlCapKeepsThePackages(t *testing.T) {
+	old := maxProjectFiles
+	maxProjectFiles = 1
+	t.Cleanup(func() { maxProjectFiles = old })
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range []string{"a/next.config.mjs", "a/vite.config.js", "b/node_modules/x/package.json"} {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{"a/next.config.mjs", "b/node_modules/x/package.json"}, includeUnder(t, a, code))
 }

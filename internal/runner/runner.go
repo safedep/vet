@@ -57,9 +57,10 @@ import (
 // Options are the inputs of a scan, from the flags of the command.
 type Options struct {
 	Target string
-	// Source replaces the source that vet builds from Target, for example
-	// the endpoint source of vet endpoint audit.
-	Source  plugin.Source
+	// Source builds the source that replaces the one that vet builds from
+	// Target, for example the endpoint source of vet endpoint audit. It gets
+	// the package selection of the run.
+	Source  func(model.Packages) plugin.Source
 	Kind    report.ScanKind
 	BaseRef string
 
@@ -75,7 +76,7 @@ type Options struct {
 	EntrypointsOnly bool
 	// Packages is the --packages value, or empty.
 	Packages string
-	// Preset is the --preset value of vet scan, or empty.
+	// Preset is the --preset value, or empty.
 	Preset string
 
 	Strict  bool
@@ -106,10 +107,14 @@ func (o *Options) RegisterFlags(c *cobra.Command) {
 	c.MarkFlagsMutuallyExclusive("resume", "fresh")
 }
 
-// packagesOf returns the --packages value, else scan.packages, or empty for
-// the default of each artifact kind.
+// packagesOf returns the --packages value, else the packages key of the
+// scan kind, or empty for the default of each artifact kind.
 func packagesOf(o Options, cfg *config.Config) (model.Packages, error) {
-	p := model.Packages(cmp.Or(o.Packages, cfg.Scan.Packages))
+	key := cfg.Scan.Packages
+	if o.Kind == report.ScanKindEndpoint {
+		key = cfg.Endpoint.Packages
+	}
+	p := model.Packages(cmp.Or(o.Packages, key))
 	if p != "" && !slices.Contains(model.PackagesValues, p) {
 		return "", app.UsageError(fmt.Sprintf("--packages %q is not valid", p), "Use declared, installed or all.")
 	}
@@ -122,9 +127,13 @@ func packagesOf(o Options, cfg *config.Config) (model.Packages, error) {
 
 // packagesFor returns where vet finds the packages of an artifact. An image
 // holds installed packages, so it reads both by default. The selection
-// applies to directories and images only.
+// applies to directories, images and the --projects folders of an endpoint.
+// The endpoint source reads only the files of the controls with no
+// selection, and the declared extractors read them.
 func packagesFor(p model.Packages, k plugin.ArtifactKind) model.Packages {
 	switch {
+	case k == plugin.ArtifactEndpoint:
+		return cmp.Or(p, model.PackagesDeclared)
 	case k != plugin.ArtifactDirectory && k != plugin.ArtifactImage:
 		return model.PackagesDeclared
 	case p != "":
@@ -150,7 +159,7 @@ func (o Options) lockableKeys(ephemeral bool) []string {
 		keys = append(keys, "scan.exclude")
 	}
 	if o.Packages != "" {
-		keys = append(keys, "scan.packages")
+		keys = append(keys, o.packagesKey())
 	}
 	if o.CooldownDays > 0 {
 		keys = append(keys, cooldown.DaysKey)
@@ -165,6 +174,14 @@ func (o Options) lockableKeys(ephemeral bool) []string {
 		keys = append(keys, codeusage.EntrypointsOnlyKey)
 	}
 	return keys
+}
+
+// packagesKey is the config key of --packages.
+func (o Options) packagesKey() string {
+	if o.Kind == report.ScanKindEndpoint {
+		return "endpoint.packages"
+	}
+	return "scan.packages"
 }
 
 // gateKeys are the config keys of --fail-on and --policy, when set.
@@ -305,6 +322,11 @@ func cryptoDiagnostics(info, off *report.CryptoInfo, code bool) []*report.Diagno
 // error that sets the exit code: nil, a failed gate, a stop on a signal or
 // a runtime error.
 func Scan(ctx context.Context, a *app.App, o Options) error {
+	if o.Preset != "" {
+		if _, err := config.PresetFor(cmp.Or(o.Kind, report.ScanKindScan), o.Preset); err != nil {
+			return err
+		}
+	}
 	rt, err := a.Config(app.ConfigOptions{StateDir: o.State.StateDir, CacheDir: o.State.CacheDir, Preset: o.Preset})
 	if err != nil {
 		return err
@@ -341,11 +363,11 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		tui.Warning("%s", creds.Warning)
 	}
 	defer RevokeWorkload(ctx, creds)
-	src := o.Source
-	if src == nil {
-		if src, err = sources.New(o.Target, sources.Options{Tokens: github.DefaultProvider()}); err != nil {
-			return err
-		}
+	var src plugin.Source
+	if o.Source != nil {
+		src = o.Source(packages)
+	} else if src, err = sources.New(o.Target, sources.Options{Tokens: github.DefaultProvider()}); err != nil {
+		return err
 	}
 	pol, err := policySource(ctx, o.Target, o.BaseRef, gate.File, rt)
 	if err != nil {

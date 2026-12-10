@@ -9,15 +9,16 @@ import (
 
 // Config is the effective configuration of one vet run.
 type Config struct {
-	Output  OutputConfig            `yaml:"output" json:"output"`
-	Scan    ScanConfig              `yaml:"scan" json:"scan"`
-	Policy  PolicyConfig            `yaml:"policy" json:"policy"`
-	State   StateConfig             `yaml:"state" json:"state"`
-	Cache   CacheConfig             `yaml:"cache" json:"cache"`
-	Cloud   CloudConfig             `yaml:"cloud" json:"cloud"`
-	GitHub  GitHubConfig            `yaml:"github" json:"github"`
-	Managed ManagedConfig           `yaml:"managed" json:"managed"`
-	Plugins map[string]PluginConfig `yaml:"plugins" json:"plugins"`
+	Output   OutputConfig            `yaml:"output" json:"output"`
+	Scan     ScanConfig              `yaml:"scan" json:"scan"`
+	Endpoint EndpointConfig          `yaml:"endpoint" json:"endpoint"`
+	Policy   PolicyConfig            `yaml:"policy" json:"policy"`
+	State    StateConfig             `yaml:"state" json:"state"`
+	Cache    CacheConfig             `yaml:"cache" json:"cache"`
+	Cloud    CloudConfig             `yaml:"cloud" json:"cloud"`
+	GitHub   GitHubConfig            `yaml:"github" json:"github"`
+	Managed  ManagedConfig           `yaml:"managed" json:"managed"`
+	Plugins  map[string]PluginConfig `yaml:"plugins" json:"plugins"`
 }
 
 // OutputConfig sets the messaging mode and the color.
@@ -38,6 +39,14 @@ type ScanConfig struct {
 	Concurrency int    `yaml:"concurrency" json:"concurrency"`
 	// Strict turns a diagnostic into exit code 3.
 	Strict bool `yaml:"strict" json:"strict"`
+}
+
+// EndpointConfig sets what vet endpoint audit reads. It has its own keys,
+// so a project scan setting never changes an audit of a machine.
+type EndpointConfig struct {
+	// Packages is declared, installed or all, for the --projects folders.
+	// Empty reads only the files of the controls.
+	Packages string `yaml:"packages" json:"packages"`
 }
 
 // PolicyConfig sets the gate. Both empty means report only, with no gate.

@@ -96,8 +96,10 @@ analysis.
 `--preset NAME` applies a set of config keys as one layer. The layer sits above the defaults and
 below the managed file, the config file, the environment and the flags, so each of them can change a
 key of the preset. A key that the
-managed file locks keeps the value of the managed file. An unknown preset exits with code 2 and names
-the presets. The one preset is `cbom`, a crypto inventory:
+managed file locks keeps the value of the managed file. An unknown preset, or a preset of another
+command, exits with code 2 and names the presets. The preset of `vet scan` is `cbom`, a crypto
+inventory. The preset `inventory` applies to `vet endpoint audit` only (see
+[endpoint-audit.md](endpoint-audit.md)). `cbom` sets these keys:
 
 | Key | Value |
 | --- | --- |

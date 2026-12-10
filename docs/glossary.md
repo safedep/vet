@@ -89,7 +89,9 @@ metadata of a package on disk, such as `node_modules/left-pad/package.json`, or 
 **Package selection**:
 Where a scan finds packages: `declared` (the lockfiles and the manifests), `installed` (the
 packages on disk) or `all`. `model.Packages`, the `--packages` flag and the `scan.packages` config
-key. A directory defaults to `declared`, an image to `all`. `internal/plugins/extractors/installed`
+key. A directory defaults to `declared`, an image to `all`. For the project folders of
+`vet endpoint audit`, the `endpoint.packages` config key sets it, and no selection reads only the
+files of the controls. `internal/plugins/extractors/installed`
 holds the extractors of installed packages.
 _Avoid_: mode (a scan mode is full or delta)
 
@@ -646,8 +648,10 @@ One origin of a config value: `default`, `preset`, `managed`, `file`, `env` or `
 highest. `config.Layer`. Only one file layer applies.
 
 **Preset**:
-A built-in set of config keys that `vet scan --preset NAME` applies as the `preset` config layer, as
-`cbom`. `config.Preset`, listed by `config.Presets`. Each higher layer can change a key of the preset.
+A built-in set of config keys that `--preset NAME` applies as the `preset` config layer, as `cbom` for
+`vet scan` and `inventory` for `vet endpoint audit`. `config.Preset`, listed by `config.Presets`.
+`Preset.Kinds` names the scan kinds that take it, and `config.PresetFor` refuses a preset of another
+kind. Each higher layer can change a key of the preset.
 _Avoid_: profile (a crypto profile or the SafeDep credential profile)
 
 **Option source**:
@@ -679,7 +683,7 @@ default state directory is not writable.
 **Endpoint**:
 The machine that `vet endpoint audit` checks: a developer machine or a CI runner. Its target key is
 `endpoint:<hostname>`. The endpoint source reads its AI tools, MCP servers, agent skills, editor
-plugins, IDE extensions, global npm packages and agent config files. A `cloud.endpoints.*` key or a
+plugins, IDE extensions, machine package folders and agent config files. A `cloud.endpoints.*` key or a
 `vet doctor` `endpoint.*` check names a SafeDep service URL, not an endpoint.
 _Avoid_: host, device, agent
 
@@ -750,10 +754,22 @@ A script of a global npm install that runs at each npm or npx command, such as `
 `hiddencode.Entry` and `hiddencode.EntryFiles`. `vet endpoint audit` checks the entry scripts of the
 global folders of the user, and of the machine with `--all-users`.
 
+**Machine package folder**:
+A folder of installed packages that `vet endpoint audit` reads on each run: a global npm folder,
+the user site-packages of pip, a pipx venv, a folder of Go or Rust binaries, or a gem folder of a
+user. With `--all-users`, also the machine-wide npm, pip and gem folders. Each one is one `endpoint`
+manifest with the path of the folder, and its extractor names its kind, as `endpoint/pip-user`.
+`internal/plugins/sources/endpoint/roots.go` is the one list of the folders of each OS. vet finds
+a global npm folder also from the `node` and `npm` commands on `PATH` and from the npm prefix, and
+runs no command. `packageRoot` in the code.
+_Avoid_: global packages (when you mean more than npm), system packages
+
 **Project folder**:
 A folder that `vet endpoint audit --projects` walks for the repositories of a machine. The audit reads
 the agent and editor configs, build configs, assets and scripts of each one, and follows a linked
-config folder. `agentfiles.ConfigDirs` names the config folders.
+config folder. `agentfiles.ConfigDirs` names the config folders. With `--packages`, the walk also
+adds the files of the package extractors of the selection, with a cap of its own, and reads no
+package file in a package cache.
 
 ## Model files
 

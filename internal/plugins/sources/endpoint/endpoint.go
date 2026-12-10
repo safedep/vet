@@ -1,8 +1,9 @@
 // Package endpoint is the source of vet endpoint audit. It reads this
 // machine: the AI tools, MCP servers, agent skills and editor plugins as
-// inventory, the IDE extensions and the global npm packages as packages,
-// and the agent and editor config files for the controls. vet scan never
-// uses it, so a project scan never reads $HOME.
+// inventory, the IDE extensions and the installed packages of the machine
+// (global npm, user Python, Go and Rust binaries, gems) as packages, and
+// the agent and editor config files for the controls. vet scan never uses
+// it, so a project scan never reads $HOME.
 package endpoint
 
 import (
@@ -17,11 +18,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/google/osv-scalibr/extractor/filesystem"
 	"github.com/safedep/dry/log"
 
 	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 	"github.com/safedep/vet/v2/internal/endpoint/inventory/scanners"
 	"github.com/safedep/vet/v2/internal/plugins/extractors"
+	"github.com/safedep/vet/v2/internal/plugins/extractors/installed"
+	"github.com/safedep/vet/v2/internal/plugins/extractors/scalibr"
 	"github.com/safedep/vet/v2/internal/plugins/internal/agentfiles"
 	"github.com/safedep/vet/v2/internal/plugins/internal/hiddencode"
 	"github.com/safedep/vet/v2/model"
@@ -40,6 +44,9 @@ type Options struct {
 	// that can run code or hide it: agent and editor configs, build configs,
 	// assets and scripts.
 	Projects []string `json:"projects,omitempty"`
+	// Packages selects the package files that vet also reads in the
+	// Projects folders. Empty reads only the files of the controls.
+	Packages model.Packages `json:"packages,omitempty"`
 }
 
 // System is what the source reads from the machine. Tests replace it.
@@ -51,8 +58,13 @@ type System struct {
 	Homes func() ([]string, error)
 	// Privileged reports that the process can read every home directory.
 	Privileged func() bool
-	// GlobalRoots lists the system-wide npm global package directories.
-	GlobalRoots func() []string
+	// OS is the GOOS value of the machine. It selects the folders of
+	// installed packages.
+	OS string
+	// Getenv reads a variable of the process. Nil reads none.
+	Getenv func(string) string
+	// SystemRoots lists the machine-wide folders of installed packages.
+	SystemRoots func() []packageRoot
 	// Scanners builds the inventory scanners.
 	Scanners func() ([]inventory.Scanner, error)
 	// User returns the account that owns a home directory.
@@ -66,7 +78,9 @@ func DefaultSystem() System {
 		Home:        os.UserHomeDir,
 		Homes:       userHomes,
 		Privileged:  privileged,
-		GlobalRoots: systemGlobalRoots,
+		OS:          runtime.GOOS,
+		Getenv:      os.Getenv,
+		SystemRoots: func() []packageRoot { return systemRoots(runtime.GOOS, os.Getenv) },
 		Scanners:    func() ([]inventory.Scanner, error) { return scanners.Build(nil) },
 		User:        homeUser,
 	}
@@ -93,6 +107,13 @@ func (s *Source) Artifacts(ctx context.Context) iter.Seq2[plugin.Artifact, error
 		a, err := s.artifact(ctx)
 		yield(a, err)
 	}
+}
+
+func (s *Source) getenv(name string) string {
+	if s.sys.Getenv == nil {
+		return ""
+	}
+	return s.sys.Getenv(name)
 }
 
 func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
@@ -131,17 +152,28 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		for _, f := range agentfiles.HomeFiles {
 			files[filepath.Join(home, filepath.FromSlash(f))] = true
 		}
-		a.Manifests = append(a.Manifests, globalPackages(userGlobalRoots(home))...)
 	}
-	if s.opts.AllUsers {
-		a.Manifests = append(a.Manifests, globalPackages(s.sys.GlobalRoots())...)
+	roots := s.roots(homes)
+	ms, err := machinePackages(ctx, roots)
+	if err != nil {
+		return plugin.Artifact{}, err
 	}
-	for _, root := range s.npmRoots(homes) {
-		for _, f := range hiddencode.EntryFiles(filepath.ToSlash(root)) {
+	a.Manifests = append(a.Manifests, ms...)
+	// PolinRider overwrites npm/lib/cli.js, so each npm or npx command
+	// starts the malware again.
+	for _, r := range roots {
+		if r.kind != npmGlobal {
+			continue
+		}
+		for _, f := range hiddencode.EntryFiles(filepath.ToSlash(r.path)) {
 			files[filepath.FromSlash(f)] = true
 		}
 	}
 	projects, err := CheckProjects(homes[0], s.opts.Projects)
+	if err != nil {
+		return plugin.Artifact{}, err
+	}
+	readers, err := packageReaders(s.opts.Packages)
 	if err != nil {
 		return plugin.Artifact{}, err
 	}
@@ -150,8 +182,11 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		if err != nil {
 			return plugin.Artifact{}, fmt.Errorf("endpoint: --projects %s: %w", dir, err)
 		}
-		w := projectWalk{ctx: ctx, project: dir, files: files}
-		if err := w.walk(dir, real); err != nil {
+		w := projectWalk{
+			ctx: ctx, project: dir, files: files, root: root, readers: readers,
+			installed: s.opts.Packages.Installed(), states: map[string]scope{},
+		}
+		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
 			return plugin.Artifact{}, err
 		}
 	}
@@ -236,19 +271,44 @@ func include(root string, files map[string]bool) []string {
 	return out
 }
 
-// npmRoots returns the global package folders whose npm entry scripts vet
-// checks: those of the users, and with --all-users those of the machine.
-// PolinRider overwrites npm/lib/cli.js, so each npm or npx command starts
-// the malware again.
-func (s *Source) npmRoots(homes []string) []string {
-	var out []string
+// roots returns the folders of installed packages of the machine: those of
+// each home directory, those that the variables of the process and the
+// commands on PATH name, and with --all-users those of the machine.
+func (s *Source) roots(homes []string) []packageRoot {
+	var out []packageRoot
 	for _, home := range homes {
-		out = append(out, userGlobalRoots(home)...)
+		out = append(out, homeRoots(s.sys.OS, home, s.getenv)...)
 	}
+	out = append(out, envRoots(s.sys.OS, s.getenv)...)
+	out = append(out, pathRoots(s.sys.OS, s.getenv("PATH"))...)
 	if s.opts.AllUsers {
-		out = append(out, s.sys.GlobalRoots()...)
+		out = append(out, s.sys.SystemRoots()...)
 	}
-	return out
+	return dedupe(out)
+}
+
+// machinePackages reads the folders of installed packages of the machine,
+// whatever the package selection of the --projects folders.
+func machinePackages(ctx context.Context, roots []packageRoot) ([]*model.Manifest, error) {
+	exs, err := installed.Extractors()
+	if err != nil {
+		return nil, err
+	}
+	var npm []string
+	var out []*model.Manifest
+	for _, r := range roots {
+		if r.kind == npmGlobal {
+			npm = append(npm, r.path)
+			continue
+		}
+		if m := rootPackages(ctx, exs, r); m != nil {
+			out = append(out, m)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	return append(out, globalPackages(npm)...), nil
 }
 
 // projectSkipDirs are the folders that hold no file of the project itself,
@@ -258,29 +318,94 @@ var projectSkipDirs = map[string]bool{
 	"__pycache__": true, ".gradle": true, "target": true, ".next": true, ".cache": true, ".npm": true,
 }
 
-// maxProjectFiles caps the files that --projects adds for one folder. It is
-// a variable for the tests.
+// installFolders are the folders that hold installed packages. The walk
+// enters them for the installed packages only.
+var installFolders = map[string]bool{"node_modules": true, ".venv": true, "venv": true, "site-packages": true, "dist-packages": true}
+
+// packageCaches are the package caches that a home directory holds. The
+// walk reads no package file under them: a cache holds every version that
+// a tool downloaded, not what a project installs. The list is that of
+// FOU-421 for vet scan of a home directory.
+var packageCaches = []string{"go/pkg/mod", ".cache", ".cargo/registry", ".m2/repository", ".gradle/caches", ".npm", ".pnpm-store", "Library/Caches"}
+
+// maxProjectFiles caps the files of the controls that --projects adds for
+// one folder. It is a variable for the tests.
 var maxProjectFiles = 100000
+
+// maxPackageFiles caps the package files that --packages adds for one
+// --projects folder. It is a variable for the tests. A package file never
+// takes the place of a file of the controls, so the attack checks reach
+// as far with each --packages value.
+var maxPackageFiles = 100000
+
+// packageReaders returns the package extractors of a selection: the
+// extractors of extractors.For that read packages, not the file itself.
+// The controls read their files with no selection, so it returns none for
+// an empty selection.
+func packageReaders(p model.Packages) ([]filesystem.Extractor, error) {
+	if p == "" {
+		return nil, nil
+	}
+	exs, err := extractors.For(p)
+	if err != nil {
+		return nil, err
+	}
+	var out []filesystem.Extractor
+	for _, e := range exs {
+		if !scalibr.ReadsFileOnly(e) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// scope is what the walk reads in a folder.
+type scope struct {
+	// controls reads the files of the controls.
+	controls bool
+	// packages reads the files of the package extractors.
+	packages bool
+	// in is the install folder that holds the folder, as node_modules or
+	// site-packages, or "".
+	in string
+}
 
 // projectWalk adds the files of the repositories under one --projects
 // folder that can run code or hide it. A worm that spreads to every
 // repository on a machine changes these files. The source files stay out,
-// so a large folder of repositories stays fast to audit. The file cap holds
+// so a large folder of repositories stays fast to audit. With --packages it
+// also adds the files that the package extractors read. The file caps hold
 // for the whole folder, with the linked folders that the walk follows.
 type projectWalk struct {
 	ctx     context.Context
 	project string
 	files   map[string]bool
 	links   extractors.Links
-	added   int
-	full    bool
+	// root is the root of the artifact. The extractors get the path of a
+	// file from it.
+	root string
+	// readers are the package extractors of the selection, or none.
+	readers []filesystem.Extractor
+	// installed enters the install folders.
+	installed bool
+	// states holds the scope of each folder that the walk entered.
+	states   map[string]scope
+	added    int
+	packages int
+	full     bool
+	pkgsFull bool
 }
 
-// walk reads the folder real under the name dir: the controls read the
-// name of a linked folder, such as .vscode.
-func (w *projectWalk) walk(dir, real string) error {
+// done reports a walk that can add no more files.
+func (w *projectWalk) done() bool {
+	return w.full && (len(w.readers) == 0 || w.pkgsFull)
+}
+
+// walk reads the folder real under the name dir, with the scope at: the
+// controls read the name of a linked folder, such as .vscode.
+func (w *projectWalk) walk(dir, real string, at scope) error {
 	return filepath.WalkDir(real, func(p string, d fs.DirEntry, err error) error {
-		if w.full {
+		if w.done() {
 			return fs.SkipAll
 		}
 		if rel, relErr := filepath.Rel(real, p); relErr == nil {
@@ -298,43 +423,150 @@ func (w *projectWalk) walk(dir, real string) error {
 			return nil
 		}
 		if d.IsDir() {
-			if p != dir && projectSkipDirs[d.Name()] && !repository(p) {
+			s := at
+			if p != dir {
+				s = w.enter(p, d.Name(), w.states[filepath.Dir(p)])
+			}
+			if !s.controls && !s.packages {
 				return fs.SkipDir
 			}
+			w.states[p] = s
 			return nil
 		}
+		s := w.states[filepath.Dir(p)]
+		var info fs.FileInfo
 		if d.Type()&fs.ModeSymlink != 0 {
 			// An editor follows a link such as .vscode or .vscode/tasks.json.
-			info, err := os.Stat(p)
+			var err error
+			info, err = os.Stat(p)
 			switch {
 			case err != nil:
 				return nil
 			case info.IsDir() && extractors.FollowsLink(d.Name()):
-				return w.follow(p)
+				return w.follow(p, s)
 			case !info.Mode().IsRegular():
 				return nil
 			}
 		} else if !d.Type().IsRegular() {
 			return nil
 		}
-		if !projectFile(filepath.ToSlash(p)) {
+		if s.controls && projectFile(filepath.ToSlash(p)) && w.addControl(p) {
 			return nil
 		}
-		if w.added >= maxProjectFiles {
-			if !w.full {
-				w.full = true
-				log.Warnf("endpoint: --projects %s holds more than %d files to check. vet checks the first %d", w.project, maxProjectFiles, maxProjectFiles)
-			}
+		if s.packages && !w.pkgsFull {
+			w.addPackage(p, d, info)
+		}
+		if w.done() {
 			return fs.SkipAll
 		}
-		w.files[p] = true
-		w.added++
 		return nil
 	})
 }
 
-// follow walks the linked config folder p, under the name p.
-func (w *projectWalk) follow(p string) error {
+// enter returns the scope of the folder p from the scope of its parent.
+func (w *projectWalk) enter(p, name string, parent scope) scope {
+	s := scope{in: parent.in}
+	if s.in == "" && installed.IsInstallDir(name) {
+		s.in = name
+	}
+	skip := projectSkipDirs[name] && !repository(p)
+	s.controls = parent.controls && !skip
+	if !parent.packages || packageCache(p) {
+		return s
+	}
+	switch {
+	case parent.in == "node_modules":
+		s.packages = npmFolder(p, name)
+	case parent.in != "":
+		s.packages = pythonFolder(name, filepath.Base(filepath.Dir(p)))
+	case installFolders[name]:
+		s.packages = w.installed
+	default:
+		s.packages = !skip
+	}
+	return s
+}
+
+// npmFolder reports a folder under node_modules that can hold
+// node_modules/NAME/package.json: a package, a scope, a nested
+// node_modules, or a folder of the pnpm store. The walk skips the other
+// folders of a package, so it reads a large node_modules fast.
+// known gap: a node_modules folder inside another folder of a package,
+// such as pkg/dist/node_modules, stays out.
+func npmFolder(p, name string) bool {
+	parent := filepath.Base(filepath.Dir(p))
+	switch {
+	case name == "node_modules":
+		return true
+	case parent == "node_modules":
+		return name == ".pnpm" || !strings.HasPrefix(name, ".")
+	case strings.HasPrefix(parent, "@"):
+		return filepath.Base(filepath.Dir(filepath.Dir(p))) == "node_modules"
+	}
+	return parent == ".pnpm"
+}
+
+// pythonFolder reports a folder under site-packages or dist-packages that
+// holds the metadata of a distribution.
+func pythonFolder(name, parent string) bool {
+	if installed.IsInstallDir(parent) {
+		return strings.HasSuffix(name, ".dist-info") || strings.HasSuffix(name, ".egg-info") || strings.HasSuffix(name, ".egg")
+	}
+	return name == "EGG-INFO" && strings.HasSuffix(parent, ".egg")
+}
+
+// packageCache reports a folder that is a package cache.
+func packageCache(p string) bool {
+	slash := filepath.ToSlash(p)
+	for _, c := range packageCaches {
+		if strings.HasSuffix(slash, "/"+c) {
+			return true
+		}
+	}
+	return false
+}
+
+// addControl adds a file of the controls, up to maxProjectFiles. It
+// returns false for a file over the cap.
+func (w *projectWalk) addControl(p string) bool {
+	if w.full {
+		return false
+	}
+	if w.added >= maxProjectFiles {
+		w.full = true
+		log.Warnf("endpoint: --projects %s holds more than %d files to check. vet checks the first %d", w.project, maxProjectFiles, maxProjectFiles)
+		return false
+	}
+	w.files[p] = true
+	w.added++
+	return true
+}
+
+// addPackage adds a file that a package extractor reads, up to
+// maxPackageFiles. info is the file info of a linked file, or nil.
+func (w *projectWalk) addPackage(p string, d fs.DirEntry, info fs.FileInfo) {
+	if info == nil {
+		var err error
+		if info, err = d.Info(); err != nil {
+			return
+		}
+	}
+	rel, err := filepath.Rel(w.root, p)
+	if err != nil || len(scalibr.Wanted(w.readers, filepath.ToSlash(rel), info)) == 0 {
+		return
+	}
+	if w.packages >= maxPackageFiles {
+		w.pkgsFull = true
+		log.Warnf("endpoint: --projects %s holds more than %d package files. vet reads the first %d", w.project, maxPackageFiles, maxPackageFiles)
+		return
+	}
+	w.files[p] = true
+	w.packages++
+}
+
+// follow walks the linked config folder p, under the name p, with the
+// scope of its parent.
+func (w *projectWalk) follow(p string, at scope) error {
 	target, err := filepath.EvalSymlinks(p)
 	if err != nil {
 		return nil
@@ -343,7 +575,7 @@ func (w *projectWalk) follow(p string) error {
 	if err != nil {
 		return nil
 	}
-	err = w.links.Follow(from, target, func() error { return w.walk(p, target) })
+	err = w.links.Follow(from, target, func() error { return w.walk(p, target, w.enter(p, filepath.Base(p), at)) })
 	if errors.Is(err, extractors.ErrTooManyLinks) {
 		log.Warnf("endpoint: %s: %v", p, err)
 		return nil

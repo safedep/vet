@@ -1,0 +1,56 @@
+# vet endpoint audit --packages reads the packages of the repositories
+# under --projects. With no --packages the audit reads only the files of
+# the controls, as before the flag came: a package.json with no lockfile
+# gives its declared packages, and node_modules and site-packages stay
+# out. installed reads node_modules and site-packages, each manifest keeps
+# the path of its repository, and the malware control checks the
+# packages. all also reads the lockfiles, and installed-not-locked reports
+# an installed package that the lockfile does not list. endpoint.packages
+# sets the selection, and scan.packages does not change an audit.
+exec vet endpoint audit --mode plain -o jsonl --projects $HOME/code
+stdout '"path":"[^"]*code/web/package.json","ecosystem":"npm","kind":"manifest"'
+! stdout '"kind":"installed"'
+! stdout '"kind":"lockfile"'
+! stdout 'safedep-test-pkg'
+
+exec vet endpoint audit --mode plain -o jsonl --fresh --projects $HOME/code --packages installed
+stdout '"path":"[^"]*code/app/node_modules/safedep-test-pkg/package.json","ecosystem":"npm","kind":"installed"'
+stdout '"path":"[^"]*code/app/.venv/lib/python3.12/site-packages/python_dateutil-2.8.0.dist-info/METADATA","ecosystem":"pypi","kind":"installed"'
+stdout '"control_id":"malware".*"path":"[^"]*code/app/node_modules/safedep-test-pkg/package.json"'
+! stdout '"kind":"lockfile"'
+! stdout 'fixture'
+! stdout '"control_id":"installed-not-locked"'
+
+exec vet endpoint audit --mode plain -o jsonl --fresh --projects $HOME/code --packages all
+stdout '"path":"[^"]*code/app/package-lock.json","ecosystem":"npm","kind":"lockfile"'
+stdout '"control_id":"installed-not-locked".*"raw_name":"safedep-test-pkg"'
+! stdout '"control_id":"installed-not-locked".*"raw_name":"left-pad"'
+
+env VET_SCAN_PACKAGES=installed
+exec vet endpoint audit --mode plain -o jsonl --fresh --projects $HOME/code
+! stdout '"kind":"installed"'
+env VET_SCAN_PACKAGES=
+env VET_ENDPOINT_PACKAGES=installed
+exec vet endpoint audit --mode plain -o jsonl --fresh --projects $HOME/code
+stdout '"kind":"installed"'
+env VET_ENDPOINT_PACKAGES=
+
+execexit 2 vet endpoint audit --mode plain --projects $HOME/code --packages everything
+stderr 'not valid'
+
+-- home/code/web/package.json --
+{"name": "web", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}
+-- home/code/app/package.json --
+{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}
+-- home/code/app/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"left-pad": "1.3.0"}}, "node_modules/left-pad": {"version": "1.3.0", "resolved": "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"}}}
+-- home/code/app/node_modules/left-pad/package.json --
+{"name": "left-pad", "version": "1.3.0"}
+-- home/code/app/node_modules/safedep-test-pkg/package.json --
+{"name": "safedep-test-pkg", "version": "0.1.3"}
+-- home/code/app/node_modules/safedep-test-pkg/test/fixture/package.json --
+{"name": "fixture", "version": "0.0.1"}
+-- home/code/app/.venv/lib/python3.12/site-packages/python_dateutil-2.8.0.dist-info/METADATA --
+Metadata-Version: 2.1
+Name: python-dateutil
+Version: 2.8.0

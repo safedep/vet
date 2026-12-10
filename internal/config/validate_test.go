@@ -29,6 +29,8 @@ func TestValidateRejects(t *testing.T) {
 		{"duration", "state.continue_within", "soon", `state.continue_within must be a duration such as 24h or 7d, got "soon" (flag)`},
 		{"size", "state.retention.max_size", "big", `state.retention.max_size must be a size such as 500MB or 2GB, got "big" (flag)`},
 		{"per target", "state.retention.per_target", "0", `state.retention.per_target must be 1 or more, got "0" (flag)`},
+		{"scan packages", "scan.packages", "every", `scan.packages must be declared, installed or all, got "every" (flag)`},
+		{"endpoint packages", "endpoint.packages", "every", `endpoint.packages must be declared, installed or all, got "every" (flag)`},
 		{"url", "cloud.endpoints.api", "ftp://x", `cloud.endpoints.api must be an http or https URL, got "ftp://x" (flag)`},
 	}
 	for _, tc := range cases {
