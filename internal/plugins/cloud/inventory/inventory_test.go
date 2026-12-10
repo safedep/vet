@@ -18,6 +18,8 @@ import (
 	"buf.build/go/protovalidate"
 	"github.com/safedep/dry/cloud"
 	"github.com/safedep/dry/cloud/endpointidentity"
+	"github.com/safedep/dry/cloud/endpointsync"
+	"github.com/safedep/dry/environment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -244,6 +246,24 @@ type endpointServer struct {
 	events []*servicev1.ToolEvent
 	// endpoints holds the endpoint identifier of each event.
 	endpoints []string
+	// identities holds the endpoint of each event.
+	identities []*controltowerv1pb.EndpointIdentity
+}
+
+// startEndpointServer serves es on a local port and returns its API URL.
+func startEndpointServer(t *testing.T, es *endpointServer) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	srv := grpc.NewServer()
+	controltowerv1grpc.RegisterEndpointServiceServer(srv, es)
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			t.Log("serve:", err)
+		}
+	}()
+	t.Cleanup(srv.Stop)
+	return "http://" + ln.Addr().String()
 }
 
 func (e *endpointServer) SyncEvents(_ context.Context, req *servicev1.SyncEventsRequest) (*servicev1.SyncEventsResponse, error) {
@@ -257,6 +277,7 @@ func (e *endpointServer) SyncEvents(_ context.Context, req *servicev1.SyncEvents
 		ids = append(ids, ev.GetEventId())
 		e.events = append(e.events, ev)
 		e.endpoints = append(e.endpoints, req.GetEndpoint().GetIdentifier())
+		e.identities = append(e.identities, req.GetEndpoint())
 	}
 	return servicev1.SyncEventsResponse_builder{ConfirmedEventIds: ids}.Build(), nil
 }
@@ -265,25 +286,15 @@ func (e *endpointServer) SyncEvents(_ context.Context, req *servicev1.SyncEvents
 // local server: the log of each tenant, its mode, and the removal of the
 // log of the stub that came before the sync.
 func TestOpenSendsThroughTheRealClient(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	srv := grpc.NewServer()
 	es := &endpointServer{}
-	controltowerv1grpc.RegisterEndpointServiceServer(srv, es)
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			t.Log("serve:", err)
-		}
-	}()
-	t.Cleanup(srv.Stop)
-	apiURL := "http://" + ln.Addr().String()
+	apiURL := startEndpointServer(t, es)
 
 	state := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(state, "inventory-sync.wal"), []byte("{}\n"), 0o600))
 	cred, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
 	require.NoError(t, err)
 
-	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, apiURL, &credentials.Result{Credentials: cred}, state, "test")
+	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, apiURL, &credentials.Result{Credentials: cred}, environment.New(), state, "test")
 	require.NoError(t, err)
 	require.NoError(t, s.Sync(context.Background(), inventory.Audit{ScanID: "s-1", Items: audit.Items[:1]}))
 	// An API key run keeps the log name of an older vet, so the events
@@ -325,53 +336,142 @@ func TestLogNameOfOtherCredentials(t *testing.T) {
 }
 
 // TestWaitingEventsKeepTheirEndpoint guards a shared state directory, as on
-// a self-hosted runner that scans two repositories. Under a workload
-// credential, the events that wait for the endpoint of one repository must
-// not go out with the endpoint of the other.
+// a self-hosted runner that scans two repositories. When the endpoint id
+// changes between two runs, the events that wait for the endpoint of the
+// first run must not go out with the endpoint of the second. Under a
+// workload credential the id follows the repository. With an API key it
+// follows SAFEDEP_ENDPOINT_ID.
 func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	srv := grpc.NewServer()
-	es := &endpointServer{fail: true}
-	controltowerv1grpc.RegisterEndpointServiceServer(srv, es)
-	go func() {
-		if err := srv.Serve(ln); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			t.Log("serve:", err)
-		}
-	}()
-	t.Cleanup(srv.Stop)
-	apiURL := "http://" + ln.Addr().String()
-	state := t.TempDir()
+	cases := []struct {
+		name     string
+		creds    func(t *testing.T) *credentials.Result
+		variable string
+		first    string
+		second   string
+		want     string
+	}{
+		{
+			name: "a workload credential",
+			creds: func(t *testing.T) *credentials.Result {
+				// The stub gives the workload credentials. The sync goes to
+				// the server of the test.
+				exchange, err := stub.Start(t.TempDir())
+				require.NoError(t, err)
+				t.Cleanup(func() { require.NoError(t, exchange.Close()) })
+				exchange.SetWorkloadEnv(t, "acme.safedep.io")
+				creds, err := credentials.Resolve(credentials.Options{})
+				require.NoError(t, err)
+				return creds
+			},
+			variable: "GITHUB_REPOSITORY",
+			first:    "acme/a",
+			second:   "acme/b",
+			want:     "gh:acme/b",
+		},
+		{
+			name:     "an API key and SAFEDEP_ENDPOINT_ID",
+			creds:    apiKeyResult,
+			variable: endpointsync.EndpointIDEnvVar,
+			first:    "runner-7",
+			second:   "runner-8",
+			want:     "runner-8",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			es := &endpointServer{fail: true}
+			apiURL := startEndpointServer(t, es)
+			state := t.TempDir()
+			creds := tc.creds(t)
 
-	// The stub gives the workload credentials. The sync goes to the
-	// server of the test.
-	exchange, err := stub.Start(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, exchange.Close()) })
-	exchange.SetWorkloadEnv(t, "acme.safedep.io")
-	creds, err := credentials.Resolve(credentials.Options{})
-	require.NoError(t, err)
+			t.Setenv(tc.variable, tc.first)
+			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			require.NoError(t, err)
+			require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
+			require.NoError(t, a.Close())
 
-	t.Setenv("GITHUB_REPOSITORY", "acme/a")
-	a, err := inventory.Open(inventory.Options{}, apiURL, creds, state, "test")
-	require.NoError(t, err)
-	require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
-	require.NoError(t, a.Close())
+			es.mu.Lock()
+			es.fail = false
+			es.mu.Unlock()
+			t.Setenv(tc.variable, tc.second)
+			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			require.NoError(t, err)
+			require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
+			require.NoError(t, b.Close())
 
-	es.mu.Lock()
-	es.fail = false
-	es.mu.Unlock()
-	t.Setenv("GITHUB_REPOSITORY", "acme/b")
-	b, err := inventory.Open(inventory.Options{}, apiURL, creds, state, "test")
-	require.NoError(t, err)
-	require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
-	require.NoError(t, b.Close())
+			es.mu.Lock()
+			defer es.mu.Unlock()
+			require.NotEmpty(t, es.events)
+			for i, ev := range es.events {
+				assert.Equal(t, "scan-b", ev.GetInvocationId())
+				assert.Equal(t, tc.want, es.endpoints[i])
+			}
+		})
+	}
+}
 
+// TestOpenResolvesTheEndpointID guards one endpoint for every SafeDep tool
+// on a machine. vet must take the endpoint id in the order that pmg and the
+// SafeDep CLI use: the plugin option, SAFEDEP_ENDPOINT_ID, the id of a
+// hosted CI runner or a Kubernetes workload, then the host name and the
+// machine id. With another order, SafeDep Cloud shows one machine as two
+// endpoints.
+func TestOpenResolvesTheEndpointID(t *testing.T) {
+	hostedRunner := environment.CI{Provider: environment.CIProviderGitHubActions, Hosted: true, Repository: "acme/web"}
+	pod := environment.Kubernetes{Namespace: "jobs", WorkloadName: "worker"}
+
+	cases := []struct {
+		name     string
+		option   string
+		variable string
+		hosts    []environment.Host
+		want     string
+		wantErr  string
+	}{
+		{name: "the variable", variable: "runner-7", want: "runner-7"},
+		{name: "the option wins over the variable", option: "ci-runner-1", variable: "runner-7", want: "ci-runner-1"},
+		{name: "the variable wins over the CI runner", variable: "runner-7", hosts: []environment.Host{hostedRunner}, want: "runner-7"},
+		{name: "a hosted CI runner", hosts: []environment.Host{hostedRunner}, want: "gh:acme/web"},
+		{name: "the CI runner wins over the Pod", hosts: []environment.Host{hostedRunner, pod}, want: "gh:acme/web"},
+		{name: "a Kubernetes workload", hosts: []environment.Host{pod}, want: "k8s:jobs/worker"},
+		{name: "an invalid variable", variable: "runner 7", wantErr: "SAFEDEP_ENDPOINT_ID"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(endpointsync.EndpointIDEnvVar, tc.variable)
+			es := &endpointServer{}
+			s, err := inventory.Open(inventory.Options{EndpointID: tc.option}, startEndpointServer(t, es), apiKeyResult(t),
+				environment.New(tc.hosts...), t.TempDir(), "test")
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			got := syncedEndpoints(t, s, es)
+			assert.Equal(t, tc.want, got.GetIdentifier())
+			assert.Equal(t, endpointidentity.MachineID(tc.want), got.GetMachineId())
+		})
+	}
+}
+
+func apiKeyResult(t *testing.T) *credentials.Result {
+	t.Helper()
+	cred, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
+	require.NoError(t, err)
+	return &credentials.Result{Credentials: cred}
+}
+
+// syncedEndpoints syncs one audit and returns the endpoint that the server
+// got. Each event of the audit names the same endpoint.
+func syncedEndpoints(t *testing.T, s *inventory.Syncer, es *endpointServer) *controltowerv1pb.EndpointIdentity {
+	t.Helper()
+	require.NoError(t, s.Sync(context.Background(), inventory.Audit{ScanID: "s-1", Items: audit.Items[:1]}))
+	require.NoError(t, s.Close())
 	es.mu.Lock()
 	defer es.mu.Unlock()
-	require.NotEmpty(t, es.events)
-	for i, ev := range es.events {
-		assert.Equal(t, "scan-b", ev.GetInvocationId())
-		assert.Equal(t, "gh:acme/b", es.endpoints[i])
+	require.NotEmpty(t, es.identities)
+	for _, id := range es.identities[1:] {
+		assert.Equal(t, es.identities[0].GetIdentifier(), id.GetIdentifier())
 	}
+	return es.identities[0]
 }

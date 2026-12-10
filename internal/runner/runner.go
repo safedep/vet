@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/safedep/dry/environment"
 	"github.com/safedep/dry/localdb"
 	"github.com/safedep/dry/usefulerror"
 	"github.com/spf13/cobra"
@@ -710,7 +711,7 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 			audit.Items = append(audit.Items, *rec.Inventory)
 		}
 	}
-	if err := sendInventory(ctx, cfg, creds, store, opts, audit); err != nil {
+	if err := sendInventory(ctx, cfg, creds, environment.Detect(), store, opts, audit); err != nil {
 		return s.AddDiagnostic(ctx, &report.Diagnostic{
 			Level: report.DiagnosticWarning, Code: CodeInventorySync, Component: inventory.Name,
 			Message: err.Error(),
@@ -720,8 +721,8 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	return nil
 }
 
-func sendInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
-	syncer, err := inventory.Open(opts, cfg.Cloud.Endpoints.API, creds, store.StateDir(), version.Version())
+func sendInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
+	syncer, err := inventory.Open(opts, cfg.Cloud.Endpoints.API, creds, env, store.StateDir(), version.Version())
 	if err != nil {
 		return err
 	}

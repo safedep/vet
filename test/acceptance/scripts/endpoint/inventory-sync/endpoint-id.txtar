@@ -1,0 +1,78 @@
+# vet endpoint audit names the endpoint as pmg and the SafeDep CLI do, so
+# that the tools of one machine check in as one endpoint. The order is:
+# plugins.cloud-inventory.options.endpoint_id, SAFEDEP_ENDPOINT_ID, the id
+# of a hosted CI runner or a Kubernetes workload, then the machine id.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+
+# SAFEDEP_ENDPOINT_ID names the endpoint, with the machine id of that name.
+env SAFEDEP_ENDPOINT_ID=runner-7
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=1 'endpoint=runner-7 machine=d5d3f806bbe5b358dc99691a9739e2e6908d8e53c7da74aa7bf471c4860cbbce .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# The option of the plugin wins over the variable.
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=1 'endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+stdout -count=1 'endpoint=runner-7 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# The variable wins over the Kubernetes workload.
+env KUBE_NAMESPACE=jobs
+env KUBE_WORKLOAD_NAME=worker
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=2 'endpoint=runner-7 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+! stdout 'endpoint=k8s:'
+
+# With an empty variable, a Kubernetes workload names the endpoint. In a
+# Pod with a service account, the namespace file of the Pod wins over
+# KUBE_NAMESPACE, so the script does not match the namespace.
+env SAFEDEP_ENDPOINT_ID=
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=1 'endpoint=k8s:[^ /]+/worker machine=[0-9a-f]{64} .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# An invalid SAFEDEP_ENDPOINT_ID is a diagnostic that names the variable.
+# vet does not fall back to the machine id.
+env SAFEDEP_ENDPOINT_ID='runner 7'
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stdout '"code":"inventory_sync_unavailable".*SAFEDEP_ENDPOINT_ID'
+stub calls endpointsync 4
+
+# On a GitHub-hosted runner, a run with an API key names the endpoint gh:
+# and the repository. The machine id of a hosted runner changes with each
+# job, so the jobs of one repository show as one endpoint.
+env SAFEDEP_ENDPOINT_ID=
+env KUBE_NAMESPACE=
+env KUBE_WORKLOAD_NAME=
+env GITHUB_ACTIONS=true
+env GITHUB_RUN_ID=1234
+env RUNNER_ENVIRONMENT=github-hosted
+env GITHUB_REPOSITORY=acme/web
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=1 'endpoint=gh:acme/web machine=a9de23f27f00956189c20ff431787fba55be4c81178bf084afcd4a529fab9cdc .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+stub calls endpointsync 5
+
+# A Kubernetes id with more than 200 characters is a diagnostic. vet does
+# not fall back to the machine id and sends no event.
+env GITHUB_ACTIONS=
+env KUBE_NAMESPACE=jobs
+env KUBE_WORKLOAD_NAME=wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stdout '"code":"inventory_sync_unavailable".*longer than 200 characters'
+stub calls endpointsync 5
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/.claude/skills/review/SKILL.md --
+---
+name: review
+description: Reviews code.
+---

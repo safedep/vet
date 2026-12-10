@@ -52,23 +52,62 @@ The target key is `endpoint:<hostname>`. `vet report show`, `vet report list` an
 `vet report diff` work on the audits of the machine as on the scans of a project. The gate,
 the policy, the reports and the state flags work as in `vet scan`.
 
-vet keeps the inventory in the local report. With credentials (`vet auth login`, or
-`SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`), vet also sends the inventory to SafeDep Cloud. Each
+vet keeps the inventory in the local report. With credentials (`vet auth login`, the key that the
+SafeDep CLI saved, or `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`), vet also sends the inventory to
+SafeDep Cloud. vet finds the key of the SafeDep CLI in the OS keychain, or in its plaintext file when
+the user cloud file says `cloud.key_storage: file`. See
+[where vet keeps the key](auth-login.md#where-vet-keeps-the-key). Each
 item names the user whose home directory holds it. An MCP server record holds the names of its
 variables and headers, never their values.
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
-- Set `plugins.cloud-inventory.options.endpoint_id` on a machine that changes on each run, such
-  as a CI runner. vet otherwise names the endpoint with the host name and the machine id, as pmg
-  does.
+- vet names the endpoint as pmg and the SafeDep CLI do, so that the tools of one machine show as
+  one endpoint. vet takes the first of these that gives an id:
+
+  | Step | Endpoint id |
+  | --- | --- |
+  | 1 | `plugins.cloud-inventory.options.endpoint_id` |
+  | 2 | `SAFEDEP_ENDPOINT_ID`. An empty value is the same as no value. |
+  | 3 | `gh:<repository>` on a GitHub-hosted runner |
+  | 4 | `k8s:<cluster>/<namespace>/<workload>` in a Kubernetes Pod, or `k8s:<namespace>/<workload>` with no `KUBE_CLUSTER_NAME` |
+  | 5 | the host name and the machine id |
+
+  Set `SAFEDEP_ENDPOINT_ID` once for every SafeDep tool, for example on a self-hosted runner whose
+  machines share a cloned machine id. A value with white space, a control character or more than
+  200 characters gives the `inventory_sync_unavailable` diagnostic, and vet does not fall back to
+  the machine id.
+- This order changes the endpoint id of some machines that sync with an API key or a keychain
+  profile. Before, each of them sent the host name and the machine id.
+  - A GitHub-hosted runner now sends `gh:<repository>`. Before, its machine id changed with each
+    job. The jobs of one repository now show as one endpoint.
+  - A Pod now sends a `k8s:` id when vet finds its namespace, from the service account of the Pod
+    or from `KUBE_NAMESPACE`. The replicas of one workload now show as one endpoint, and so do the
+    runners of one self-hosted runner set in Kubernetes.
+  - Without `KUBE_WORKLOAD_KIND` or `KUBE_WORKLOAD_NAME`, vet derives the workload name from the
+    Pod name. This can merge two workloads with no warning. For example, the Pods
+    `scanner-2026-bcdfg` and `scanner-2027-cdfgh` of the DaemonSets `scanner-2026` and
+    `scanner-2027` both get the id `k8s:jobs/scanner`. Set `KUBE_WORKLOAD_NAME` for each such
+    workload, or set `KUBE_WORKLOAD_KIND=DaemonSet` for a DaemonSet.
+  - A `k8s:` id with more than 200 characters gives the `inventory_sync_unavailable` diagnostic.
+    Set a shorter id in `SAFEDEP_ENDPOINT_ID` for such a workload.
+
+  Laptops, servers, self-hosted runners outside Kubernetes and runs under a workload credential
+  keep their endpoint id. SafeDep Cloud keeps the endpoint records of the old ids. To keep the old
+  name of an endpoint, set `endpoint_id` or `SAFEDEP_ENDPOINT_ID` to it. The machine id then comes
+  from that name and not from the machine.
 - Under the workload credential of a GitHub Actions job, vet names the endpoint `gh:` and the
   repository, because SafeDep Cloud accepts no other endpoint for the credential. vet then does
-  not use `endpoint_id`.
+  not use `endpoint_id` or `SAFEDEP_ENDPOINT_ID`.
 - When vet cannot reach SafeDep Cloud, the audit completes, and the report gets an
   `inventory_sync_unavailable` diagnostic. vet keeps the events that SafeDep Cloud did not
   confirm in a log in the state directory, and the next audit sends them. Each tenant has its
   own log, so vet never sends the events of one tenant with the credentials of another. Under a
-  workload credential, each endpoint also has its own log.
+  workload credential, and for an id from `SAFEDEP_ENDPOINT_ID`, a CI runner or a Kubernetes
+  workload, each endpoint also has its own log. The events of one run then never go out with the
+  endpoint of another run. An audit sends only the log of its own id source. When you move an id
+  from `SAFEDEP_ENDPOINT_ID` to the `endpoint_id` option, the events that wait in the log of the
+  variable stay there. Run one audit with the variable set and with access to SafeDep Cloud
+  before you move the id.
 
 ## Examples
 
@@ -85,6 +124,6 @@ sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 | --- | --- |
 | 0 | The audit completed, and the gate passed or no gate was set. |
 | 1 | The gate failed. |
-| 2 | A flag is not valid, `--all-users` runs without root, or a `--projects` path is not a folder. |
+| 2 | A flag is not valid, `--all-users` runs without root, a `--projects` path is not a folder, or the credentials are not valid: a half credential, a user cloud file that vet cannot read, or a key file that vet cannot read. |
 | 3 | A runtime error. |
 | 130 | A signal stopped the audit. It continues on the next run. |
