@@ -17,6 +17,7 @@ const (
 	CodeFileInvalid    = "config_file_invalid"
 	CodeFileUnreadable = "config_file_unreadable"
 	CodePresetUnknown  = "config_preset_unknown"
+	CodePresetKind     = "config_preset_kind"
 )
 
 func newError(code, msg, help string) error {

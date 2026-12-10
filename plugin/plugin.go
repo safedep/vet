@@ -56,6 +56,11 @@ type Artifact struct {
 	// Root, for example the one file of an SBOM artifact. Empty means every
 	// file.
 	Include []string
+	// ControlOnly lists the paths of Include that the source names for the
+	// controls only, such as a package.json in a package cache. The engine
+	// runs on them only the extractors whose controls read the file itself,
+	// so these files give no packages.
+	ControlOnly []string
 	// Manifests holds the manifests that the source reads itself, such as
 	// the IDE extensions and the global packages of an endpoint. The engine
 	// commits them with the manifests that it extracts.
@@ -64,6 +69,10 @@ type Artifact struct {
 	// packages, such as the MCP servers and the agent skills of an
 	// endpoint (decisions P5).
 	Inventory []report.InventoryItem
+	// Diagnostics holds what the source could not read, such as the
+	// package files of an endpoint over the cap. The report shows them with
+	// the diagnostics of the scan.
+	Diagnostics []*report.Diagnostic
 	// Close frees what the artifact holds, such as a clone or an image. It
 	// is nil when there is nothing to free. The engine calls it after the
 	// extraction.

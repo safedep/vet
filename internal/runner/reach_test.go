@@ -11,6 +11,8 @@ import (
 	"github.com/safedep/vet/v2/internal/config"
 	"github.com/safedep/vet/v2/internal/plugins/enrichers/codeusage"
 	"github.com/safedep/vet/v2/internal/plugins/sources/purl"
+	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -51,7 +53,9 @@ func TestCodeAnalysisOf(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			o := Options{Reach: c.flag}
 			if c.source {
-				o.Source = purl.New(purl.Options{Target: "pkg:npm/a@1.0.0"})
+				o.Source = func(*config.Config, model.Packages) plugin.Source {
+					return purl.New(purl.Options{Target: "pkg:npm/a@1.0.0"})
+				}
 			}
 			got, err := codeAnalysisOf(&config.Config{Plugins: c.plugins}, o)
 			if c.usage {

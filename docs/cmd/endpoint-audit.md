@@ -5,7 +5,8 @@ Audit the tools on this machine.
 ## Synopsis
 
 ```text
-vet endpoint audit [--all-users] [--projects DIR]... [--fail-on SEVERITY|attacks] [--policy FILE] [--report FORMAT=PATH]...
+vet endpoint audit [--all-users] [--projects DIR]... [--packages declared|installed|all] [--preset inventory]
+                   [--fail-on SEVERITY|attacks] [--policy FILE] [--report FORMAT=PATH]...
                    [--strict] [--resume | --fresh] [--no-cache] [--cooldown-days N]
                    [--ephemeral] [--state-dir DIR] [--cache-dir DIR] [-o FORMAT]
 ```
@@ -19,10 +20,57 @@ reads the home directory.
 | --- | --- |
 | AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. |
 | VS Code, Cursor, Windsurf, Antigravity and VSCodium extensions, and the extensions of the VS Code and Cursor servers (`~/.vscode-server`, `~/.cursor-server`) on WSL, over Remote SSH and in a dev container | Packages of the `vscode` or `openvsx` ecosystem. The malware control checks them. |
-| Global npm packages (`~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix) | Packages of the `npm` ecosystem. Every package control checks them. |
+| Installed packages of the machine (see the table below) | One `endpoint` manifest for each folder, with the path of the folder. Every package control checks the packages. |
 | Agent and editor config files (`.vscode/tasks.json`, `.claude/settings.json`, MCP configs, the user tasks and settings of each editor) | Manifests that the agent configuration controls read. |
-| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) of the user, and of the machine with `--all-users` | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. |
+| The entry scripts of the global npm (`npm/lib/cli.js`, `npm/lib/cli/entry.js`, `npm/bin/npm-cli.js`, `npm/bin/npx-cli.js`) in each global npm folder of the table below, on the volume of the home directory. With `--all-users`, vet uses the volume of the home directories that it lists: on Windows, the volume of `%SystemDrive%\Users`, also when the profile of the user that runs vet is on another volume | Manifests that the hidden-code controls read. A changed entry script runs at each npm command. On Windows, a global npm folder on another volume, such as an `NPM_CONFIG_PREFIX` on `D:` with the home on `C:`, gives an `endpoint_other_volume` diagnostic, and vet does not check its entry scripts. |
 | With `--projects DIR`, the agent and editor configs, build configs, fonts and images, and scripts of the repositories under `DIR` | Manifests that the agent configuration and hidden-code controls read. |
+| With `--projects DIR --packages`, the lockfiles and manifests, or the installed packages, of the repositories under `DIR` | Manifests of kind `lockfile`, `manifest` or `installed`, with the path of the file in the repository. |
+
+vet reads the installed packages of the machine in each audit, whatever `--packages` says. vet runs
+no command to find a folder. It reads each folder with the extractors of `vet scan --packages
+installed`. A folder of Python distributions or of gems gives one manifest with the path of the
+folder. Each binary of a folder of Go or Rust binaries gives its own manifest with the path of the
+binary, so a finding names the binary. `endpoint.machine_packages: false` turns the packages of
+these folders off. vet still checks the npm entry scripts of each global npm folder. The project
+walk then does not leave these folders out, so `--projects ~ --packages installed` reads their
+packages as installed packages of the project folder.
+
+| Folder | Manifest | Where vet looks |
+| --- | --- | --- |
+| Global npm | `endpoint/npm-global` | `~/.npm-global`, nvm, volta, fnm, asdf, mise, the Windows npm prefix (`AppData/Roaming/npm`), the `prefix` key of `~/.npmrc`, `NPM_CONFIG_PREFIX`, and the install of each `node` and `npm` command on `PATH`: `PREFIX/bin/node` gives `PREFIX/lib/node_modules`, and on Windows `PREFIX\node.exe` gives `PREFIX\node_modules`. vet follows a link to the install. It reads only an absolute `PATH` folder, and skips a relative one such as `bin`. It skips a `PATH` folder in `node_modules`, such as the `node_modules/.bin` that npm puts on `PATH` for a script, and a command with another layout. |
+| pip `--user`, and the Python that a Windows user installs | `endpoint/pip-user` | Linux `~/.local/lib/python*/site-packages`, macOS `~/Library/Python/*/lib/python/site-packages`, Windows `%APPDATA%\Python\Python*\site-packages` and `%LOCALAPPDATA%\Programs\Python\Python3*\Lib\site-packages` |
+| pipx | `endpoint/pipx` | `~/.local/share/pipx/venvs`, `~/.local/pipx/venvs`, macOS `~/Library/Application Support/pipx/venvs`, Windows `~\pipx\venvs`, `~\.local\pipx\venvs` and `%LOCALAPPDATA%\pipx\pipx\venvs`, and `PIPX_HOME` |
+| uv tools | `endpoint/uv-tool` | `~/.local/share/uv/tools`, Windows `%APPDATA%\uv\tools`, and `UV_TOOL_DIR` |
+| Go binaries | `endpoint/go-bin` | `~/go/bin`, `GOBIN` and the `bin` folder of each `GOPATH` entry |
+| Rust binaries built with cargo-auditable | `endpoint/cargo-bin` | `~/.cargo/bin` and `CARGO_HOME/bin` |
+| User gems (the `.gem` files of the gem cache) | `endpoint/gem-user` | `~/.gem/ruby/*`, `~/.local/share/gem/ruby/*` and `GEM_HOME` |
+| With `--all-users`, machine-wide npm | `endpoint/npm-global` | `/usr/local/lib/node_modules`, `/usr/lib/node_modules`, `/opt/homebrew/lib/node_modules`, Windows `%ProgramFiles%\nodejs\node_modules` |
+| With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/usr/local/lib/python3*/site-packages`, `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
+| With `--all-users`, machine-wide gems | `endpoint/gem-system` | Linux `/var/lib/gems/*`, macOS `/opt/homebrew/lib/ruby/gems/*` |
+
+The variables of the process apply to the user that runs vet. With `--all-users`, vet reads the
+folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and,
+on Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives
+no folder. vet reads a folder of another user only when its real path is in the home directory of
+that user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
+another user. vet reads each file of a folder in the home of another user, the `.npmrc` of the user,
+and each file of the home that the engine and the controls read, such as an npm entry script or
+`.vscode/tasks.json`, through the home directory of the user: a link that stays in the home works,
+and a link out of it gives nothing, also when the user makes the link after vet found the file. The
+fence also applies when `--projects` names a folder of the home by a link from outside it. A file
+that the engine reads and that the fence refuses gives an `extract_failed` diagnostic, and the audit
+reads the other files. An `.npmrc` of another user that the fence refuses gives no prefix and a log
+warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or a link of another user
+names is not in the home. vet reads it by its real path with no fence, as it reads the
+machine-wide folders. Root does not always own such a folder: on macOS, Homebrew gives `/usr/local` to a user. A user who can write to the folder can make root
+read a file through a link in it. The folders of the user that
+runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
+when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
+
+vet does not read the Python and Ruby folders of the OS package manager, such as
+`/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does
+not read the cargo install list (`~/.cargo/.crates2.json`), so a Rust binary that cargo-auditable
+did not build gives no package. vet does not read the global packages of pnpm, yarn and bun.
 
 vet reads the config and the MCP servers of these coding agents: Claude Code, Cursor, Windsurf,
 Antigravity, VS Code, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Qwen Code, Amp, Augment Code,
@@ -38,8 +86,8 @@ The table counts the tools by kind and lists each one, with its client and its p
 10 rows. `vet report show --all` lists every tool.
 
 vet reads the home directory of the current user. `--all-users` reads the home directory of every
-user and the machine-wide global packages (`/usr/local/lib/node_modules` and others). It needs
-root: run it with `sudo`. Under sudo, vet keeps its state in the directories of root.
+user and the machine-wide packages of the table above. It needs root: run it with `sudo`. Under
+sudo, vet keeps its state in the directories of root.
 
 `--projects DIR` also checks the repositories under `DIR`. Repeat it for more folders. A worm such
 as PolinRider adds its loader to the build configs of each repository on an infected machine, and
@@ -47,6 +95,54 @@ the audit finds each one. vet skips `node_modules`, `.git` and other folders tha
 the project, and it does not read the source files. It checks at most 100,000 files of each folder.
 A relative path is read from the current folder. A path that does not exist, or that is not a
 folder, exits 2.
+
+`--packages` also reads the packages of the repositories under each `--projects` folder. The
+`endpoint.packages` config key sets it for every audit. `scan.packages` does not change an audit.
+The values select the kinds of package that `vet scan --packages` selects, with a shorter walk of
+the install folders (see below):
+
+| Value | vet also reads |
+| --- | --- |
+| Not set (the default) | Nothing. vet reads only the files of the controls, as above. A `package.json` gives no package. |
+| `declared` | The lockfiles and the manifests. A `package.json`, `Cargo.toml` or `pyproject.toml` gives no package when a lockfile is in its folder or in a parent folder. vet looks for the lockfile up to the root of the Git repository of the manifest, and not above it. |
+| `installed` | The packages on disk: `node_modules`, Python `site-packages` and `dist-packages` (also in `.venv` and `venv`), Go binaries, installed gems and Rust binaries built with cargo-auditable. |
+| `all` | Both. The `installed-not-locked` control reports a package in `node_modules` that the npm lockfile of its repository does not list. |
+
+Each package keeps the path of its file in the repository, so the findings group by repository.
+In `node_modules`, vet enters only the folders that can hold a package: each package, scope,
+nested `node_modules` and the pnpm store. It does not read a `node_modules` inside another folder
+of a package, and it does not read a binary inside a package, such as
+`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. In
+`site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
+file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
+`.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The Go module cache is also a package
+cache at the path of `GOMODCACHE`, or at `pkg/mod` in the first `GOPATH` folder when `GOMODCACHE`
+is not set. vet reads these variables and runs no `go` command. vet reads no package file in a
+machine package folder, which the audit reads already, as with `--projects ~`, or when `--projects`
+names that folder. The controls still read their files in a package cache, such as a
+`package.json`, but such a file gives no package. The package files have their own cap of
+100,000 files for each folder, so they never take the place of a file of the controls. A folder
+over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet does not enter
+another install folder of it.
+
+`--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
+sets `endpoint.packages: all`, so the audit reads every package of the repositories. `--packages`, a
+config file (the user file or the managed file) or the environment can set another value. The preset
+makes no call to SafeDep for package data, unless a config file, the environment or a flag turns a
+lookup on again, such as `plugins.insights.enabled: true`. The inventory sync stays on, and so do
+the local controls. With `plugins.tenant-policy.enabled: true` and a workload identity, vet
+exchanges the ID token of the job for a workload credential, as in `vet scan --preset cbom`. vet
+does not fetch the tenant policy from SafeDep Cloud yet.
+
+| Key | Value |
+| --- | --- |
+| `endpoint.packages` | `all` |
+| `plugins.insights.enabled` | `false` |
+| `plugins.malysis.enabled` | `false` |
+
+The report header names the preset in `header.scan.preset`, and stderr names the checks that the
+preset skipped. The preset `cbom` of `vet scan` does not apply to an audit. An audit with it exits 2
+and names the presets of the audit.
 
 The target key is `endpoint:<hostname>`. `vet report show`, `vet report list` and
 `vet report diff` work on the audits of the machine as on the scans of a project. The gate,
@@ -115,6 +211,8 @@ variables and headers, never their values.
 vet endpoint audit
 vet endpoint audit --fail-on high -o json
 vet endpoint audit --projects ~/code --fail-on attacks
+vet endpoint audit --projects ~/code --packages installed
+vet endpoint audit --projects ~/code --preset inventory
 sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 ```
 
@@ -124,6 +222,6 @@ sudo vet endpoint audit --all-users --report sarif=endpoint.sarif
 | --- | --- |
 | 0 | The audit completed, and the gate passed or no gate was set. |
 | 1 | The gate failed. |
-| 2 | A flag is not valid, `--all-users` runs without root, a `--projects` path is not a folder, or the credentials are not valid: a half credential, a user cloud file that vet cannot read, or a key file that vet cannot read. |
+| 2 | A flag is not valid, `--all-users` runs without root, a `--projects` path is not a folder, `--preset` names a preset of another command, or the credentials are not valid: a half credential, a user cloud file that vet cannot read, or a key file that vet cannot read. |
 | 3 | A runtime error. |
 | 130 | A signal stopped the audit. It continues on the next run. |

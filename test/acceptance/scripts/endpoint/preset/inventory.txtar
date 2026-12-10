@@ -1,0 +1,30 @@
+# vet endpoint audit --preset inventory reads every package of the
+# --projects repositories and calls SafeDep for no package data. The report
+# header names the preset, and stderr names the checks that it skipped. The
+# inventory sync stays on. The preset cbom does not apply to an audit, and
+# the preset inventory does not apply to vet scan: each one exits 2 and
+# names the presets of the command.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+exec vet endpoint audit --mode plain -o json --projects $HOME/code --preset inventory
+jsonq stdout header.scan.preset inventory
+stdout '"kind":"installed"'
+stdout '"kind":"lockfile"'
+stub calls insights 0
+stub calls malysis 0
+stub calls endpointsync 1
+stderr 'Preset inventory: vet skipped the vulnerability, license and malware checks'
+
+execexit 2 vet endpoint audit --mode plain --preset cbom
+stderr 'the preset cbom does not apply to vet endpoint audit: its presets are inventory'
+execexit 2 vet scan $HOME/code --mode plain --preset inventory
+stderr 'the preset inventory does not apply to vet scan: its presets are cbom'
+
+-- home/.cursor/mcp.json --
+{"mcpServers": {"db": {"command": "node", "args": ["db.js"]}}}
+-- home/code/app/package.json --
+{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}
+-- home/code/app/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"left-pad": "1.3.0"}}, "node_modules/left-pad": {"version": "1.3.0"}}}
+-- home/code/app/node_modules/left-pad/package.json --
+{"name": "left-pad", "version": "1.3.0"}

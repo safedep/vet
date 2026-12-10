@@ -29,6 +29,8 @@ func TestValidateRejects(t *testing.T) {
 		{"duration", "state.continue_within", "soon", `state.continue_within must be a duration such as 24h or 7d, got "soon" (flag)`},
 		{"size", "state.retention.max_size", "big", `state.retention.max_size must be a size such as 500MB or 2GB, got "big" (flag)`},
 		{"per target", "state.retention.per_target", "0", `state.retention.per_target must be 1 or more, got "0" (flag)`},
+		{"scan packages", "scan.packages", "every", `scan.packages must be declared, installed or all, got "every" (flag)`},
+		{"endpoint packages", "endpoint.packages", "every", `endpoint.packages must be declared, installed or all, got "every" (flag)`},
 		{"url", "cloud.endpoints.api", "ftp://x", `cloud.endpoints.api must be an http or https URL, got "ftp://x" (flag)`},
 	}
 	for _, tc := range cases {
@@ -58,4 +60,32 @@ func TestValidateStrictUnknownKey(t *testing.T) {
 	assert.Equal(t, CodeUnknownKey, errCode(t, err))
 	assert.ErrorContains(t, err, filepath.Base(user))
 	assert.ErrorContains(t, err, "Did you mean scan.include_dev?")
+}
+
+func TestEndpointMachinePackages(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"default", nil, true},
+		{"off", map[string]string{"VET_ENDPOINT_MACHINE_PACKAGES": "false"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := Load(LoadOptions{LookupEnv: env(tc.env)})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, l.Config.Endpoint.MachinePackages)
+		})
+	}
+}
+
+func TestValidateOrdersTheErrors(t *testing.T) {
+	flags := map[string]string{"scan.packages": "every", "endpoint.packages": "any"}
+	for range 20 {
+		l, err := Load(LoadOptions{LookupEnv: env(nil), Flags: flags})
+		require.NoError(t, err)
+		assert.Equal(t, "endpoint.packages must be declared, installed or all, got \"any\" (flag)\n"+
+			"scan.packages must be declared, installed or all, got \"every\" (flag)", humanError(t, l.Validate()))
+	}
 }

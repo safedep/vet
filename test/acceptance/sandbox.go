@@ -53,6 +53,38 @@ func Sandbox(env *testscript.Env) error {
 	return nil
 }
 
+// systemDirs are the system folders of a Unix host. vet runs tools from
+// them: on macOS it reads the machine id with /usr/sbin/ioreg. They hold no
+// node or go of a user.
+var systemDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+
+// scriptTools are the host commands that the scripts run, other than vet.
+var scriptTools = []string{"git", "sh", "bash", "docker", "jq"}
+
+// SandboxPath returns the PATH of the scripts: the folder of vet, a folder
+// of links to the host commands that the scripts run, and the system
+// folders. The folder of a host command can hold node or go, so the PATH
+// names the command and not its folder. vet endpoint audit then reads no
+// package folder of the host, such as the global npm of node on PATH. A
+// script that needs one puts it on PATH. Windows keeps the host PATH,
+// because its system folders differ on each runner.
+func SandboxPath(binDir, toolsDir, host string) (string, error) {
+	sep := string(os.PathListSeparator)
+	if runtime.GOOS == "windows" {
+		return binDir + sep + host, nil
+	}
+	for _, tool := range scriptTools {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			continue
+		}
+		if err := os.Symlink(p, filepath.Join(toolsDir, tool)); err != nil {
+			return "", err
+		}
+	}
+	return strings.Join(append([]string{binDir, toolsDir}, systemDirs...), sep), nil
+}
+
 // vetBinary is the path of the vet binary under test.
 var vetBinary string
 
