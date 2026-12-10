@@ -8,7 +8,8 @@
 # sets the selection, and scan.packages does not change an audit. A
 # package.json in a package cache gives no package with any selection.
 exec vet endpoint audit --mode plain -o jsonl --projects $HOME/code
-! stdout '"ecosystem":"npm"'
+! stdout '"kind":"manifest"'
+! stdout 'left-pad'
 ! stdout '"kind":"installed"'
 ! stdout '"kind":"lockfile"'
 ! stdout 'safedep-test-pkg'
