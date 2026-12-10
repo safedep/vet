@@ -982,6 +982,12 @@
   tier: P1
   guarantee: "Under a workload credential, the inventory sync names the endpoint gh:<repository> with the machine id of that endpoint id, which SafeDep Cloud requires, in place of the configured endpoint_id."
   labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/endpoint-id
+  title: "inventory sync: one endpoint id with pmg"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit names the endpoint in the order of pmg and the SafeDep CLI: plugins.cloud-inventory.options.endpoint_id, then SAFEDEP_ENDPOINT_ID, then the id of a Kubernetes workload, with the machine id of that name. An empty SAFEDEP_ENDPOINT_ID is the same as none. An invalid one gives inventory_sync_unavailable with the name of the variable."
+  labels: [endpoint, cloud, stub]
 - id: endpoint/inventory-sync/shared-key
   title: "inventory sync: the shared key of the SafeDep CLI"
   category: endpoint

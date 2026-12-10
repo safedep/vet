@@ -1,0 +1,51 @@
+# vet endpoint audit names the endpoint as pmg and the SafeDep CLI do, so
+# that the tools of one machine check in as one endpoint. The order is:
+# plugins.cloud-inventory.options.endpoint_id, SAFEDEP_ENDPOINT_ID, the id
+# of a hosted CI runner or a Kubernetes workload, then the machine id.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+
+# SAFEDEP_ENDPOINT_ID names the endpoint, with the machine id of that name.
+env SAFEDEP_ENDPOINT_ID=runner-7
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=1 'endpoint=runner-7 machine=d5d3f806bbe5b358dc99691a9739e2e6908d8e53c7da74aa7bf471c4860cbbce .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# The option of the plugin wins over the variable.
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=1 'endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+stdout -count=1 'endpoint=runner-7 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# The variable wins over the Kubernetes workload.
+env KUBE_NAMESPACE=jobs
+env KUBE_WORKLOAD_NAME=worker
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=2 'endpoint=runner-7 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+! stdout 'endpoint=k8s:'
+
+# With an empty variable, a Kubernetes workload names the endpoint.
+env SAFEDEP_ENDPOINT_ID=
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stub events
+stdout -count=1 'endpoint=k8s:jobs/worker machine=9d280538c2e0a84cd7156d68c745fc8c69b4c0c27c0e3a8b65774ce9f77e7f04 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# An invalid SAFEDEP_ENDPOINT_ID is a diagnostic that names the variable.
+# vet does not fall back to the machine id.
+env SAFEDEP_ENDPOINT_ID='runner 7'
+exec vet endpoint audit --mode plain -o json --state-dir $WORK/state
+stdout '"code":"inventory_sync_unavailable".*SAFEDEP_ENDPOINT_ID'
+stub calls endpointsync 4
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/.claude/skills/review/SKILL.md --
+---
+name: review
+description: Reviews code.
+---

@@ -61,12 +61,24 @@ item names the user whose home directory holds it. An MCP server record holds th
 variables and headers, never their values.
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
-- Set `plugins.cloud-inventory.options.endpoint_id` on a machine that changes on each run, such
-  as a CI runner. vet otherwise names the endpoint with the host name and the machine id, as pmg
-  does.
+- vet names the endpoint as pmg and the SafeDep CLI do, so that the tools of one machine show as
+  one endpoint. vet takes the first of these that gives an id:
+
+  | Step | Endpoint id |
+  | --- | --- |
+  | 1 | `plugins.cloud-inventory.options.endpoint_id` |
+  | 2 | `SAFEDEP_ENDPOINT_ID`. An empty value is the same as no value. |
+  | 3 | `gh:<repository>` on a GitHub-hosted runner |
+  | 4 | `k8s:<cluster>/<namespace>/<workload>` in a Kubernetes Pod, or `k8s:<namespace>/<workload>` with no `KUBE_CLUSTER_NAME` |
+  | 5 | the host name and the machine id |
+
+  Set `SAFEDEP_ENDPOINT_ID` once for every SafeDep tool, for example on a self-hosted runner whose
+  machines share a cloned machine id. A value with white space, a control character or more than
+  200 characters gives the `inventory_sync_unavailable` diagnostic, and vet does not fall back to
+  the machine id.
 - Under the workload credential of a GitHub Actions job, vet names the endpoint `gh:` and the
   repository, because SafeDep Cloud accepts no other endpoint for the credential. vet then does
-  not use `endpoint_id`.
+  not use `endpoint_id` or `SAFEDEP_ENDPOINT_ID`.
 - When vet cannot reach SafeDep Cloud, the audit completes, and the report gets an
   `inventory_sync_unavailable` diagnostic. vet keeps the events that SafeDep Cloud did not
   confirm in a log in the state directory, and the next audit sends them. Each tenant has its

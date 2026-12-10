@@ -694,6 +694,15 @@ plugins, IDE extensions, global npm packages and agent config files. A `cloud.en
 `vet doctor` `endpoint.*` check names a SafeDep service URL, not an endpoint.
 _Avoid_: host, device, agent
 
+**Endpoint id**:
+The name of an endpoint in SafeDep Cloud. Every SafeDep tool on one endpoint sends the same id, so
+SafeDep Cloud shows one machine as one endpoint. `endpointsync.ResolveEndpointID` in dry takes the
+first of: `plugins.cloud-inventory.options.endpoint_id`, `SAFEDEP_ENDPOINT_ID`, the id of a hosted CI
+runner (`gh:<repository>`) or of a Kubernetes workload (`k8s:...`), and the host name with the
+machine id. `environment.Detect` finds the CI runner and the Pod once for each run. Under a workload
+credential, the inventory sync uses `gh:<repository>`. `internal/plugins/cloud/inventory`.
+_Avoid_: machine name, device id
+
 **Inventory item**:
 A tool on an endpoint that is not a package of a manifest: `ai-tool`, `mcp-server`, `skill` or
 `editor-plugin`. `report.InventoryItem` and `report.InventoryKind`. `inventory.Item` in

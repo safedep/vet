@@ -306,7 +306,8 @@ The action hides the key in the log. `api-key` with no `tenant-id` fails the ste
 The action gives the credentials to vet only. Later steps of the job do not get them.
 
 Under a workload credential, `vet endpoint audit` names the endpoint `gh:` and the repository, as
-SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoint_id` then.
+SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoint_id` or
+`SAFEDEP_ENDPOINT_ID` then.
 
 vet sends the exchange to `api.safedep.io`, also when the config key `cloud.endpoints.api` names
 another service URL. See [vet auth status](cmd/auth-status.md) for the variable that moves the

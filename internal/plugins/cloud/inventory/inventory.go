@@ -18,6 +18,7 @@ import (
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
 	servicev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
 	"github.com/safedep/dry/cloud/endpointsync"
+	"github.com/safedep/dry/environment"
 	"github.com/safedep/dry/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -65,8 +66,10 @@ const drainTimeout = 30 * time.Second
 // Options are the options of the syncer, plugins.cloud-inventory.options.
 type Options struct {
 	// EndpointID names the endpoint in SafeDep Cloud. Set it on a machine
-	// that changes on each run, such as a CI runner. Empty uses the host
-	// name and the machine id, as pmg does, so the tools of one machine
+	// that changes on each run, such as a CI runner. Empty uses
+	// SAFEDEP_ENDPOINT_ID, then the id of a hosted CI runner or a Kubernetes
+	// workload, then the host name and the machine id. pmg and the SafeDep
+	// CLI resolve the id in the same order, so the tools of one machine
 	// show as one endpoint.
 	EndpointID string `json:"endpoint_id"`
 }
@@ -101,13 +104,15 @@ type Syncer struct {
 func New(client Client) *Syncer { return &Syncer{client: client, close: client.Close} }
 
 // Open connects to the SafeDep Cloud API at apiURL with the credentials of
-// the run and opens the event log in stateDir.
-func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version string) (*Syncer, error) {
+// the run and opens the event log in stateDir. env is the environment that
+// the run detected once. It gives the endpoint id of a CI job or a
+// Kubernetes workload.
+func Open(o Options, apiURL string, creds *credentials.Result, env *environment.Environment, stateDir, version string) (*Syncer, error) {
 	ep, err := grpcdial.Cloud(apiURL, creds)
 	if err != nil {
 		return nil, err
 	}
-	endpointID, err := endpointIDOf(o, creds)
+	endpointID, err := endpointIDOf(o, creds, env)
 	if err != nil {
 		return nil, err
 	}
@@ -140,13 +145,20 @@ func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version
 	return &Syncer{client: client, close: func() error { return errors.Join(client.Close(), conn.Close()) }}, nil
 }
 
-// endpointIDOf returns the endpoint id of the sync. Under a workload
-// credential, SafeDep Cloud accepts only the machine id of the endpoint id
-// that it derives from the job, and endpointsync derives the machine id
-// from the endpoint id.
-func endpointIDOf(o Options, creds *credentials.Result) (string, error) {
+// endpointIDOf returns the endpoint id of the sync. dry resolves it in the
+// order that pmg and the SafeDep CLI use, so that the tools of one
+// endpoint check in as one endpoint. Under a workload credential, SafeDep
+// Cloud accepts only the machine id of the endpoint id that it derives
+// from the job, and endpointsync derives the machine id from the endpoint
+// id.
+func endpointIDOf(o Options, creds *credentials.Result, env *environment.Environment) (string, error) {
 	if _, ok := creds.Workload(); !ok {
-		return o.EndpointID, nil
+		resolved, err := endpointsync.ResolveEndpointID(o.EndpointID, env)
+		if err != nil {
+			return "", fmt.Errorf("vet could not name the endpoint: %w", err)
+		}
+		log.Debugf("inventory sync: the endpoint id comes from the source %s", resolved.Source)
+		return resolved.ID, nil
 	}
 	id, err := credentials.WorkloadEndpointID(os.Getenv)
 	if err != nil {
