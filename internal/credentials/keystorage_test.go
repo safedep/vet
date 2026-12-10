@@ -235,14 +235,25 @@ func TestLoginSavesTheKeyWhereTheUserCloudFileSays(t *testing.T) {
 // must still see why vet cannot read the keychain profile. The warning goes
 // to the JSON of auth status, so it quotes no line of the file.
 func TestStatusWarnsOfABrokenUserCloudFile(t *testing.T) {
-	files := isolateUserDirs(t)
-	writeFile(t, files.cloudFile, "cloud:\n  key_storage: keychain\n  api_key: \"sk_pasted_secret\n")
-	t.Setenv("SAFEDEP_API_KEY", "sk_env_4321")
-	t.Setenv("SAFEDEP_TENANT_ID", "env.safedep.io")
+	cases := []struct {
+		name      string
+		cloudFile string
+	}{
+		{"a parse error", "cloud:\n  key_storage: keychain\n  api_key: \"sk_pasted_secret\n"},
+		{"a merge alias", "<<: *sk_pasted_secret\ncloud:\n  key_storage: keychain\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := isolateUserDirs(t)
+			writeFile(t, files.cloudFile, tc.cloudFile)
+			t.Setenv("SAFEDEP_API_KEY", "sk_env_4321")
+			t.Setenv("SAFEDEP_TENANT_ID", "env.safedep.io")
 
-	st, err := StatusOf(Options{})
-	require.NoError(t, err)
-	assert.Equal(t, "environment", st.APIKey)
-	assert.Contains(t, st.Warning, "the user cloud file is not valid: "+files.cloudFile)
-	assert.NotContains(t, st.Warning, "sk_pasted_secret")
+			st, err := StatusOf(Options{})
+			require.NoError(t, err)
+			assert.Equal(t, "environment", st.APIKey)
+			assert.Contains(t, st.Warning, "the user cloud file is not valid: "+files.cloudFile)
+			assert.NotContains(t, st.Warning, "sk_pasted_secret")
+		})
+	}
 }
