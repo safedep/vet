@@ -37,6 +37,13 @@ func Sandbox(env *testscript.Env) error {
 		}
 		env.Setenv(k, v)
 	}
+	// Windows expands the ProgramData folder from SystemDrive. testscript
+	// does not forward it, so without it the lookup of the managed source
+	// fails and every machine counts as managed. A real Windows process
+	// always has SystemDrive.
+	if runtime.GOOS == "windows" {
+		ForwardEnv(env, "SystemDrive")
+	}
 	// No script touches the host keychain. vet keeps the credentials in a
 	// plaintext file under the sandbox home.
 	env.Setenv("VET_CLOUD_KEYCHAIN_FILE", filepath.Join(home, "keychain.json"))

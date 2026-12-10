@@ -18,6 +18,7 @@ import (
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
 	servicev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
 	"github.com/safedep/dry/cloud/endpointsync"
+	"github.com/safedep/dry/environment"
 	"github.com/safedep/dry/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -36,17 +37,18 @@ const Name = "cloud-inventory"
 // one SafeDep Cloud API and tenant. A switch of the tenant, as with
 // --profile, must not send the waiting events of one tenant to another.
 //
-// workloadMachineID is the endpoint machine id under a workload
-// credential, and empty for other credentials. The client sends the
-// waiting events with the endpoint of the run, and under a workload
-// credential the endpoint follows the repository. So a self-hosted runner
-// that scans two repositories with one state directory needs a log for
-// each endpoint. Other credentials keep the name without the machine id,
-// so that a later run still sends the events that wait in the log.
-func LogFile(apiURL, tenant, workloadMachineID string) string {
+// endpointMachineID is the endpoint machine id when the endpoint id can
+// change between two runs on one state directory: under a workload
+// credential, where the endpoint follows the repository, and for an id
+// from SAFEDEP_ENDPOINT_ID, a CI runner or a Kubernetes workload. The
+// client sends the waiting events with the endpoint of the run, so each
+// such endpoint needs its own log. It is empty for the plugin option and
+// the machine id. These keep the name without the machine id, so that a
+// later run still sends the events that an older vet left in the log.
+func LogFile(apiURL, tenant, endpointMachineID string) string {
 	key := apiURL + "\n" + tenant
-	if workloadMachineID != "" {
-		key += "\n" + workloadMachineID
+	if endpointMachineID != "" {
+		key += "\n" + endpointMachineID
 	}
 	sum := sha256.Sum256([]byte(key))
 	return "inventory-sync-" + hex.EncodeToString(sum[:6]) + ".db"
@@ -65,8 +67,10 @@ const drainTimeout = 30 * time.Second
 // Options are the options of the syncer, plugins.cloud-inventory.options.
 type Options struct {
 	// EndpointID names the endpoint in SafeDep Cloud. Set it on a machine
-	// that changes on each run, such as a CI runner. Empty uses the host
-	// name and the machine id, as pmg does, so the tools of one machine
+	// that changes on each run, such as a CI runner. Empty uses
+	// SAFEDEP_ENDPOINT_ID, then the id of a hosted CI runner or a Kubernetes
+	// workload, then the host name and the machine id. pmg and the SafeDep
+	// CLI resolve the id in the same order, so the tools of one machine
 	// show as one endpoint.
 	EndpointID string `json:"endpoint_id"`
 }
@@ -101,13 +105,15 @@ type Syncer struct {
 func New(client Client) *Syncer { return &Syncer{client: client, close: client.Close} }
 
 // Open connects to the SafeDep Cloud API at apiURL with the credentials of
-// the run and opens the event log in stateDir.
-func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version string) (*Syncer, error) {
+// the run and opens the event log in stateDir. env is the environment that
+// the run detected once. It gives the endpoint id of a CI job or a
+// Kubernetes workload.
+func Open(o Options, apiURL string, creds *credentials.Result, env *environment.Environment, stateDir, version string) (*Syncer, error) {
 	ep, err := grpcdial.Cloud(apiURL, creds)
 	if err != nil {
 		return nil, err
 	}
-	endpointID, err := endpointIDOf(o, creds)
+	endpointID, ownLog, err := endpointIDOf(o, creds, env)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +121,7 @@ func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version
 	if err != nil {
 		// A container or a CI runner can have no machine id. The events of
 		// the audit then never reach the log, so a retry cannot help.
-		return nil, fmt.Errorf("vet could not name the endpoint (%v). Set plugins.cloud-inventory.options.endpoint_id to send the inventory", err)
+		return nil, fmt.Errorf("vet could not name the endpoint (%v). Set SAFEDEP_ENDPOINT_ID or plugins.cloud-inventory.options.endpoint_id to send the inventory", err)
 	}
 	if err := os.Remove(filepath.Join(stateDir, oldLogFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Warnf("inventory sync: remove %s: %v", oldLogFile, err)
@@ -124,11 +130,11 @@ func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version
 	if err != nil {
 		return nil, err
 	}
-	workloadMachineID := ""
-	if _, ok := creds.Workload(); ok {
-		workloadMachineID = id.GetMachineId()
+	endpointMachineID := ""
+	if ownLog {
+		endpointMachineID = id.GetMachineId()
 	}
-	logPath := filepath.Join(stateDir, LogFile(apiURL, creds.TenantDomain(), workloadMachineID))
+	logPath := filepath.Join(stateDir, LogFile(apiURL, creds.TenantDomain(), endpointMachineID))
 	if err := privateFile(logPath); err != nil {
 		return nil, errors.Join(fmt.Errorf("vet could not open the inventory sync log: %w", err), conn.Close())
 	}
@@ -140,22 +146,32 @@ func Open(o Options, apiURL string, creds *credentials.Result, stateDir, version
 	return &Syncer{client: client, close: func() error { return errors.Join(client.Close(), conn.Close()) }}, nil
 }
 
-// endpointIDOf returns the endpoint id of the sync. Under a workload
-// credential, SafeDep Cloud accepts only the machine id of the endpoint id
-// that it derives from the job, and endpointsync derives the machine id
-// from the endpoint id.
-func endpointIDOf(o Options, creds *credentials.Result) (string, error) {
+// endpointIDOf returns the endpoint id of the sync, and whether the id
+// needs its own log (see LogFile). dry resolves it in the order that pmg
+// and the SafeDep CLI use, so that the tools of one endpoint check in as
+// one endpoint. Under a workload credential, SafeDep Cloud accepts only the
+// machine id of the endpoint id that it derives from the job, and
+// endpointsync derives the machine id from the endpoint id.
+func endpointIDOf(o Options, creds *credentials.Result, env *environment.Environment) (string, bool, error) {
 	if _, ok := creds.Workload(); !ok {
-		return o.EndpointID, nil
+		resolved, err := endpointsync.ResolveEndpointID(o.EndpointID, env)
+		if err != nil {
+			return "", false, fmt.Errorf("vet could not name the endpoint: %w", err)
+		}
+		log.Debugf("inventory sync: the endpoint id comes from the source %s", resolved.Source)
+		ownLog := resolved.Source != endpointsync.EndpointIDSourceTool && resolved.Source != endpointsync.EndpointIDSourceMachine
+		return resolved.ID, ownLog, nil
 	}
 	id, err := credentials.WorkloadEndpointID(os.Getenv)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if o.EndpointID != "" && o.EndpointID != id {
-		log.Warnf("inventory sync: the workload credential names the endpoint %s, so vet does not use plugins.cloud-inventory.options.endpoint_id", id)
+	variable := os.Getenv(endpointsync.EndpointIDEnvVar)
+	if o.EndpointID != "" && o.EndpointID != id || variable != "" && variable != id {
+		log.Warnf("inventory sync: the workload credential names the endpoint %s, so vet does not use "+
+			"plugins.cloud-inventory.options.endpoint_id or SAFEDEP_ENDPOINT_ID", id)
 	}
-	return id, nil
+	return id, true, nil
 }
 
 // resolved gives the identity that Open resolved, so the client does not

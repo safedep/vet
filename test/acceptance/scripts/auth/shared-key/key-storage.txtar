@@ -1,0 +1,58 @@
+# With cloud.key_storage: file in the user cloud file, vet auth login saves
+# the key in the plaintext file of the SafeDep CLI, and vet auth logout
+# removes it. pmg and the SafeDep CLI then read the same key. The archive
+# puts the user cloud file in the config folder of each OS. An empty
+# cloud.keychain_file lets vet use the files of the SafeDep CLI.
+env VET_CLOUD_KEYCHAIN_FILE=
+stdin key.txt
+exec vet auth login --api-key-stdin --tenant acme.safedep.io
+! stdout sk_test_file
+! stderr sk_test_file
+grep sk_test_file_1234 home/.local/state/safedep/creds.json
+
+exec vet auth status -o json
+jsonq stdout tenant acme.safedep.io
+! stdout sk_test_file
+
+exec vet auth logout
+! grep sk_test_file home/.local/state/safedep/creds.json
+
+# A user cloud file that vet cannot read stops login and logout with exit
+# 2. The error names the file. It holds no text of the file, because a
+# user can paste a key into the wrong field.
+cp cloud-bad.yml home/.config/safedep/cloud.yml
+cp cloud-bad.yml 'home/Library/Application Support/safedep/cloud.yml'
+cp cloud-bad.yml home/AppData/Roaming/safedep/cloud.yml
+stdin key.txt
+execexit 2 vet auth login --api-key-stdin --tenant acme.safedep.io
+stderr 'credentials_user_cloud_file_invalid'
+stderr 'user cloud file is not valid: .*safedep.cloud\.yml'
+! stderr sk_pasted_secret
+execexit 2 vet auth logout
+stderr 'credentials_user_cloud_file_invalid'
+! stderr sk_pasted_secret
+
+# With the key in the environment, vet auth status still works and warns
+# that vet cannot read the keychain profile. The warning goes to the JSON,
+# so it holds no text of the file.
+env SAFEDEP_API_KEY=sk_test_env_4321
+env SAFEDEP_TENANT_ID=env.safedep.io
+exec vet auth status -o json
+jsonq stdout tenant env.safedep.io
+stdout 'user cloud file is not valid: .*safedep.*cloud\.yml'
+! stdout sk_pasted_secret
+
+-- key.txt --
+sk_test_file_1234
+-- cloud-bad.yml --
+cloud:
+  key_storage: sk_pasted_secret
+-- home/.config/safedep/cloud.yml --
+cloud:
+  key_storage: file
+-- home/Library/Application Support/safedep/cloud.yml --
+cloud:
+  key_storage: file
+-- home/AppData/Roaming/safedep/cloud.yml --
+cloud:
+  key_storage: file

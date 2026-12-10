@@ -41,6 +41,7 @@ func TestResolve(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			isolateUserDirs(t)
 			res, err := Resolve(Options{Resolver: tc.resolver})
 			if tc.code != "" {
 				require.Error(t, err)

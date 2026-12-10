@@ -194,6 +194,12 @@
   tier: P0
   guarantee: "A refused workload identity exchange is a diagnostic that gives the reason. The scan completes and makes no other call to SafeDep Cloud."
   labels: [credentials, ci]
+- id: auth/shared-key/key-storage
+  title: "auth login and logout follow the key storage of the SafeDep CLI"
+  category: auth
+  tier: P1
+  guarantee: "With cloud.key_storage: file in the user cloud file, vet auth login saves the key in the plaintext file of the SafeDep CLI and vet auth logout removes it. A user cloud file that vet cannot read stops login and logout with exit 2 and credentials_user_cloud_file_invalid. With the key in the environment, vet auth status warns about the file. No message holds text of the file."
+  labels: [credentials]
 - id: auth/status/no-secrets
   title: "auth status prints no secret"
   category: auth
@@ -848,6 +854,12 @@
   tier: P1
   guarantee: "In a CI job with a workload identity, vet doctor runs the exchange and names the tenant. A refused exchange fails one check that names the tenant and the reason, and doctor skips the endpoint checks."
   labels: [doctor, credentials]
+- id: health/doctor/user-cloud-file
+  title: "doctor: a user cloud file that vet cannot read"
+  category: health
+  tier: P1
+  guarantee: "When vet needs the user cloud file of the SafeDep CLI and cannot read it, vet doctor exits 1 and fails the credentials check. The check names the file and gives the fix of the file, and it holds no text of the file. With SAFEDEP_API_KEY and SAFEDEP_TENANT_ID set, vet does not need the file, and the check passes."
+  labels: [doctor, credentials]
 - id: health/doctor/release-same-major
   title: "doctor: release of the same major version"
   category: health
@@ -999,6 +1011,18 @@
   category: endpoint
   tier: P1
   guarantee: "Under a workload credential, the inventory sync names the endpoint gh:<repository> with the machine id of that endpoint id, which SafeDep Cloud requires, in place of the configured endpoint_id."
+  labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/endpoint-id
+  title: "inventory sync: one endpoint id with pmg"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit names the endpoint in the order of pmg and the SafeDep CLI: plugins.cloud-inventory.options.endpoint_id, then SAFEDEP_ENDPOINT_ID, then gh:<repository> on a GitHub-hosted runner or the id of a Kubernetes workload, with the machine id of that name. An empty SAFEDEP_ENDPOINT_ID is the same as none. An invalid one gives inventory_sync_unavailable with the name of the variable. A Kubernetes id with more than 200 characters gives inventory_sync_unavailable, and vet sends no event."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/shared-key
+  title: "inventory sync: the shared key of the SafeDep CLI"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit sends the inventory with the key of the keychain profile. With cloud.key_storage: file in the user cloud file, vet reads the key from the plaintext file of the SafeDep CLI and prints no part of it. A key file that does not parse exits 2 with credentials_key_file_invalid. With key_storage: keychain and no OS keychain, vet never reads the plaintext file. A user cloud file that vet cannot read exits 2 with credentials_user_cloud_file_invalid and names the file."
   labels: [endpoint, cloud, stub, credentials]
 # --- 4.9 Live rows. They call production and run with ACCEPTANCE_LIVE=1 only. ---
 - id: live/malware/known-malicious

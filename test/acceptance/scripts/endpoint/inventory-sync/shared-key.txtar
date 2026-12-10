@@ -1,0 +1,88 @@
+# vet endpoint audit sends the inventory with the key that vet auth login
+# or the SafeDep CLI saved. The harness keeps the keychain profile in
+# cloud.keychain_file, in place of the OS keychain.
+stdin key.txt
+exec vet auth login --api-key-stdin --tenant acme.safedep.io
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+! stderr 'vet auth login'
+stub calls endpointsync 1
+stub events
+stdout -count=1 'tenant=acme\.safedep\.io endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# With no OS keychain, the SafeDep CLI saves the key in its plaintext file
+# and writes cloud.key_storage: file in the user cloud file. vet finds the
+# key there with no setting of its own. The archive puts the user cloud
+# file in the config folder of each OS. An empty cloud.keychain_file lets
+# vet read the files of the SafeDep CLI.
+env VET_CLOUD_KEYCHAIN_FILE=
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+! stderr 'vet auth login'
+! stdout sk_cli_file
+! stderr sk_cli_file
+stub calls endpointsync 2
+stub events
+stdout -count=1 'tenant=file\.safedep\.io endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# A key file that does not parse stops the audit with exit 2. vet does not
+# run anonymously.
+cp creds-bad.json home/.local/state/safedep/creds.json
+execexit 2 vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stderr 'credentials_key_file_invalid'
+! stderr 'runs anonymously'
+stub calls endpointsync 2
+
+# With key storage keychain, vet reads only the OS keychain and never the
+# plaintext file. On Linux, an unreachable D-Bus session bus makes the OS
+# keychain unavailable, so the audit has no credentials and sends nothing.
+[linux] cp cloud-keychain.yml home/.config/safedep/cloud.yml
+[linux] env DBUS_SESSION_BUS_ADDRESS=unix:path=$WORK/no-bus
+[linux] exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+[linux] stderr 'vet auth login'
+[linux] stub calls endpointsync 2
+
+# A user cloud file that vet cannot read stops the audit with exit 2. The
+# error names the file and the setting that is wrong.
+cp cloud-bad.yml home/.config/safedep/cloud.yml
+cp cloud-bad.yml 'home/Library/Application Support/safedep/cloud.yml'
+cp cloud-bad.yml home/AppData/Roaming/safedep/cloud.yml
+execexit 2 vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stderr 'credentials_user_cloud_file_invalid'
+stderr 'user cloud file is not valid: .*safedep.cloud\.yml'
+stderr 'cloud\.key_storage is not "keychain" or "file"'
+! stderr vault
+stub calls endpointsync 2
+
+-- key.txt --
+sk_test_login_1234
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- cloud-keychain.yml --
+cloud:
+  key_storage: keychain
+-- creds-bad.json --
+{"version": 1, "secrets":
+-- cloud-bad.yml --
+cloud:
+  key_storage: vault
+-- home/.config/safedep/cloud.yml --
+cloud:
+  key_storage: file
+-- home/Library/Application Support/safedep/cloud.yml --
+cloud:
+  key_storage: file
+-- home/AppData/Roaming/safedep/cloud.yml --
+cloud:
+  key_storage: file
+-- home/.local/state/safedep/creds.json --
+{"version": 1, "secrets": {
+  "default/api_key": {"Value": "sk_cli_file"},
+  "default/tenant_domain": {"Value": "file.safedep.io"}
+}}
+-- home/.claude/skills/review/SKILL.md --
+---
+name: review
+description: Reviews code.
+---
