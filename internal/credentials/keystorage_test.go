@@ -72,6 +72,8 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 		env       map[string]string
 		wantKey   string
 		wantCode  string
+		// wantReason is the end of the message of a user cloud file error.
+		wantReason string
 	}{
 		{
 			name:      "key storage file reads the key file of the SafeDep CLI",
@@ -99,9 +101,10 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 			wantCode:  CodeUserCloudFile,
 		},
 		{
-			name:      "a user cloud file that does not parse names the file",
-			cloudFile: "cloud: [",
-			wantCode:  CodeUserCloudFile,
+			name:       "a user cloud file that does not parse names the file and the position",
+			cloudFile:  "cloud: [",
+			wantCode:   CodeUserCloudFile,
+			wantReason: " is not valid YAML at line 1, column 8",
 		},
 		{
 			name:      "a parse error does not quote the user cloud file",
@@ -184,7 +187,7 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 					assert.NotContains(t, text, "sk_pasted_secret", "the error quotes no line of the file")
 				}
 				if tc.wantCode == CodeUserCloudFile {
-					assert.Contains(t, ue.HumanError(), "the user cloud file is not valid: "+files.cloudFile)
+					assert.Contains(t, ue.HumanError(), "the user cloud file is not valid: "+files.cloudFile+tc.wantReason)
 					assert.Equal(t, HelpUserCloudFile, ue.Help())
 					assert.ErrorIs(t, err, cloud.ErrInvalidUserCloudFile)
 				}

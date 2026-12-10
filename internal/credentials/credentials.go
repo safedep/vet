@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/safedep/dry/cloud"
@@ -55,41 +54,17 @@ func userCloudFileError(err error) error {
 		WithMsg(msg)
 }
 
-// userCloudFileDetail says what is wrong with the user cloud file: its path
-// and a reason that holds no text of the file. The file can hold a pasted
-// secret, and the message goes to CI logs and to the JSON of vet auth
-// status. The error of dry quotes an unknown cloud.key_storage value, and a
-// YAML error can quote a name from the file, so vet replaces both reasons.
-// vet keeps only the errors of dry that hold the path and an error of the
-// OS. Any other reason becomes a fixed text.
+// userCloudFileDetail returns the path of the user cloud file and the
+// reason that dry gives. The error of the resolver puts the steps of dry in
+// front of that reason, and the user does not need them. dry never quotes
+// the file in the reason, because the file can hold a pasted secret, and
+// the message goes to CI logs and to the JSON of vet auth status.
 func userCloudFileDetail(err error) string {
-	detail := err.Error()
-	if _, rerr := cloud.ReadKeyStorage(); errors.Is(rerr, cloud.ErrInvalidUserCloudFile) {
-		detail = strings.TrimPrefix(rerr.Error(), cloud.ErrInvalidUserCloudFile.Error()+": ")
+	if _, detail, ok := strings.Cut(err.Error(), cloud.ErrInvalidUserCloudFile.Error()+": "); ok {
+		return detail
 	}
-	first, _, _ := strings.Cut(detail, "\n")
-	first = strings.TrimSpace(first)
-	path, perr := cloud.UserCloudFilePath()
-	if perr != nil {
-		path = "the user cloud file"
-	}
-	if strings.Contains(first, "cloud.key_storage is ") {
-		return path + `: cloud.key_storage is not "keychain" or "file"`
-	}
-	if m := yamlErrorPosition.FindStringSubmatch(first); m != nil {
-		return path + ": the file is not valid YAML at line " + m[1] + ", column " + m[2]
-	}
-	if strings.HasPrefix(first, "failed to read "+path+": ") ||
-		first == path+" is not a regular file" ||
-		strings.HasPrefix(first, path+" is larger than ") {
-		return first
-	}
-	return path + ": the file is not valid YAML"
+	return err.Error()
 }
-
-// yamlErrorPosition finds the position that starts the message of a YAML
-// error, as in "[2:17] mapping value is not allowed".
-var yamlErrorPosition = regexp.MustCompile(`: \[(\d+):(\d+)\] `)
 
 // keyFileError reports a plaintext key file that vet cannot read when the
 // user cloud file says that the key is in it. Without this error, vet runs
