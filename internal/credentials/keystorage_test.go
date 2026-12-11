@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sharedFiles are the files of the SafeDep CLI in a test home: the user
-// cloud file and the plaintext key file.
+// sharedFiles are the files that the SafeDep tools share in a test home: the
+// user cloud file and the plaintext key file.
 type sharedFiles struct {
 	cloudFile string
 	keyFile   string
@@ -49,16 +49,16 @@ func writeFile(t *testing.T, path, content string) {
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
 
-// cliKeyFile is the plaintext key file that the SafeDep CLI writes with
-// cloud.key_storage set to file.
-const cliKeyFile = `{"version": 1, "secrets": {
+// sharedKeyFile is the shared plaintext key file that cloud.key_storage: file
+// names.
+const sharedKeyFile = `{"version": 1, "secrets": {
   "default/api_key": {"Value": "sk_cli_file"},
   "default/tenant_domain": {"Value": "acme.safedep.io"}
 }}`
 
 // TestResolveReadsTheKeyStorageOfTheUserCloudFile guards the shared sign-in
-// on a machine with no OS keychain. The SafeDep CLI saves the key in its
-// plaintext file and writes cloud.key_storage: file. vet must find the key
+// on a machine with no OS keychain. The key is in the shared plaintext file,
+// and the user cloud file says cloud.key_storage: file. vet must find the key
 // there with no setting of its own, or the endpoint audit runs anonymously
 // and sends no inventory. A broken user cloud file must name the file, not
 // look like a missing sign-in.
@@ -78,28 +78,28 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 		wantKeyFilePath bool
 	}{
 		{
-			name:      "key storage file reads the key file of the SafeDep CLI",
+			name:      "key storage file reads the shared key file",
 			cloudFile: "cloud:\n  key_storage: file\n",
-			keyFile:   cliKeyFile,
+			keyFile:   sharedKeyFile,
 			wantKey:   "sk_cli_file",
 		},
 		{
 			name:      "the fallback does not change key storage file",
 			cloudFile: "cloud:\n  key_storage: file\n",
-			keyFile:   cliKeyFile,
+			keyFile:   sharedKeyFile,
 			opts:      Options{Fallback: true},
 			wantKey:   "sk_cli_file",
 		},
 		{
-			name:      "cloud.keychain_file replaces the key file of the SafeDep CLI",
+			name:      "cloud.keychain_file replaces the shared key file",
 			cloudFile: "cloud:\n  key_storage: file\n",
-			keyFile:   cliKeyFile,
+			keyFile:   sharedKeyFile,
 			opts:      Options{File: "vet-keychain.json"},
 		},
 		{
 			name:      "an unknown key storage names the user cloud file",
 			cloudFile: "cloud:\n  key_storage: vault\n",
-			keyFile:   cliKeyFile,
+			keyFile:   sharedKeyFile,
 			wantCode:  CodeUserCloudFile,
 		},
 		{
@@ -219,8 +219,7 @@ func TestResolveReadsTheKeyStorageOfTheUserCloudFile(t *testing.T) {
 
 // TestLoginSavesTheKeyWhereTheUserCloudFileSays guards the other side of
 // the shared sign-in: a key that vet auth login saves with key storage
-// file goes to the key file of the SafeDep CLI, where pmg and the CLI read
-// it. A broken user cloud file stops the login and names the file.
+// file goes to the shared key file, where the other SafeDep tools read it. A broken user cloud file stops the login and names the file.
 func TestLoginSavesTheKeyWhereTheUserCloudFileSays(t *testing.T) {
 	files := isolateUserDirs(t)
 	writeFile(t, files.cloudFile, "cloud:\n  key_storage: file\n")

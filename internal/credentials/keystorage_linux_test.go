@@ -34,7 +34,7 @@ func TestKeyStorageKeychainNeverReadsTheKeyFile(t *testing.T) {
 			if tc.cloudFile != "" {
 				writeFile(t, files.cloudFile, tc.cloudFile)
 			}
-			writeFile(t, files.keyFile, cliKeyFile)
+			writeFile(t, files.keyFile, sharedKeyFile)
 
 			res, err := Resolve(Options{Fallback: tc.fallback})
 			require.NoError(t, err)

@@ -149,9 +149,9 @@ func Open(o Options, apiURL string, creds *credentials.Result, env *environment.
 }
 
 // endpointIDOf returns the endpoint id of the sync, and whether the id
-// needs its own log (see LogFile). dry resolves it in the order that pmg
-// and the SafeDep CLI use, so that the tools of one endpoint check in as
-// one endpoint. Under a workload credential, SafeDep Cloud accepts only the
+// needs its own log (see LogFile). dry resolves it in the order that every
+// SafeDep tool uses, so that the tools of one endpoint check in as one
+// endpoint. Under a workload credential, SafeDep Cloud accepts only the
 // machine id of the endpoint id that it derives from the job, and
 // endpointsync derives the machine id from the endpoint id.
 func endpointIDOf(o Options, creds *credentials.Result, env *environment.Environment) (string, bool, error) {

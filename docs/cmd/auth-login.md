@@ -29,8 +29,8 @@ all three tools.
 
 ### Where vet keeps the key
 
-The SafeDep CLI writes `cloud.key_storage` in the user cloud file. vet reads it, so that vet, pmg and
-the SafeDep CLI read and write the key in one place:
+`cloud.key_storage` in the user cloud file says where the shared key of the SafeDep tools is. vet
+reads it, so that every SafeDep tool reads and writes the key in one place:
 
 | OS | User cloud file |
 | --- | --- |
