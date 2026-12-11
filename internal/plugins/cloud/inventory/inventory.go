@@ -40,7 +40,9 @@ const Name = "cloud-inventory"
 // endpointMachineID is the endpoint machine id when the endpoint id can
 // change between two runs on one state directory: under a workload
 // credential, where the endpoint follows the repository, and for an id
-// from SAFEDEP_ENDPOINT_ID, a CI runner or a Kubernetes workload. The
+// from SAFEDEP_ENDPOINT_ID, cloud.endpoint_id of the user cloud file, a CI
+// runner or a Kubernetes workload. An id moves between the variable and the
+// file with no change of the log, because the log name comes from the id. The
 // client sends the waiting events with the endpoint of the run, so each
 // such endpoint needs its own log. It is empty for the plugin option and
 // the machine id. These keep the name without the machine id, so that a
@@ -147,9 +149,9 @@ func Open(o Options, apiURL string, creds *credentials.Result, env *environment.
 }
 
 // endpointIDOf returns the endpoint id of the sync, and whether the id
-// needs its own log (see LogFile). dry resolves it in the order that pmg
-// and the SafeDep CLI use, so that the tools of one endpoint check in as
-// one endpoint. Under a workload credential, SafeDep Cloud accepts only the
+// needs its own log (see LogFile). dry resolves it in the order that every
+// SafeDep tool uses, so that the tools of one endpoint check in as one
+// endpoint. Under a workload credential, SafeDep Cloud accepts only the
 // machine id of the endpoint id that it derives from the job, and
 // endpointsync derives the machine id from the endpoint id.
 func endpointIDOf(o Options, creds *credentials.Result, env *environment.Environment) (string, bool, error) {

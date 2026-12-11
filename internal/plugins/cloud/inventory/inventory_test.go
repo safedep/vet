@@ -340,15 +340,16 @@ func TestLogNameOfOtherCredentials(t *testing.T) {
 // changes between two runs, the events that wait for the endpoint of the
 // first run must not go out with the endpoint of the second. Under a
 // workload credential the id follows the repository. With an API key it
-// follows SAFEDEP_ENDPOINT_ID.
+// follows SAFEDEP_ENDPOINT_ID or cloud.endpoint_id of the user cloud file.
 func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 	cases := []struct {
-		name     string
-		creds    func(t *testing.T) *credentials.Result
-		variable string
-		first    string
-		second   string
-		want     string
+		name  string
+		creds func(t *testing.T) *credentials.Result
+		// setID names the endpoint of the next run.
+		setID  func(t *testing.T, id string)
+		first  string
+		second string
+		want   string
 	}{
 		{
 			name: "a workload credential",
@@ -363,28 +364,37 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 				require.NoError(t, err)
 				return creds
 			},
-			variable: "GITHUB_REPOSITORY",
-			first:    "acme/a",
-			second:   "acme/b",
-			want:     "gh:acme/b",
+			setID:  func(t *testing.T, id string) { t.Setenv("GITHUB_REPOSITORY", id) },
+			first:  "acme/a",
+			second: "acme/b",
+			want:   "gh:acme/b",
 		},
 		{
-			name:     "an API key and SAFEDEP_ENDPOINT_ID",
-			creds:    apiKeyResult,
-			variable: endpointsync.EndpointIDEnvVar,
-			first:    "runner-7",
-			second:   "runner-8",
-			want:     "runner-8",
+			name:   "an API key and SAFEDEP_ENDPOINT_ID",
+			creds:  apiKeyResult,
+			setID:  func(t *testing.T, id string) { t.Setenv(endpointsync.EndpointIDEnvVar, id) },
+			first:  "runner-7",
+			second: "runner-8",
+			want:   "runner-8",
+		},
+		{
+			name:   "an API key and the endpoint id of the user cloud file",
+			creds:  apiKeyResult,
+			setID:  func(t *testing.T, id string) { require.NoError(t, cloud.WriteUserCloudEndpointID(id)) },
+			first:  "box-1",
+			second: "box-2",
+			want:   "box-2",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			isolateUserConfig(t)
 			es := &endpointServer{fail: true}
 			apiURL := startEndpointServer(t, es)
 			state := t.TempDir()
 			creds := tc.creds(t)
 
-			t.Setenv(tc.variable, tc.first)
+			tc.setID(t, tc.first)
 			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
 			require.NoError(t, err)
 			require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
@@ -393,7 +403,7 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 			es.mu.Lock()
 			es.fail = false
 			es.mu.Unlock()
-			t.Setenv(tc.variable, tc.second)
+			tc.setID(t, tc.second)
 			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
 			require.NoError(t, err)
 			require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
@@ -410,12 +420,30 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 	}
 }
 
+// isolateUserConfig points the user config folder of each OS at a temporary
+// home and clears SAFEDEP_ENDPOINT_ID. dry reads cloud.endpoint_id of the
+// user cloud file there, so the file and the variable of the person who runs
+// the test must not name the endpoint.
+func isolateUserConfig(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	for k, v := range map[string]string{
+		"HOME":                        home,
+		"USERPROFILE":                 home,
+		"XDG_CONFIG_HOME":             filepath.Join(home, ".config"),
+		"AppData":                     filepath.Join(home, "AppData", "Roaming"),
+		endpointsync.EndpointIDEnvVar: "",
+	} {
+		t.Setenv(k, v)
+	}
+}
+
 // TestOpenResolvesTheEndpointID guards one endpoint for every SafeDep tool
-// on a machine. vet must take the endpoint id in the order that pmg and the
-// SafeDep CLI use: the plugin option, SAFEDEP_ENDPOINT_ID, the id of a
-// hosted CI runner or a Kubernetes workload, then the host name and the
-// machine id. With another order, SafeDep Cloud shows one machine as two
-// endpoints.
+// on a machine. vet must take the endpoint id in the order that every
+// SafeDep tool uses: the plugin option, SAFEDEP_ENDPOINT_ID,
+// cloud.endpoint_id of the user cloud file, the id of a hosted CI runner or
+// a Kubernetes workload, then the host name and the machine id. With another
+// order, SafeDep Cloud shows one machine as two endpoints.
 func TestOpenResolvesTheEndpointID(t *testing.T) {
 	hostedRunner := environment.CI{Provider: environment.CIProviderGitHubActions, Hosted: true, Repository: "acme/web"}
 	pod := environment.Kubernetes{Namespace: "jobs", WorkloadName: "worker"}
@@ -424,6 +452,7 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 		name     string
 		option   string
 		variable string
+		stored   string
 		hosts    []environment.Host
 		want     string
 		wantErr  string
@@ -431,6 +460,10 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 		{name: "the variable", variable: "runner-7", want: "runner-7"},
 		{name: "the option wins over the variable", option: "ci-runner-1", variable: "runner-7", want: "ci-runner-1"},
 		{name: "the variable wins over the CI runner", variable: "runner-7", hosts: []environment.Host{hostedRunner}, want: "runner-7"},
+		{name: "the stored id", stored: "box-1", want: "box-1"},
+		{name: "the option wins over the stored id", option: "ci-runner-1", stored: "box-1", want: "ci-runner-1"},
+		{name: "the variable wins over the stored id", variable: "runner-7", stored: "box-1", want: "runner-7"},
+		{name: "the stored id wins over the CI runner", stored: "box-1", hosts: []environment.Host{hostedRunner}, want: "box-1"},
 		{name: "a hosted CI runner", hosts: []environment.Host{hostedRunner}, want: "gh:acme/web"},
 		{name: "the CI runner wins over the Pod", hosts: []environment.Host{hostedRunner, pod}, want: "gh:acme/web"},
 		{name: "a Kubernetes workload", hosts: []environment.Host{pod}, want: "k8s:jobs/worker"},
@@ -438,6 +471,10 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			isolateUserConfig(t)
+			if tc.stored != "" {
+				require.NoError(t, cloud.WriteUserCloudEndpointID(tc.stored))
+			}
 			t.Setenv(endpointsync.EndpointIDEnvVar, tc.variable)
 			es := &endpointServer{}
 			s, err := inventory.Open(inventory.Options{EndpointID: tc.option}, startEndpointServer(t, es), apiKeyResult(t),
