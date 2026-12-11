@@ -73,8 +73,8 @@ type CacheConfig struct {
 type CloudConfig struct {
 	Profile   string          `yaml:"profile" json:"profile"`
 	Endpoints EndpointsConfig `yaml:"endpoints" json:"endpoints"`
-	// InsecureKeychainFallback stores the credentials in the plaintext file
-	// of the safedep cli when the machine has no OS keychain. It applies
+	// InsecureKeychainFallback stores the credentials in the shared plaintext
+	// key file when the machine has no OS keychain. It applies
 	// with cloud.key_storage "keychain" in the user cloud file. With "file",
 	// vet uses only the plaintext file.
 	InsecureKeychainFallback bool `yaml:"insecure_keychain_fallback" json:"insecure_keychain_fallback"`

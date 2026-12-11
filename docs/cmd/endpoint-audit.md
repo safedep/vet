@@ -52,17 +52,17 @@ The target key is `endpoint:<hostname>`. `vet report show`, `vet report list` an
 `vet report diff` work on the audits of the machine as on the scans of a project. The gate,
 the policy, the reports and the state flags work as in `vet scan`.
 
-vet keeps the inventory in the local report. With credentials (`vet auth login`, the key that the
-SafeDep CLI saved, or `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`), vet also sends the inventory to
-SafeDep Cloud. vet finds the key of the SafeDep CLI in the OS keychain, or in its plaintext file when
+vet keeps the inventory in the local report. With credentials (`vet auth login`, the shared key of
+the SafeDep tools, or `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`), vet also sends the inventory to
+SafeDep Cloud. vet finds the shared key in the OS keychain, or in the shared plaintext key file when
 the user cloud file says `cloud.key_storage: file`. See
 [where vet keeps the key](auth-login.md#where-vet-keeps-the-key). Each
 item names the user whose home directory holds it. An MCP server record holds the names of its
 variables and headers, never their values.
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
-- vet names the endpoint as pmg and the SafeDep CLI do, so that the tools of one machine show as
-  one endpoint. vet takes the first of these that gives an id:
+- vet names the endpoint as every SafeDep tool does, so that the tools of one machine show as one
+  endpoint. vet takes the first of these that gives an id:
 
   | Step | Endpoint id |
   | --- | --- |

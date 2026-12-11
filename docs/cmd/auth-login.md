@@ -18,13 +18,13 @@ the profile. `--api-key-stdin` reads the key from stdin and `--tenant` gives the
 script. In agent mode, with `--no-input` or with no terminal, vet cannot ask: pass both flags, or the
 command exits 2 and names the flag.
 
-pmg and the safedep cli read the same keychain profiles. A login on the `default` profile signs in
-all three tools.
+The other SafeDep tools read the same keychain profiles. A login on the `default` profile signs in
+each of them.
 
 | Key or flag | Effect |
 | --- | --- |
 | `--profile NAME`, `cloud.profile` | The keychain profile. `SAFEDEP_PROFILE` sets it when no flag or key does. |
-| `--insecure-keychain-fallback`, `cloud.insecure_keychain_fallback` | Use the plaintext file of the SafeDep CLI when the machine has no OS keychain. |
+| `--insecure-keychain-fallback`, `cloud.insecure_keychain_fallback` | Use the shared plaintext key file when the machine has no OS keychain. |
 | `cloud.keychain_file` | Keep the credentials in this plaintext file and never use the OS keychain. For tests and CI. |
 
 ### Where vet keeps the key
@@ -41,7 +41,7 @@ reads it, so that every SafeDep tool reads and writes the key in one place:
 | Setting | Where vet keeps the key |
 | --- | --- |
 | `cloud.keychain_file` is set | In that file. vet does not read the user cloud file. |
-| `cloud.key_storage: file` | Only in the plaintext file of the SafeDep CLI. `cloud.insecure_keychain_fallback` has no effect. |
+| `cloud.key_storage: file` | Only in the shared plaintext key file. `cloud.insecure_keychain_fallback` has no effect. |
 | `cloud.key_storage: keychain`, or no user cloud file | In the OS keychain. With `cloud.insecure_keychain_fallback`, vet uses the plaintext file when the machine has no OS keychain. Otherwise vet never reads the plaintext file. |
 
 The plaintext file is `$XDG_STATE_HOME/safedep/creds.json`, default `~/.local/state/safedep/creds.json`,
@@ -49,9 +49,9 @@ and `%LOCALAPPDATA%\safedep\creds.json` on Windows.
 
 A user cloud file that vet cannot read, or a `cloud.key_storage` other than `keychain` or `file`, is
 an error: the command exits 2 with the code `credentials_user_cloud_file_invalid` and names the file.
-The error quotes no line of the file. Fix `cloud.key_storage` or remove the file. A newer SafeDep CLI
-can write a value that this vet does not know. Each scan then stops until you update vet or set
-`SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`, which do not need the file.
+The error quotes no line of the file. Fix `cloud.key_storage` or remove the file. The file can hold
+a value of a newer release that this vet does not know. Each scan then stops until you update vet or
+set `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID`, which do not need the file.
 
 With `cloud.key_storage: file`, a plaintext file that vet cannot read or that does not parse is also
 an error. A scan, `vet endpoint audit` and `vet auth status` exit 2 with the code
@@ -59,7 +59,7 @@ an error. A scan, `vet endpoint audit` and `vet auth status` exit 2 with the cod
 the file. Remove the file, then run `vet auth login` again. A missing file or a profile with no key
 means no credentials.
 
-vet takes no token login yet. The safedep cli signs in to the control plane.
+vet takes no token login yet.
 
 ## Examples
 

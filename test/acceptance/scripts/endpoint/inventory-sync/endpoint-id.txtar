@@ -1,4 +1,4 @@
-# vet endpoint audit names the endpoint as pmg and the SafeDep CLI do, so
+# vet endpoint audit names the endpoint as every SafeDep tool does, so
 # that the tools of one machine check in as one endpoint. The order is:
 # plugins.cloud-inventory.options.endpoint_id, SAFEDEP_ENDPOINT_ID, the id
 # of a hosted CI runner or a Kubernetes workload, then the machine id.

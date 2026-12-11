@@ -9,8 +9,8 @@ import (
 	"github.com/safedep/dry/log"
 )
 
-// Login saves an API key and its tenant in the keychain profile. pmg and
-// the safedep cli read the same profile.
+// Login saves an API key and its tenant in the keychain profile. The other
+// SafeDep tools read the same profile.
 func Login(o Options, apiKey, tenant string) (string, error) {
 	profile := cloud.ResolveProfile(o.Profile)
 	st, err := openStore(o, profile)
@@ -33,7 +33,7 @@ func Logout(o Options) (string, error) {
 }
 
 // openStore opens the keychain that cloud.key_storage in the user cloud
-// file selects, so that vet saves the key where the SafeDep CLI and pmg
+// file selects, so that vet saves the key where the other SafeDep tools
 // read it.
 func openStore(o Options, profile string) (cloud.CredentialStore, error) {
 	st, err := cloud.NewKeychainCredentialStore(o.keychainOptions(profile)...)
@@ -62,16 +62,15 @@ type Status struct {
 	// KeyHint is the last 4 characters of the API key, for the table only.
 	KeyHint string `json:"-"`
 	// Token is the control plane credential: its source, or "".
-	Token      string   `json:"token_source,omitempty"`
-	SharedWith []string `json:"shared_with"`
-	Warning    string   `json:"warning,omitempty"`
+	Token   string `json:"token_source,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
 
 // StatusOf reads the credentials of the profile from the environment and
 // the keychain. A half credential is the same error as in a scan.
 func StatusOf(o Options) (*Status, error) {
 	profile := cloud.ResolveProfile(o.Profile)
-	st := &Status{Profile: profile, ProfileSource: profileSource(o.Profile), SharedWith: sharedWith(profile)}
+	st := &Status{Profile: profile, ProfileSource: profileSource(o.Profile)}
 	res, err := Resolve(o)
 	if err != nil {
 		return nil, err
@@ -122,11 +121,4 @@ func profileSource(explicit string) string {
 		return "SAFEDEP_PROFILE"
 	}
 	return "default"
-}
-
-func sharedWith(profile string) []string {
-	if profile == cloud.DefaultProfile {
-		return []string{"safedep cli", "pmg"}
-	}
-	return []string{"safedep cli"}
 }

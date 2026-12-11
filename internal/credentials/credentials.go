@@ -1,5 +1,5 @@
 // Package credentials resolves the SafeDep Cloud credentials of a run
-// through dry/cloud, which pmg and the safedep cli share. vet works with no
+// through dry/cloud, which every SafeDep tool shares. vet works with no
 // credentials: anonymous use is the default (decisions D11).
 package credentials
 
@@ -27,8 +27,8 @@ const HelpIncomplete = "Set both SAFEDEP_API_KEY and SAFEDEP_TENANT_ID, or neith
 const CodeUserCloudFile = "credentials_user_cloud_file_invalid"
 
 // HelpUserCloudFile tells the user how to fix the user cloud file.
-const HelpUserCloudFile = "The SafeDep CLI writes the user cloud file. Set cloud.key_storage in it to keychain or file, " +
-	"or remove the file. A newer SafeDep CLI can write a key_storage value that this vet does not know. " +
+const HelpUserCloudFile = "Set cloud.key_storage in the user cloud file to keychain or file, " +
+	"or remove the file. The file can hold a key_storage value of a newer release that this vet does not know. " +
 	"Each scan then stops until you update vet or set SAFEDEP_API_KEY and SAFEDEP_TENANT_ID in the environment."
 
 // CodeKeyFile is the error code of a plaintext key file that vet cannot
@@ -36,7 +36,7 @@ const HelpUserCloudFile = "The SafeDep CLI writes the user cloud file. Set cloud
 const CodeKeyFile = "credentials_key_file_invalid"
 
 // HelpKeyFile tells the user how to fix the plaintext key file.
-const HelpKeyFile = "Remove the plaintext key file of the SafeDep CLI (safedep/creds.json in the user state directory), " +
+const HelpKeyFile = "Remove the shared plaintext key file (safedep/creds.json in the user state directory), " +
 	"then run vet auth login to save the key again."
 
 // userCloudFileError names the user cloud file and its path when err
@@ -71,7 +71,7 @@ func userCloudFileDetail(err error) string {
 // user cloud file says that the key is in it. Without this error, vet runs
 // anonymously with a warning and exits 0, and the audit sends nothing.
 func keyFileError(err error) error {
-	msg := fmt.Sprintf("vet cannot read the SafeDep key, because cloud.key_storage is file and the plaintext key file of the SafeDep CLI is not valid. The error is: %v", err)
+	msg := fmt.Sprintf("vet cannot read the SafeDep key, because cloud.key_storage is file and the shared plaintext key file is not valid. The error is: %v", err)
 	return usefulerror.NewUsefulError().
 		Wrap(err).
 		WithCode(CodeKeyFile).
@@ -81,7 +81,7 @@ func keyFileError(err error) error {
 }
 
 // keyStorageIsFile reports whether the user cloud file keeps the key in the
-// plaintext file of the SafeDep CLI.
+// shared plaintext key file.
 func keyStorageIsFile() bool {
 	storage, err := cloud.ReadKeyStorage()
 	return err == nil && storage == cloud.KeyStorageFile
@@ -188,13 +188,12 @@ type Options struct {
 	// KeychainOptions pass through to the dry/cloud resolver.
 	KeychainOptions []cloud.KeychainOption
 	// Fallback is cloud.insecure_keychain_fallback. With cloud.key_storage
-	// "keychain" in the user cloud file, it lets vet use the plaintext file
-	// of the SafeDep CLI when the machine has no OS keychain. With "file",
-	// vet uses only that file, and Fallback has no effect.
+	// "keychain" in the user cloud file, it lets vet use the shared plaintext
+	// key file when the machine has no OS keychain. With "file", vet uses
+	// only that file, and Fallback has no effect.
 	Fallback bool
-	// File is cloud.keychain_file. It replaces the OS keychain and the
-	// plaintext file of the SafeDep CLI, and vet then does not read the user
-	// cloud file.
+	// File is cloud.keychain_file. It replaces the OS keychain and the shared
+	// plaintext key file, and vet then does not read the user cloud file.
 	File string
 }
 
@@ -220,9 +219,9 @@ func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
 // with a workload identity selects the workload identity exchange. No
 // credentials is not an error: the run is anonymous.
 //
-// cloud.key_storage in the user cloud file of the SafeDep CLI says where
-// the keychain profile is: in the OS keychain, or in the plaintext file of
-// the SafeDep CLI. A user cloud file that vet cannot read is an error.
+// cloud.key_storage in the user cloud file says where the keychain profile
+// is: in the OS keychain, or in the shared plaintext key file. A user cloud
+// file that vet cannot read is an error.
 func Resolve(opts Options) (*Result, error) {
 	profile := cloud.ResolveProfile(opts.Profile)
 	res := &Result{Profile: profile}
