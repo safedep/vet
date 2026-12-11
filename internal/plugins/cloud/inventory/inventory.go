@@ -40,7 +40,9 @@ const Name = "cloud-inventory"
 // endpointMachineID is the endpoint machine id when the endpoint id can
 // change between two runs on one state directory: under a workload
 // credential, where the endpoint follows the repository, and for an id
-// from SAFEDEP_ENDPOINT_ID, a CI runner or a Kubernetes workload. The
+// from SAFEDEP_ENDPOINT_ID, cloud.endpoint_id of the user cloud file, a CI
+// runner or a Kubernetes workload. An id moves between the variable and the
+// file with no change of the log, because the log name comes from the id. The
 // client sends the waiting events with the endpoint of the run, so each
 // such endpoint needs its own log. It is empty for the plugin option and
 // the machine id. These keep the name without the machine id, so that a
