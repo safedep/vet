@@ -1,5 +1,5 @@
 // Package auth holds the "vet auth" commands. vet shares its credentials
-// with pmg and the safedep cli through the dry/cloud keychain profiles.
+// with the other SafeDep tools through the dry/cloud keychain profiles.
 package auth
 
 import (
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,10 +26,10 @@ func New(a *app.App) *cobra.Command {
 		Long: `vet works with no credentials, on the community endpoints. With an API key,
 vet uses the API endpoints of your tenant. vet reads SAFEDEP_API_KEY and
 SAFEDEP_TENANT_ID first, then the keychain profile of --profile, else
-SAFEDEP_PROFILE, else "default". pmg and the safedep cli share the same
-profiles. cloud.key_storage in the user cloud file of the safedep cli
-says whether the profiles are in the OS keychain or in its plaintext
-file. In a CI job with a workload identity, such as a GitHub Actions
+SAFEDEP_PROFILE, else "default". The other SafeDep tools share the same
+profiles. cloud.key_storage in the user cloud file says whether the
+profiles are in the OS keychain or in the shared plaintext key file. In
+a CI job with a workload identity, such as a GitHub Actions
 job with the permission id-token: write, SAFEDEP_TENANT_ID alone is
 enough. vet exchanges the identity of the job for a short-lived
 credential.`,
@@ -58,9 +57,9 @@ func newLogin(a *app.App) *cobra.Command {
 		Short: "Save an API key in the keychain profile",
 		Long: `Save a SafeDep API key and its tenant in the keychain profile. vet asks for
 both, or reads the key from stdin with --api-key-stdin and the tenant from
---tenant, for a script. pmg and the safedep cli read the same profile.
+--tenant, for a script. The other SafeDep tools read the same profile.
 On a machine with no OS keychain, --insecure-keychain-fallback stores the
-credentials in a plaintext file, as the safedep cli does.`,
+credentials in the shared plaintext key file.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			o, err := options(a, fallback)
@@ -83,7 +82,7 @@ credentials in a plaintext file, as the safedep cli does.`,
 			if err != nil {
 				return err
 			}
-			tui.Success("Signed in to %s on profile %q. %s use this profile too.", strings.TrimSpace(tenant), profile, shared(profile))
+			tui.Success("Signed in to %s on profile %q. %s", strings.TrimSpace(tenant), profile, sharedProfile)
 			return nil
 		},
 	}
@@ -175,17 +174,16 @@ func statusRows(st *credentials.Status) printer.Rows {
 	return rows
 }
 
-// statusHint says how to save a key when there is none, and which tools
-// read the same profile.
+// sharedProfile says that the profile is not only for vet.
+const sharedProfile = "The other SafeDep tools read the same profile."
+
+// statusHint says how to save a key when there is none, and that the other
+// SafeDep tools read the same profile.
 func statusHint(st *credentials.Status) string {
-	shared := "The safedep CLI reads the same profile."
-	if slices.Contains(st.SharedWith, "pmg") {
-		shared = "pmg and the safedep CLI read the same profile."
-	}
 	if st.APIKey == "" {
-		return "vet auth login saves an API key. " + shared
+		return "vet auth login saves an API key. " + sharedProfile
 	}
-	return shared
+	return sharedProfile
 }
 
 func newLogout(a *app.App) *cobra.Command {
@@ -193,7 +191,7 @@ func newLogout(a *app.App) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "logout",
 		Short: "Delete the credentials of the keychain profile",
-		Long: `Delete every credential of the keychain profile. pmg and the safedep cli
+		Long: `Delete every credential of the keychain profile. The other SafeDep tools
 use the same profile, so they sign out too. The SAFEDEP_API_KEY and
 SAFEDEP_TENANT_ID variables still apply.`,
 		Args: cobra.NoArgs,
@@ -206,7 +204,7 @@ SAFEDEP_TENANT_ID variables still apply.`,
 			if err != nil {
 				return err
 			}
-			tui.Success("Signed out of profile %q. %s use this profile too.", profile, shared(profile))
+			tui.Success("Signed out of profile %q. The other SafeDep tools that read it are signed out too.", profile)
 			if _, ok := a.LookupEnv("SAFEDEP_API_KEY"); ok {
 				tui.Warning("SAFEDEP_API_KEY is set, so vet still uses it.")
 			}
@@ -215,11 +213,4 @@ SAFEDEP_TENANT_ID variables still apply.`,
 	}
 	c.Flags().BoolVar(&fallback, "insecure-keychain-fallback", false, "Use a plaintext file when the machine has no OS keychain")
 	return c
-}
-
-func shared(profile string) string {
-	if profile == "default" {
-		return "pmg and the safedep cli"
-	}
-	return "The safedep cli can"
 }

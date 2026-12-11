@@ -1,8 +1,8 @@
 # With cloud.key_storage: file in the user cloud file, vet auth login saves
-# the key in the plaintext file of the SafeDep CLI, and vet auth logout
-# removes it. pmg and the SafeDep CLI then read the same key. The archive
-# puts the user cloud file in the config folder of each OS. An empty
-# cloud.keychain_file lets vet use the files of the SafeDep CLI.
+# the key in the shared plaintext key file, and vet auth logout removes it.
+# The other SafeDep tools then read the same key. The archive puts the user
+# cloud file in the config folder of each OS. An empty cloud.keychain_file
+# lets vet use the shared files.
 env VET_CLOUD_KEYCHAIN_FILE=
 stdin key.txt
 exec vet auth login --api-key-stdin --tenant acme.safedep.io

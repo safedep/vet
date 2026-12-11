@@ -1,5 +1,5 @@
 # vet endpoint audit sends the inventory with the key that vet auth login
-# or the SafeDep CLI saved. The harness keeps the keychain profile in
+# or another SafeDep tool saved. The harness keeps the keychain profile in
 # cloud.keychain_file, in place of the OS keychain.
 stdin key.txt
 exec vet auth login --api-key-stdin --tenant acme.safedep.io
@@ -9,11 +9,11 @@ stub calls endpointsync 1
 stub events
 stdout -count=1 'tenant=acme\.safedep\.io endpoint=ci-runner-1 .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
 
-# With no OS keychain, the SafeDep CLI saves the key in its plaintext file
-# and writes cloud.key_storage: file in the user cloud file. vet finds the
-# key there with no setting of its own. The archive puts the user cloud
-# file in the config folder of each OS. An empty cloud.keychain_file lets
-# vet read the files of the SafeDep CLI.
+# With no OS keychain, the shared key is in the shared plaintext key file,
+# and the user cloud file says cloud.key_storage: file. vet finds the key
+# there with no setting of its own. The archive puts the user cloud file in
+# the config folder of each OS. An empty cloud.keychain_file lets vet read
+# the shared files.
 env VET_CLOUD_KEYCHAIN_FILE=
 exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
 ! stderr 'vet auth login'

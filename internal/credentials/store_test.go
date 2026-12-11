@@ -52,10 +52,9 @@ func TestLoginStatusLogout(t *testing.T) {
 		name    string
 		profile string
 		source  string
-		shared  []string
 	}{
-		{"default profile", "", "default", []string{"safedep cli", "pmg"}},
-		{"named profile", "work", "flag or config", []string{"safedep cli"}},
+		{"default profile", "", "default"},
+		{"named profile", "work", "flag or config"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -76,7 +75,6 @@ func TestLoginStatusLogout(t *testing.T) {
 			assert.Equal(t, "acme.safedep.io", st.Tenant)
 			assert.Equal(t, "keychain", st.APIKey)
 			assert.Equal(t, "9876", st.KeyHint)
-			assert.Equal(t, tc.shared, st.SharedWith)
 
 			_, err = Logout(o)
 			require.NoError(t, err)

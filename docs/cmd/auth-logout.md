@@ -10,13 +10,13 @@ vet auth logout [--insecure-keychain-fallback] [--profile NAME]
 
 ## Description
 
-`vet auth logout` deletes the API key, the tenant and the token of the profile. pmg and the safedep
-cli read the same profile, so they sign out too. vet tells you which tools share the profile.
+`vet auth logout` deletes the API key, the tenant and the token of the profile. The other SafeDep
+tools read the same profile, so they sign out too, and vet says so.
 
 `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID` still apply after a logout. vet warns when
 `SAFEDEP_API_KEY` is set.
 
-vet deletes the profile in the OS keychain or in the plaintext file of the SafeDep CLI, as
+vet deletes the profile in the OS keychain or in the shared plaintext key file, as
 `cloud.key_storage` in the user cloud file says. See
 [where vet keeps the key](auth-login.md#where-vet-keeps-the-key).
 
