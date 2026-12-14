@@ -345,8 +345,9 @@ func include(root string, files fileUses) (out, controlOnly []string) {
 // roots returns the folders of installed packages of the machine: those of
 // each home directory, those that the variables of the process and the
 // commands on PATH name, and with --all-users those of the machine. With
-// --all-users, a global npm folder in a machine-wide npm folder gets the
-// fence of the machine-wide folder.
+// --all-users, a folder in the home of another user gets the fence of the
+// home, and a global npm folder in a machine-wide npm folder gets the fence
+// of the machine-wide folder.
 func (s *Source) roots(homes []string) []packageRoot {
 	var out []packageRoot
 	for _, h := range s.userHomes(homes) {
@@ -359,6 +360,7 @@ func (s *Source) roots(homes []string) []packageRoot {
 		machine = s.sys.machineRoots()
 	}
 	out = dedupe(append(out, machine...))
+	fenceHomes(out, s.userHomes(homes))
 	fenceMachineFolders(out, machine, s.sys.trusted)
 	return out
 }

@@ -48,39 +48,40 @@ packages as installed packages of the project folder.
 | With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/usr/local/lib/python3*/site-packages`, `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
 | With `--all-users`, machine-wide gems | `endpoint/gem-system` | Linux `/var/lib/gems/*`, macOS `/opt/homebrew/lib/ruby/gems/*` |
 
-The variables of the process apply to the user that runs vet. With `--all-users`, vet reads the
-folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and, on
-Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives no
-folder. vet reads a folder of another user only when its real path is in the home directory of that
-user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
-another user. vet reads each file of a folder in the home of another user, the `.npmrc` of the user,
-each file of the home that the inventory scanners read, such as an MCP config, an agent skill, an
-IDE extension manifest or a Neovim plugin, and each file of the home that the engine and the
-controls read, such as an npm entry script or `.vscode/tasks.json`, through the home directory of
-the user: a link that stays in the home works, and a link out of it gives nothing, also when the
-user makes the link after vet found the file. The fence also applies when `--projects` names a
-folder of the home by a link from outside it. A file that the engine reads and that the fence
-refuses gives an `extract_failed` diagnostic, and the audit reads the other files. An `.npmrc` of
-another user that the fence refuses gives no prefix and a log warning, not a diagnostic. A
-machine-wide npm folder that the `.npmrc` or a link of another user names is not in the home. vet
-reads it by its real path. Root does not always own a machine-wide npm folder: on Intel macOS,
-Homebrew gives `/usr/local/lib` to a user. With `--all-users`, vet reads a machine-wide npm folder
-of the table above, and each global npm folder in one, with no fence when only root can change it:
-root owns the folder and each folder above it, up to `/`, and none of them has a group or world
-write bit. A link of root out of such a folder works, as the link of Debian from
-`/usr/lib/node_modules/npm` to `/usr/share/nodejs/npm`. vet reads each other machine-wide npm folder
-through a fence of the folder. vet opens the deepest folder above it that only root can change, and
-then each folder down to the npm folder, and refuses a link on the way. So a user who swaps the
-folder, or a folder above it, for a link gets nothing read, also after vet found the folder. The
-fence covers the packages and the npm entry scripts of the folder: a link that stays in the folder
-works, and a link out of it gives nothing. A package of `npm link` links out of the folder, so it
-gives no package and a log warning, and the audit reads the other packages. Windows has no owner uid
-that vet checks, so on Windows vet reads each machine-wide npm folder through a fence of its real
-path. An audit without `--all-users` reads a machine-wide npm folder that `PATH` names as a folder
-of the user that runs vet. Known gap: vet reads the machine-wide pip and gem folders with no fence.
-The folders of the user that runs vet follow each link. vet reads an `.npmrc` or a `package.json`
-only when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A
-folder name with a glob character, such as `a[b]`, is a plain name.
+The variables of the process apply to the user that runs vet. With `--all-users`, a folder that a
+variable of the process or a command on `PATH` names in the home of another user goes through the
+fence of that home, as the folders of the home do. With `--all-users`, vet reads the folders of each
+home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and, on Windows,
+`${APPDATA}` name the folders of that user, and a prefix with another variable gives no folder. vet
+reads a folder of another user only when its real path is in the home directory of that user or is a
+machine-wide npm folder, so a link or a prefix cannot make root read a folder of another user. vet
+reads each file of a folder in the home of another user, the `.npmrc` of the user, each file of the
+home that the inventory scanners read, such as an MCP config, an agent skill, an IDE extension
+manifest or a Neovim plugin, and each file of the home that the engine and the controls read, such
+as an npm entry script or `.vscode/tasks.json`, through the home directory of the user: a link that
+stays in the home works, and a link out of it gives nothing, also when the user makes the link after
+vet found the file. The fence also applies when `--projects` names a folder of the home by a link
+from outside it. A file that the engine reads and that the fence refuses gives an `extract_failed`
+diagnostic, and the audit reads the other files. An `.npmrc` of another user that the fence refuses
+gives no prefix and a log warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or
+a link of another user names is not in the home. vet reads it by its real path. Root does not always
+own a machine-wide npm folder: on Intel macOS, Homebrew gives `/usr/local/lib` to a user. With
+`--all-users`, vet reads a machine-wide npm folder of the table above, and each global npm folder in
+one, with no fence when only root can change it: root owns the folder and each folder above it, up
+to `/`, and none of them has a group or world write bit. A link of root out of such a folder works,
+as the link of Debian from `/usr/lib/node_modules/npm` to `/usr/share/nodejs/npm`. vet reads each
+other machine-wide npm folder through a fence of the folder. vet opens the deepest folder above it
+that only root can change, and then each folder down to the npm folder, and refuses a link on the
+way. So a user who swaps the folder, or a folder above it, for a link gets nothing read, also after
+vet found the folder. The fence covers the packages and the npm entry scripts of the folder: a link
+that stays in the folder works, and a link out of it gives nothing. A package of `npm link` links
+out of the folder, so it gives no package and a log warning, and the audit reads the other packages.
+Windows has no owner uid that vet checks, so on Windows vet reads each machine-wide npm folder
+through a fence of its real path. An audit without `--all-users` reads a machine-wide npm folder
+that `PATH` names as a folder of the user that runs vet. Known gap: vet reads the machine-wide pip
+and gem folders with no fence. The folders of the user that runs vet follow each link. vet reads an
+`.npmrc` or a `package.json` only when it is a regular file of at most 1 MiB, and gives an extractor
+only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
 `/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does

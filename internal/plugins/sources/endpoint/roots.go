@@ -224,6 +224,29 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 	return kept
 }
 
+// fenceHomes fences each folder with no fence whose real path is in the
+// home of another user to that home. The environment of root or a command
+// on the PATH of root can name such a folder, as homeRoots finds the
+// folders of the home itself. vet names the folder by its real path under
+// the home, so the engine also reads it through the fence of the home.
+func fenceHomes(roots []packageRoot, homes []userHome) {
+	for i, r := range roots {
+		if !r.fence.none() {
+			continue
+		}
+		real := realPath(r.path)
+		for _, h := range homes {
+			if h.current {
+				continue
+			}
+			if rel, ok := relUnder(realPath(h.path), real); ok {
+				roots[i].path, roots[i].fence = filepath.Join(h.path, rel), homeFence(h.path)
+				break
+			}
+		}
+	}
+}
+
 // fenceMachineFolders fences each global npm folder in a machine-wide npm
 // folder that a user can change to that machine-wide folder, and reads it
 // by its real path. Root does not always own such a folder: on Intel macOS,

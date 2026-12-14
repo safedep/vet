@@ -1297,6 +1297,46 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 	}
 }
 
+// TestAuditAllUsersFencesAFolderOfTheEnvironmentInAnotherHome reads a
+// folder that the environment of root names in the home of another user
+// through the fence of that home. The audit of the current user follows
+// each link, as before.
+func TestAuditAllUsersFencesAFolderOfTheEnvironmentInAnotherHome(t *testing.T) {
+	cases := []struct {
+		name string
+		vars func(prefix string) map[string]string
+	}{
+		{"PATH", func(prefix string) map[string]string { return map[string]string{"PATH": filepath.Join(prefix, "bin")} }},
+		{"NPM_CONFIG_PREFIX", func(prefix string) map[string]string { return map[string]string{"NPM_CONFIG_PREFIX": prefix} }},
+	}
+	for _, tc := range cases {
+		for _, allUsers := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/all users %v", tc.name, allUsers), func(t *testing.T) {
+				sys, _, alice, private := otherUser(t)
+				write(t, filepath.Join(private, "pkg", "package.json"), `{"name": "secret", "version": "1.0.0"}`)
+				write(t, filepath.Join(private, "secret.js"), "secret")
+				prefix := filepath.Join(alice, "custom")
+				npm := filepath.Join(prefix, "lib", "node_modules")
+				write(t, filepath.Join(prefix, "bin", "node"), "ELF")
+				write(t, filepath.Join(npm, "mine", "package.json"), `{"name": "mine", "version": "1.0.0"}`)
+				require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(npm, "linked")))
+				cli := filepath.Join(npm, "npm", "lib", "cli.js")
+				require.NoError(t, os.MkdirAll(filepath.Dir(cli), 0o700))
+				require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), cli))
+				sys.Getenv = envOf(tc.vars(prefix))
+
+				a := artifactOf(t, New(Options{AllUsers: allUsers}, sys))
+				got := manifestPackages(a, npm)
+				assert.Contains(t, got, "mine", "a link inside the home works")
+				assert.Equal(t, !allUsers, slices.Contains(got, "secret"), "a package folder that links out of the home")
+				rel, err := filepath.Rel(a.Path, cli)
+				require.NoError(t, err)
+				assert.Equal(t, !allUsers, slices.Contains(a.Include, filepath.ToSlash(rel)), "an entry script that links out of the home")
+			})
+		}
+	}
+}
+
 // TestAuditAllUsersFencesAMovedMachineFolder keeps the reads of a
 // machine-wide npm folder that a user can change in the folder, also when
 // the user swaps the folder, or a folder above it, for a link to a private
