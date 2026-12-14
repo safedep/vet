@@ -1409,6 +1409,29 @@ func TestAuditAllUsersReadsATrustedMachineFolderWithNoFence(t *testing.T) {
 	assert.Equal(t, "cli", string(data))
 }
 
+// TestAuditAllUsersCapsTheInventoryFilesOfAnotherUser gives nothing for an
+// inventory file of another user over the cap, as for a file that vet
+// cannot read. The current user reads the file whole.
+func TestAuditAllUsersCapsTheInventoryFilesOfAnotherUser(t *testing.T) {
+	old := maxInventoryFile
+	maxInventoryFile = 64
+	t.Cleanup(func() { maxInventoryFile = old })
+	sys, root, alice, _ := otherUser(t)
+	sys.Scanners = func() ([]inventory.Scanner, error) { return scanners.Build([]string{scanners.KindAITool}) }
+	large := `{"mcpServers": {"large": {"command": "x"}}}` + strings.Repeat(" ", 64)
+	for _, home := range []string{root, alice} {
+		write(t, filepath.Join(home, ".cursor", "mcp.json"), large)
+	}
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	owners := map[string]bool{}
+	for _, it := range a.Inventory {
+		if it.Name == "large" {
+			owners[it.User.Name] = true
+		}
+	}
+	assert.Equal(t, map[string]bool{filepath.Base(root): true}, owners)
+}
+
 // TestAuditProjectsSkipsAMachineFolderThatItStartsIn reads a machine
 // package folder once, as an endpoint manifest, when --projects names it.
 // With the machine packages off, the walk reads it.

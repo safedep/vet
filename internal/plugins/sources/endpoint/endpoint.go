@@ -265,8 +265,15 @@ func (s *Source) homes() ([]string, error) {
 	return homes, nil
 }
 
+// maxInventoryFile caps each file that the inventory scanners read in the
+// home of another user, so a large or sparse file of a user cannot fill
+// the memory of root. A real ~/.claude.json can hold several MiB of project
+// history. It is a variable for the tests.
+var maxInventoryFile int64 = 32 << 20
+
 // inventory runs the inventory scanners on the home h. The scanners read
-// the home of another user through the fence of the home.
+// the home of another user through the fence of the home, with a size cap
+// on each file. A file over the cap is a file that vet cannot read.
 func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, error) {
 	scs, err := s.sys.Scanners()
 	if err != nil {
@@ -274,7 +281,7 @@ func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, 
 	}
 	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}}
 	if !h.current {
-		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path))
+		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path).withLimit(maxInventoryFile))
 	}
 	var out []*inventory.Item
 	for _, sc := range scs {

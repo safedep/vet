@@ -81,7 +81,9 @@ through a fence of its real path. An audit without `--all-users` reads a machine
 that `PATH` names as a folder of the user that runs vet. Known gap: vet reads the machine-wide pip
 and gem folders with no fence. The folders of the user that runs vet follow each link. vet reads an
 `.npmrc` or a `package.json` only when it is a regular file of at most 1 MiB, and gives an extractor
-only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
+only a regular file. The inventory scanners read a file of another user only when it is a regular
+file of at most 32 MiB, so a large file of a user cannot fill the memory of root. A folder name with
+a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
 `/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does
