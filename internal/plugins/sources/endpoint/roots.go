@@ -80,6 +80,10 @@ type packageRoot struct {
 	// zero fence reads with no fence. vet reads a fenced folder through
 	// os.Root, so no link takes a read out of the fence.
 	fence fence
+	// machine marks a global npm folder in a machine-wide npm folder of the
+	// catalogue. It keeps the rule of the machine-wide folder, also when
+	// its real path is in the home of another user.
+	machine bool
 }
 
 // osSet is the operating systems that a folder pattern applies to.
@@ -231,7 +235,7 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 // the home, so the engine also reads it through the fence of the home.
 func fenceHomes(roots []packageRoot, homes []userHome) {
 	for i, r := range roots {
-		if !r.fence.none() {
+		if !r.fence.none() || r.machine {
 			continue
 		}
 		real := realPath(r.path)
@@ -255,6 +259,9 @@ func fenceHomes(roots []packageRoot, homes []userHome) {
 // machine-wide folders. trusted reports a folder that only root can change.
 // Such a folder needs no fence, so a link of root out of it works, as the
 // link of Debian from /usr/lib/node_modules/npm to /usr/share/nodejs/npm.
+// A link of a user can move a machine-wide folder into the home of another
+// user. The folder still gets the rule of a machine-wide folder, so vet does
+// not read the packages of that home as machine-wide packages.
 func fenceMachineFolders(roots, machine []packageRoot, trusted func(string) bool) {
 	type folder struct {
 		real  string
@@ -278,7 +285,7 @@ func fenceMachineFolders(roots, machine []packageRoot, trusted func(string) bool
 		real := realPath(r.path)
 		for _, f := range folders {
 			if _, ok := relUnder(f.real, real); ok {
-				roots[i].path, roots[i].fence = real, f.fence
+				roots[i].path, roots[i].fence, roots[i].machine = real, f.fence, true
 				break
 			}
 		}

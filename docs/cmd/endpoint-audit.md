@@ -72,18 +72,20 @@ to `/`, and none of them has a group or world write bit. A link of root out of s
 as the link of Debian from `/usr/lib/node_modules/npm` to `/usr/share/nodejs/npm`. vet reads each
 other machine-wide npm folder through a fence of the folder. vet opens the deepest folder above it
 that only root can change, and then each folder down to the npm folder, and refuses a link on the
-way. So a user who swaps the folder, or a folder above it, for a link gets nothing read, also after
-vet found the folder. The fence covers the packages and the npm entry scripts of the folder: a link
-that stays in the folder works, and a link out of it gives nothing. A package of `npm link` links
-out of the folder, so it gives no package and a log warning, and the audit reads the other packages.
-Windows has no owner uid that vet checks, so on Windows vet reads each machine-wide npm folder
-through a fence of its real path. An audit without `--all-users` reads a machine-wide npm folder
-that `PATH` names as a folder of the user that runs vet. Known gap: vet reads the machine-wide pip
-and gem folders with no fence. The folders of the user that runs vet follow each link. vet reads an
-`.npmrc` or a `package.json` only when it is a regular file of at most 1 MiB, and gives an extractor
-only a regular file. The inventory scanners read a file of another user only when it is a regular
-file of at most 32 MiB, so a large file of a user cannot fill the memory of root. A folder name with
-a glob character, such as `a[b]`, is a plain name.
+way. vet follows each link and each `..` of the path in order, as the kernel does, when it checks
+who can change a folder. A machine-wide npm folder keeps this rule also when a link puts it in the
+home of a user. So a user who swaps the folder, or a folder above it, for a link gets nothing read,
+also after vet found the folder. The fence covers the packages and the npm entry scripts of the
+folder: a link that stays in the folder works, and a link out of it gives nothing. A package of
+`npm link` links out of the folder, so it gives no package and a log warning, and the audit reads
+the other packages. Windows has no owner uid that vet checks, so on Windows vet reads each
+machine-wide npm folder through a fence of its real path. An audit without `--all-users` reads a
+machine-wide npm folder that `PATH` names as a folder of the user that runs vet. Known gap: vet
+reads the machine-wide pip and gem folders with no fence. The folders of the user that runs vet
+follow each link. vet reads an `.npmrc` or a `package.json` only when it is a regular file of at
+most 1 MiB, and gives an extractor only a regular file. The inventory scanners read a file of
+another user only when it is a regular file of at most 32 MiB, so a large file of a user cannot fill
+the memory of root. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
 `/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does

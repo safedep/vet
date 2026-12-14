@@ -1560,6 +1560,27 @@ func TestAuditAllUsersFencesAMovedMachineFolder(t *testing.T) {
 	}
 }
 
+// TestAuditAllUsersKeepsTheRuleOfAMachineFolderThatLinksIntoAHome reads a
+// machine-wide npm folder that a user links into the home of another user
+// with the rule of a machine-wide folder, not as a folder of that home. The
+// folder is not trusted, so its fence refuses the link and gives nothing.
+func TestAuditAllUsersKeepsTheRuleOfAMachineFolderThatLinksIntoAHome(t *testing.T) {
+	sys, _, alice, _ := otherUser(t)
+	target := filepath.Join(alice, "x", "node_modules")
+	write(t, filepath.Join(target, "alice-pkg", "package.json"), `{"name": "alice-pkg", "version": "1.0.0"}`)
+	npm := filepath.Join(realPath(t.TempDir()), "lib", "node_modules")
+	require.NoError(t, os.MkdirAll(filepath.Dir(npm), 0o700))
+	require.NoError(t, os.Symlink(target, npm))
+	sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: npm}} }
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	for _, m := range a.Manifests {
+		for _, p := range m.Packages {
+			assert.NotEqual(t, "alice-pkg", p.ID.RawName(), "%s reads a package of the home of alice as a machine package", m.Path)
+		}
+	}
+}
+
 // TestAuditAllUsersReadsATrustedMachineFolderWithNoFence follows each link
 // of a machine-wide npm folder that only root can change, as the link of
 // Debian from /usr/lib/node_modules/npm to /usr/share/nodejs/npm.

@@ -373,8 +373,8 @@ func (s *Source) roots(homes []string) []packageRoot {
 		machine = s.sys.machineRoots()
 	}
 	out = dedupe(append(out, machine...))
-	fenceHomes(out, s.userHomes(homes))
 	fenceMachineFolders(out, machine, s.sys.trusted)
+	fenceHomes(out, s.userHomes(homes))
 	return out
 }
 
