@@ -866,7 +866,7 @@ func (w *projectWalk) addLinkedManifest(p string) {
 // package that is deeper, such as one in pkg/dist/node_modules or in the
 // node_modules of a global package.
 func (w *projectWalk) readsAtItsPath(real string) bool {
-	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && !w.inMachineFolder(real) && walkSelects(filepath.ToSlash(rel)) {
+	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && !w.inMachineFolder(real) && walkSelects(w.real, filepath.ToSlash(rel)) {
 		return true
 	}
 	for _, dir := range w.globalNPM {
@@ -878,17 +878,20 @@ func (w *projectWalk) readsAtItsPath(real string) bool {
 }
 
 // walkSelects reports a package folder, by its path with "/" from the
-// --projects folder, that the walk reads as an installed npm package. No
-// folder above the first node_modules is a folder that the walk skips, and
-// npmFolder selects each folder below it.
-func walkSelects(rel string) bool {
+// --projects folder root, that the walk reads as an installed npm package.
+// No folder above the first node_modules is a folder that the walk skips,
+// and npmFolder selects each folder below it. The walk enters a skipped
+// name that holds a git repository, as enter does.
+func walkSelects(root, rel string) bool {
 	parts := strings.Split(rel, "/")
 	first := slices.Index(parts, "node_modules")
 	if first < 0 || first == len(parts)-1 {
 		return false
 	}
+	dir := root
 	for _, part := range parts[:first] {
-		if projectSkipDirs[part] || installFolders[part] {
+		dir = filepath.Join(dir, part)
+		if installFolders[part] || (projectSkipDirs[part] && !repository(dir)) {
 			return false
 		}
 	}

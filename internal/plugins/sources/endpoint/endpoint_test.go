@@ -630,6 +630,56 @@ func TestAuditProjectsReadsALinkedPackageInAMachineFolderUnderTheProject(t *test
 	assert.Contains(t, includeUnder(t, a, home), "code/app/node_modules/dep/package.json")
 }
 
+// TestAuditProjectsSkipsALinkedScopePackageInAGoModuleCache gives no record
+// for a package of a linked scope that resolves into the Go module cache,
+// and keeps the record of a package of the same scope out of the cache.
+func TestAuditProjectsSkipsALinkedScopePackageInAGoModuleCache(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	cached := filepath.Join(home, "modcache", "example.org", "demo@v1.2.0", "node_modules", "ui")
+	write(t, filepath.Join(cached, "package.json"), `{"name": "@acme/ui", "version": "1.0.0"}`)
+	scope := filepath.Join(home, "shared", "acme")
+	write(t, filepath.Join(scope, "kit", "package.json"), `{"name": "@acme/kit", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(cached, filepath.Join(scope, "ui")))
+	modules := filepath.Join(home, "code", "app", "node_modules")
+	require.NoError(t, os.MkdirAll(modules, 0o700))
+	require.NoError(t, os.Symlink(scope, filepath.Join(modules, "@acme")))
+	sys := fakeSystem(home)
+	sys.Getenv = func(name string) string {
+		if name == "GOMODCACHE" {
+			return filepath.Join(home, "modcache")
+		}
+		return ""
+	}
+
+	a := artifactOf(t, New(Options{Projects: []string{filepath.Join(home, "code")}, Packages: model.PackagesInstalled}, sys))
+	got := includeUnder(t, a, filepath.Join(home, "code"))
+	assert.Contains(t, got, "app/node_modules/@acme/kit/package.json")
+	assert.NotContains(t, got, "app/node_modules/@acme/ui/package.json", "a package in the module cache gives no record")
+}
+
+// TestAuditProjectsGivesOneRecordForALinkIntoARepositoryWithASkippedName
+// reads a package in a git repository named target at its own path, as the
+// walk enters such a repository, and gives the link to it no second record.
+func TestAuditProjectsGivesOneRecordForALinkIntoARepositoryWithASkippedName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	code := t.TempDir()
+	foo := filepath.Join(code, "target", "app", "node_modules", "foo")
+	write(t, filepath.Join(foo, "package.json"), `{"name": "foo", "version": "1.0.0"}`)
+	write(t, filepath.Join(code, "target", ".git", "HEAD"), "ref: refs/heads/main\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(code, "node_modules"), 0o700))
+	require.NoError(t, os.Symlink(foo, filepath.Join(code, "node_modules", "foo")))
+
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(machineHome(t, "review"))))
+	got := includeUnder(t, a, code)
+	assert.Contains(t, got, "target/app/node_modules/foo/package.json")
+	assert.NotContains(t, got, "node_modules/foo/package.json", "the link gives no second record")
+}
+
 // TestAuditAllUsersFencesAWorkspaceLinkIntoAnotherHome reads a workspace
 // that a --projects folder out of each home links to in the home of another
 // user through the fence of that home. A file that the user swaps for a
