@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -653,22 +654,45 @@ func TestOtherVolumeDiagnostic(t *testing.T) {
 	assert.Contains(t, d.Message, "does not check its npm entry scripts")
 }
 
+// npmLayouts are the OS values whose npm prefix layout a test selects:
+// PREFIX/lib/node_modules, and PREFIX\node_modules on Windows. Each test
+// runs on each OS with both layouts.
+var npmLayouts = []string{"linux", "windows"}
+
+// prefixPackage writes the package name in the global npm folder of prefix,
+// with the layout of goos, and returns the folder.
+func prefixPackage(t *testing.T, goos, prefix, name string) string {
+	t.Helper()
+	root := npmPrefixRoot(goos, prefix)
+	write(t, filepath.Join(root, name, "package.json"), `{"name": "`+name+`", "version": "1.0.0"}`)
+	return root
+}
+
+func manifestPaths(a plugin.Artifact) []string {
+	var out []string
+	for _, m := range a.Manifests {
+		out = append(out, m.Path)
+	}
+	return out
+}
+
 // TestAuditAllUsersReadsTheNPMRCOfEachHome expands the .npmrc of a second
 // home with that home, not with the home of the user that runs vet.
 func TestAuditAllUsersReadsTheNPMRCOfEachHome(t *testing.T) {
-	root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
-	write(t, filepath.Join(alice, ".npmrc"), "prefix=${HOME}/.npm-packages\n")
-	write(t, filepath.Join(alice, ".npm-packages", "lib", "node_modules", "alice-cli", "package.json"), `{"name": "alice-cli", "version": "1.0.0"}`)
-	write(t, filepath.Join(root, ".npm-packages", "lib", "node_modules", "root-cli", "package.json"), `{"name": "root-cli", "version": "1.0.0"}`)
-	sys := fakeSystem(root, alice)
-	sys.Getenv = envOf(map[string]string{"HOME": root})
-	a := artifactOf(t, New(Options{AllUsers: true}, sys))
-	var paths []string
-	for _, m := range a.Manifests {
-		paths = append(paths, m.Path)
+	for _, goos := range npmLayouts {
+		t.Run(goos, func(t *testing.T) {
+			root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+			write(t, filepath.Join(alice, ".npmrc"), "prefix=${HOME}/.npm-packages\n")
+			aliceNPM := prefixPackage(t, goos, filepath.Join(alice, ".npm-packages"), "alice-cli")
+			rootNPM := prefixPackage(t, goos, filepath.Join(root, ".npm-packages"), "root-cli")
+			sys := fakeSystem(root, alice)
+			sys.OS = goos
+			sys.Getenv = envOf(map[string]string{"HOME": root})
+			paths := manifestPaths(artifactOf(t, New(Options{AllUsers: true}, sys)))
+			assert.Contains(t, paths, aliceNPM)
+			assert.NotContains(t, paths, rootNPM)
+		})
 	}
-	assert.Contains(t, paths, filepath.Join(alice, ".npm-packages", "lib", "node_modules"))
-	assert.NotContains(t, paths, filepath.Join(root, ".npm-packages", "lib", "node_modules"))
 }
 
 func TestAuditProjectsControlCapKeepsThePackages(t *testing.T) {
@@ -730,31 +754,66 @@ func TestAuditSkipsAPackageJSONThatIsNotAFile(t *testing.T) {
 
 // TestAuditNPMRCWithAnEmptyVariable gives no prefix for a value with an
 // empty variable. It would name a folder of the root of the file system.
+// The same prefix with no variable gives the folder.
 func TestAuditNPMRCWithAnEmptyVariable(t *testing.T) {
-	home := machineHome(t, "review")
-	other := t.TempDir()
-	write(t, filepath.Join(other, "lib", "node_modules", "stray", "package.json"), `{"name": "stray", "version": "1.0.0"}`)
-	write(t, filepath.Join(home, ".npmrc"), "prefix=${VET_TEST_UNSET}"+other+"\n")
-	a := artifactOf(t, New(Options{}, fakeSystem(home)))
-	for _, m := range a.Manifests {
-		assert.NotEqual(t, filepath.Join(other, "lib", "node_modules"), m.Path)
+	cases := []struct {
+		name  string
+		value string
+		read  bool
+	}{
+		{"an empty variable", "${VET_TEST_UNSET}", false},
+		{"no variable", "", true},
+	}
+	for _, goos := range npmLayouts {
+		for _, tc := range cases {
+			t.Run(goos+"/"+tc.name, func(t *testing.T) {
+				home := machineHome(t, "review")
+				other := t.TempDir()
+				npm := prefixPackage(t, goos, other, "stray")
+				write(t, filepath.Join(home, ".npmrc"), "prefix="+tc.value+other+"\n")
+				sys := fakeSystem(home)
+				sys.OS = goos
+				assert.Equal(t, tc.read, slices.Contains(manifestPaths(artifactOf(t, New(Options{}, sys))), npm))
+			})
+		}
 	}
 }
 
 // TestAuditAllUsersKeepsAPrefixInTheHome drops the .npmrc prefix of another
-// user that names a folder of root.
+// user that names a folder of root. The same prefix in the .npmrc of root
+// gives the folder and its entry scripts.
 func TestAuditAllUsersKeepsAPrefixInTheHome(t *testing.T) {
-	root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
-	secret := filepath.Join(root, ".secret-npm")
-	write(t, filepath.Join(secret, "lib", "node_modules", "private-cli", "package.json"), `{"name": "private-cli", "version": "1.0.0"}`)
-	write(t, filepath.Join(secret, "lib", "node_modules", "npm", "lib", "cli.js"), "x")
-	write(t, filepath.Join(alice, ".npmrc"), "prefix="+secret+"\n")
-	a := artifactOf(t, New(Options{AllUsers: true}, fakeSystem(root, alice)))
-	for _, m := range a.Manifests {
-		assert.NotEqual(t, filepath.Join(secret, "lib", "node_modules"), m.Path)
+	cases := []struct {
+		name string
+		// alice writes the .npmrc, else root, the user that runs vet.
+		alice bool
+		read  bool
+	}{
+		{"another user", true, false},
+		{"the current user", false, true},
 	}
-	for _, f := range a.Include {
-		assert.NotContains(t, f, ".secret-npm", "no entry script of a folder of root")
+	for _, goos := range npmLayouts {
+		for _, tc := range cases {
+			t.Run(goos+"/"+tc.name, func(t *testing.T) {
+				root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+				secret := filepath.Join(root, ".secret-npm")
+				npm := prefixPackage(t, goos, secret, "private-cli")
+				cli := filepath.Join(npm, "npm", "lib", "cli.js")
+				write(t, cli, "x")
+				owner := root
+				if tc.alice {
+					owner = alice
+				}
+				write(t, filepath.Join(owner, ".npmrc"), "prefix="+secret+"\n")
+				sys := fakeSystem(root, alice)
+				sys.OS = goos
+				a := artifactOf(t, New(Options{AllUsers: true}, sys))
+				rel, err := filepath.Rel(a.Path, cli)
+				require.NoError(t, err)
+				assert.Equal(t, tc.read, slices.Contains(manifestPaths(a), npm), "the packages of the prefix")
+				assert.Equal(t, tc.read, slices.Contains(a.Include, filepath.ToSlash(rel)), "the entry script of the prefix")
+			})
+		}
 	}
 }
 
@@ -763,11 +822,7 @@ func TestAuditAllUsersKeepsAPrefixInTheHome(t *testing.T) {
 func TestAuditHomeWithAGlobCharacter(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "a[b]")
 	write(t, filepath.Join(home, ".npm-global", "lib", "node_modules", "left-pad", "package.json"), `{"name": "left-pad", "version": "1.3.0"}`)
-	a := artifactOf(t, New(Options{}, fakeSystem(home)))
-	var paths []string
-	for _, m := range a.Manifests {
-		paths = append(paths, m.Path)
-	}
+	paths := manifestPaths(artifactOf(t, New(Options{}, fakeSystem(home))))
 	assert.Contains(t, paths, filepath.Join(home, ".npm-global", "lib", "node_modules"))
 }
 
