@@ -2,6 +2,7 @@ package nvimplugin
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,8 +100,9 @@ func TestResolveEnv_NvimAppNameOfAnotherUser(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env, err := resolveEnv(inventory.ScanConfig{HomeDir: home, OtherUser: tc.otherUser})
 			require.NoError(t, err)
-			assert.Equal(t, filepath.Join(home, ".config", tc.want), env.ConfigDir)
-			assert.Equal(t, filepath.Join(home, ".local", "share", tc.want), env.DataDir)
+			configDir, dataDir := computePaths(runtime.GOOS, home, "", "", "", tc.want)
+			assert.Equal(t, configDir, env.ConfigDir)
+			assert.Equal(t, dataDir, env.DataDir)
 		})
 	}
 }
