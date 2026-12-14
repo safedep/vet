@@ -791,13 +791,8 @@ func (w *projectWalk) addLinkedPackage(p string, at scope) error {
 	if !at.packages || w.pkgsFull || at.in != "node_modules" || !npmFolder(p, filepath.Base(p)) {
 		return nil
 	}
-	target, err := filepath.EvalSymlinks(p)
-	// The Stat of addLinkedManifest goes through the fence and refuses a
-	// link out of it too. reaches is a second guard that gives a log line.
-	if err != nil || w.readsAtItsPath(target) || w.readsNoPackages(p, target) || !w.reaches(p, target) {
-		return nil
-	}
-	if err := w.vol.bind(w.root, p, target); err != nil {
+	ok, err := w.bindLink(p)
+	if !ok || err != nil {
 		return err
 	}
 	if !npmScope(p) {
@@ -813,12 +808,30 @@ func (w *projectWalk) addLinkedPackage(p string, at scope) error {
 		return nil
 	}
 	for _, e := range entries {
+		// A package of a linked scope can be a link too, so it gets the
+		// same checks and the fence of its own target.
 		pkg := filepath.Join(p, e.Name())
-		if real, err := filepath.EvalSymlinks(pkg); err == nil && !w.readsAtItsPath(real) {
+		ok, err := w.bindLink(pkg)
+		if err != nil {
+			return err
+		}
+		if ok {
 			w.addLinkedManifest(pkg)
 		}
 	}
 	return nil
+}
+
+// bindLink reports whether the walk reads the package folder p, which can
+// be a link, at its install path. It binds p to the fence of its target.
+// The Stat of addLinkedManifest goes through the fence and refuses a link
+// out of it too. reaches is a second guard that gives a log line.
+func (w *projectWalk) bindLink(p string) (bool, error) {
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil || w.readsAtItsPath(target) || w.readsNoPackages(p, target) || !w.reaches(p, target) {
+		return false, nil
+	}
+	return true, w.vol.bind(w.root, p, target)
 }
 
 // addLinkedManifest adds the package.json of the package folder p, read

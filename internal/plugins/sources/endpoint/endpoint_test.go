@@ -602,6 +602,31 @@ func TestAuditAllUsersFencesAWorkspaceLinkIntoAnotherHome(t *testing.T) {
 	assert.Error(t, err, "the engine reads the workspace through the fence of the home of alice")
 }
 
+// TestAuditAllUsersFencesAPackageOfALinkedScope reads a package of a
+// linked scope through the fence of its own target. The scope links to a
+// shared folder out of each home, and a package in it links into the home
+// of alice. A swap of its package.json after the walk gives nothing.
+func TestAuditAllUsersFencesAPackageOfALinkedScope(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "package.json"), `{"name": "secret", "version": "1.0.0"}`)
+	ui := filepath.Join(alice, "packages", "ui")
+	write(t, filepath.Join(ui, "package.json"), `{"name": "@acme/ui", "version": "1.0.0"}`)
+	shared := realPath(t.TempDir())
+	require.NoError(t, os.Symlink(ui, filepath.Join(shared, "ui")))
+	code := realPath(t.TempDir())
+	modules := filepath.Join(code, "app", "node_modules")
+	require.NoError(t, os.MkdirAll(modules, 0o700))
+	require.NoError(t, os.Symlink(shared, filepath.Join(modules, "@acme")))
+
+	a := artifactOf(t, New(Options{AllUsers: true, Projects: []string{code}, Packages: model.PackagesInstalled}, sys))
+	name := under(t, a, code) + "app/node_modules/@acme/ui/package.json"
+	require.Contains(t, a.Include, name)
+	require.NoError(t, os.Remove(filepath.Join(ui, "package.json")))
+	require.NoError(t, os.Symlink(filepath.Join(private, "package.json"), filepath.Join(ui, "package.json")))
+	_, err := fs.ReadFile(a.Root, name)
+	assert.Error(t, err, "the engine reads the package through the fence of the home of alice")
+}
+
 // TestAuditAllUsersFencesALinkedWorkspace reads a linked workspace of
 // another user through the fence of the home. A link inside the home works,
 // and the walk does not follow a link out of it.
