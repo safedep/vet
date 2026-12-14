@@ -282,6 +282,7 @@ func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, 
 	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}}
 	if !h.current {
 		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path).withLimit(maxInventoryFile))
+		cfg.OtherUser = true
 	}
 	var out []*inventory.Item
 	for _, sc := range scs {

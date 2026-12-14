@@ -93,7 +93,9 @@ did not build gives no package. vet does not read the global packages of pnpm, y
 vet reads the config and the MCP servers of these coding agents: Claude Code, Cursor, Windsurf,
 Antigravity, VS Code, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Qwen Code, Amp, Augment Code,
 Kiro, Amazon Q Developer, Junie, Goose, Continue, Zed, Cline and Roo Code. It finds the CLI of an
-agent on `PATH` and runs it with `--version` to confirm it.
+agent on `PATH` and runs it with `--version` to confirm it. The `PATH` belongs to the user that runs
+vet, so with `--all-users` vet runs no CLI for the home of another user, and that home gets no CLI
+record.
 
 A config file can stay after a user removes the agent. So the record of each coding agent has
 `agent.evidence`, the sorted list of what vet found: `config`, `binary` (a confirmed CLI on `PATH`),

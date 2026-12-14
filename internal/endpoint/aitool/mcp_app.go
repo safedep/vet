@@ -190,6 +190,9 @@ func envDirOr(config DiscoveryConfig, key, fallback string) string {
 // ownHome reports whether the discovery reads the home of the user of the
 // process.
 func ownHome(c DiscoveryConfig) bool {
+	if c.OtherUser {
+		return false
+	}
 	if c.HomeDir == "" {
 		return true
 	}

@@ -18,6 +18,10 @@ type ScanConfig struct {
 	// Files reads the files of the scan. The zero value reads the disk and
 	// follows each link.
 	Files Files
+	// OtherUser marks the home of a user other than the user that runs vet.
+	// A scanner then uses no state of the process for the home, such as the
+	// commands on PATH.
+	OtherUser bool
 }
 
 // ScopeEnabled reports whether the given scope is permitted by this config.

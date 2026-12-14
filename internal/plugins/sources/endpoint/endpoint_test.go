@@ -1527,6 +1527,38 @@ func TestAuditAllUsersReadsATrustedMachineFolderWithNoFence(t *testing.T) {
 	assert.Equal(t, "cli", string(data))
 }
 
+// TestAuditAllUsersGivesTheCommandsOfPathToTheCurrentUser gives a CLI
+// on the PATH of root to the inventory of root only. vet runs no command of
+// PATH for the home of another user.
+func TestAuditAllUsersGivesTheCommandsOfPathToTheCurrentUser(t *testing.T) {
+	sys, root, alice, _ := otherUser(t)
+	bin := t.TempDir()
+	runs := filepath.Join(t.TempDir(), "runs")
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho run >> "+runs+"\necho 'Claude Code v1.2.3'\n"), 0o700))
+	t.Setenv("PATH", bin)
+	sys.Scanners = func() ([]inventory.Scanner, error) { return scanners.Build([]string{scanners.KindAITool}) }
+
+	countRuns := func(o Options) (int, plugin.Artifact) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(runs, nil, 0o600))
+		a := artifactOf(t, New(o, sys))
+		data, err := os.ReadFile(runs)
+		require.NoError(t, err)
+		return strings.Count(string(data), "run"), a
+	}
+	alone, _ := countRuns(Options{})
+	all, a := countRuns(Options{AllUsers: true})
+	owners := map[string]bool{}
+	for _, it := range a.Inventory {
+		if it.Type == report.InventoryTypeCLITool {
+			owners[it.User.Name] = true
+		}
+	}
+	assert.Equal(t, map[string]bool{filepath.Base(root): true}, owners, "the CLI of root is not a tool of %s", filepath.Base(alice))
+	assert.Positive(t, alone)
+	assert.Equal(t, alone, all, "vet runs the commands of PATH for the current user only")
+}
+
 // TestAuditAllUsersCapsTheInventoryFilesOfAnotherUser gives nothing for an
 // inventory file of another user over the cap, as for a file that vet
 // cannot read. The current user reads the file whole.
