@@ -16,7 +16,7 @@ func TestTranslateBasicFields(t *testing.T) {
 		ConfigPath: "/work/.claude/skills/yaad",
 		SkillsDir:  "/work/.claude/skills",
 	}
-	item := translate(s)
+	item := translate(inventory.Files{}, s)
 
 	assert.Equal(t, inventory.KindAgentSkill, item.Kind)
 	assert.Equal(t, "yaad", item.Name)
@@ -39,7 +39,7 @@ func TestTranslateItemIdentityDeterministic(t *testing.T) {
 		ConfigPath: "/home/u/.cursor/skills/my-skill",
 		SkillsDir:  "/home/u/.cursor/skills",
 	}
-	assert.Equal(t, translate(s).ItemIdentity, translate(s).ItemIdentity)
+	assert.Equal(t, translate(inventory.Files{}, s).ItemIdentity, translate(inventory.Files{}, s).ItemIdentity)
 }
 
 func TestTranslateItemIdentityUnique(t *testing.T) {
@@ -51,7 +51,7 @@ func TestTranslateItemIdentityUnique(t *testing.T) {
 		App: "cursor", Name: "skill-b", Scope: inventory.ScopeSystem,
 		ConfigPath: "/home/u/.cursor/skills/skill-b", SkillsDir: "/home/u/.cursor/skills",
 	}
-	assert.NotEqual(t, translate(a).ItemIdentity, translate(b).ItemIdentity)
+	assert.NotEqual(t, translate(inventory.Files{}, a).ItemIdentity, translate(inventory.Files{}, b).ItemIdentity)
 }
 
 func TestTranslateSourceIDGroupsSkillsInSameDir(t *testing.T) {
@@ -64,5 +64,5 @@ func TestTranslateSourceIDGroupsSkillsInSameDir(t *testing.T) {
 		App: "claude-code", Name: "skill-b", Scope: inventory.ScopeProject,
 		ConfigPath: dir + "/skill-b", SkillsDir: dir,
 	}
-	assert.Equal(t, translate(a).SourceID, translate(b).SourceID)
+	assert.Equal(t, translate(inventory.Files{}, a).SourceID, translate(inventory.Files{}, b).SourceID)
 }

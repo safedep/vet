@@ -14,6 +14,9 @@ type Env struct {
 	HomeDir   string // resolved user home
 	ConfigDir string // stdpath("config"), e.g. ~/.config/nvim
 	DataDir   string // stdpath("data"),   e.g. ~/.local/share/nvim
+	// Files reads the files of the scan. The zero value reads the disk and
+	// follows each link.
+	Files inventory.Files
 }
 
 // defaultAppName is the config/data stem when NVIM_APPNAME is unset.
@@ -44,7 +47,7 @@ func resolveEnv(cfg inventory.ScanConfig) (Env, error) {
 	}
 
 	configDir, dataDir := computePaths(runtime.GOOS, home, xdgConfig, xdgData, localAppData, appName)
-	return Env{HomeDir: home, ConfigDir: configDir, DataDir: dataDir}, nil
+	return Env{HomeDir: home, ConfigDir: configDir, DataDir: dataDir, Files: cfg.Files}, nil
 }
 
 // computePaths derives the config and data directories for a given OS and

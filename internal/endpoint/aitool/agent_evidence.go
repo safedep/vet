@@ -80,9 +80,10 @@ func agentEvidence(agent *inventory.Item) []string {
 }
 
 // markAppBundle adds app_bundle evidence when one of the documented install
-// locations of the agent exists.
+// locations of the agent exists. vet checks them on the disk, with no fence:
+// an install location is a folder of the machine, such as an app bundle.
 func markAppBundle(agent *inventory.Item, installMarkers []string) {
-	if firstExistingPath(installMarkers) != "" {
+	if firstExistingPath(inventory.Files{}, installMarkers) != "" {
 		addAgentEvidence(agent, agentEvidenceAppBundle)
 	}
 }

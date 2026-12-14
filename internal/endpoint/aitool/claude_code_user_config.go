@@ -56,7 +56,7 @@ func (d *claudeCodeUserConfigDiscoverer) EnumTools(_ context.Context, handler AI
 // MCP registry. It uses the same mcpServers JSON format as settings.json.
 func (d *claudeCodeUserConfigDiscoverer) processUserConfig(handler AIToolHandlerFn) error {
 	path := filepath.Join(d.homeDir, ".claude.json")
-	cfg, err := parseMCPAppConfig(path)
+	cfg, err := parseMCPAppConfig(d.config.Files, path)
 	if err != nil {
 		log.Debugf("Claude Code user config not found or unreadable: %s", path)
 		return nil
@@ -70,7 +70,7 @@ func (d *claudeCodeUserConfigDiscoverer) processUserConfig(handler AIToolHandler
 // projects even when two projects share a server name.
 func (d *claudeCodeUserConfigDiscoverer) processAllProjectMCPs(handler AIToolHandlerFn) error {
 	path := filepath.Join(d.homeDir, ".claude.json")
-	cfg, err := parseClaudeUserConfigFile(path)
+	cfg, err := parseClaudeUserConfigFile(d.config.Files, path)
 	if err != nil {
 		log.Debugf("Claude Code user config not found or unreadable for project MCPs: %s", path)
 		return nil
@@ -93,14 +93,14 @@ func (d *claudeCodeUserConfigDiscoverer) processAllProjectMCPs(handler AIToolHan
 // are handled via parsePluginMCPConfig.
 func (d *claudeCodeUserConfigDiscoverer) walkPluginCache(handler AIToolHandlerFn) error {
 	cacheDir := filepath.Join(d.homeDir, ".claude", "plugins", "cache")
-	return filepath.WalkDir(cacheDir, func(path string, entry fs.DirEntry, err error) error {
+	return d.config.Files.WalkDir(cacheDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // skip inaccessible paths silently
 		}
 		if entry.IsDir() || entry.Name() != ".mcp.json" {
 			return nil
 		}
-		cfg, parseErr := parsePluginMCPConfig(path)
+		cfg, parseErr := parsePluginMCPConfig(d.config.Files, path)
 		if parseErr != nil {
 			log.Debugf("Claude Code plugin MCP config unreadable: %s: %v", path, parseErr)
 			return nil

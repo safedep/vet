@@ -134,7 +134,7 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 	if cfg.ScopeEnabled(inventory.ScopeProject) && cfg.ProjectDir != "" {
 		for _, e := range projectPaths {
 			dir := filepath.Join(cfg.ProjectDir, e.Path)
-			if err := scanDir(ctx, dir, e.App, "", inventory.ScopeProject, emit); err != nil {
+			if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeProject, emit); err != nil {
 				return err
 			}
 		}
@@ -150,14 +150,14 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 		if homeDir != "" {
 			for _, e := range globalPaths {
 				dir := filepath.Join(homeDir, e.Path)
-				if err := scanDir(ctx, dir, e.App, "", inventory.ScopeSystem, emit); err != nil {
+				if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeSystem, emit); err != nil {
 					return err
 				}
 			}
-			if err := scanClaudePluginSkills(ctx, homeDir, inventory.ScopeSystem, emit); err != nil {
+			if err := scanClaudePluginSkills(ctx, cfg.Files, homeDir, inventory.ScopeSystem, emit); err != nil {
 				return err
 			}
-			if err := scanClaudeMarketplaceSkills(ctx, homeDir, inventory.ScopeSystem, emit); err != nil {
+			if err := scanClaudeMarketplaceSkills(ctx, cfg.Files, homeDir, inventory.ScopeSystem, emit); err != nil {
 				return err
 			}
 		}
@@ -168,9 +168,8 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 
 // scanClaudePluginSkills globs ~/.claude/plugins/cache/<org>/<plugin>/<version>/skills/
 // App is "claude-code"; Name is "<plugin>/<skill-name>".
-func scanClaudePluginSkills(ctx context.Context, homeDir string, scope inventory.Scope, emit inventory.EmitFunc) error {
-	pattern := filepath.Join(homeDir, ".claude", "plugins", "cache", "*", "*", "*", "skills")
-	matches, err := filepath.Glob(pattern)
+func scanClaudePluginSkills(ctx context.Context, files inventory.Files, homeDir string, scope inventory.Scope, emit inventory.EmitFunc) error {
+	matches, err := files.Glob(homeDir, ".claude/plugins/cache/*/*/*/skills")
 	if err != nil || len(matches) == 0 {
 		return nil
 	}
@@ -181,7 +180,7 @@ func scanClaudePluginSkills(ctx context.Context, homeDir string, scope inventory
 			continue
 		}
 		pluginName := parts[len(parts)-3]
-		if err := scanDir(ctx, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
+		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
 			return err
 		}
 	}
@@ -191,9 +190,8 @@ func scanClaudePluginSkills(ctx context.Context, homeDir string, scope inventory
 // scanClaudeMarketplaceSkills globs
 // ~/.claude/plugins/marketplaces/<marketplace>/plugins/<plugin>/skills/
 // App is "claude-code"; Name is "<plugin>/<skill-name>".
-func scanClaudeMarketplaceSkills(ctx context.Context, homeDir string, scope inventory.Scope, emit inventory.EmitFunc) error {
-	pattern := filepath.Join(homeDir, ".claude", "plugins", "marketplaces", "*", "plugins", "*", "skills")
-	matches, err := filepath.Glob(pattern)
+func scanClaudeMarketplaceSkills(ctx context.Context, files inventory.Files, homeDir string, scope inventory.Scope, emit inventory.EmitFunc) error {
+	matches, err := files.Glob(homeDir, ".claude/plugins/marketplaces/*/plugins/*/skills")
 	if err != nil || len(matches) == 0 {
 		return nil
 	}
@@ -204,7 +202,7 @@ func scanClaudeMarketplaceSkills(ctx context.Context, homeDir string, scope inve
 			continue
 		}
 		pluginName := parts[len(parts)-2]
-		if err := scanDir(ctx, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
+		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
 			return err
 		}
 	}
@@ -214,18 +212,18 @@ func scanClaudeMarketplaceSkills(ctx context.Context, homeDir string, scope inve
 // scanDir lists subdirectories of dir and emits one Item per directory found.
 // namePrefix is prepended to the skill name (e.g. "superpowers/" for plugin skills).
 // Missing or unreadable directories are silently skipped.
-func scanDir(ctx context.Context, dir, app, namePrefix string, scope inventory.Scope, emit inventory.EmitFunc) error {
-	entries, err := os.ReadDir(dir)
+func scanDir(ctx context.Context, files inventory.Files, dir, app, namePrefix string, scope inventory.Scope, emit inventory.EmitFunc) error {
+	entries, err := files.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
 	for _, e := range entries {
 		if !e.IsDir() {
-			// os.ReadDir does not follow symlinks; resolve and re-check.
+			// ReadDir does not follow symlinks; resolve and re-check.
 			if e.Type()&fs.ModeSymlink == 0 {
 				continue
 			}
-			info, err := os.Stat(filepath.Join(dir, e.Name()))
+			info, err := files.Stat(filepath.Join(dir, e.Name()))
 			if err != nil || !info.IsDir() {
 				continue
 			}
@@ -233,7 +231,7 @@ func scanDir(ctx context.Context, dir, app, namePrefix string, scope inventory.S
 		// Hidden directories (e.g. .system) are meta-skill containers.
 		// Scan one level deeper and emit their children as skills instead.
 		if strings.HasPrefix(e.Name(), ".") {
-			if err := scanDir(ctx, filepath.Join(dir, e.Name()), app, namePrefix+e.Name()+"/", scope, emit); err != nil {
+			if err := scanDir(ctx, files, filepath.Join(dir, e.Name()), app, namePrefix+e.Name()+"/", scope, emit); err != nil {
 				return err
 			}
 			continue
@@ -246,7 +244,7 @@ func scanDir(ctx context.Context, dir, app, namePrefix string, scope inventory.S
 			ConfigPath: filepath.Join(dir, e.Name()),
 			SkillsDir:  dir,
 		}
-		if err := emit(translate(s)); err != nil {
+		if err := emit(translate(files, s)); err != nil {
 			return err
 		}
 	}

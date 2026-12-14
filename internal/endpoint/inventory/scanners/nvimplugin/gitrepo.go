@@ -2,11 +2,12 @@ package nvimplugin
 
 import (
 	"bufio"
-	"os"
 	"path/filepath"
 	"strings"
 
 	gitconfig "github.com/go-git/go-git/v5/plumbing/format/config"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 // gitClone holds the origin URL and HEAD commit read from a plugin's git
@@ -17,25 +18,25 @@ type gitClone struct {
 	Head      string
 }
 
-// readGitClone reads the origin URL and HEAD commit for a plugin install,
-// returning the zero gitClone when it is not a git clone.
-func readGitClone(pluginDir string) gitClone {
-	gitDir := resolveGitDir(pluginDir)
+// readGitClone reads the origin URL and HEAD commit for a plugin install
+// through files, returning the zero gitClone when it is not a git clone.
+func readGitClone(files inventory.Files, pluginDir string) gitClone {
+	gitDir := resolveGitDir(files, pluginDir)
 	if gitDir == "" {
 		return gitClone{}
 	}
 	return gitClone{
-		OriginURL: gitOriginURL(gitDir),
-		Head:      gitHeadCommit(gitDir),
+		OriginURL: gitOriginURL(files, gitDir),
+		Head:      gitHeadCommit(files, gitDir),
 	}
 }
 
 // resolveGitDir returns the clone's git directory. For a .git file
 // (worktree/submodule layout) it follows the single "gitdir: <path>"
 // pointer. Returns "" when no resolvable git directory is present.
-func resolveGitDir(pluginDir string) string {
+func resolveGitDir(files inventory.Files, pluginDir string) string {
 	dotGit := filepath.Join(pluginDir, ".git")
-	info, err := os.Stat(dotGit)
+	info, err := files.Stat(dotGit)
 	if err != nil {
 		return ""
 	}
@@ -43,7 +44,7 @@ func resolveGitDir(pluginDir string) string {
 		return dotGit
 	}
 
-	data, err := os.ReadFile(dotGit)
+	data, err := files.ReadFile(dotGit)
 	if err != nil {
 		return ""
 	}
@@ -58,7 +59,7 @@ func resolveGitDir(pluginDir string) string {
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(pluginDir, target)
 	}
-	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+	if info, err := files.Stat(target); err != nil || !info.IsDir() {
 		return ""
 	}
 	return target
@@ -66,8 +67,8 @@ func resolveGitDir(pluginDir string) string {
 
 // gitOriginURL reads remote.origin.url from <gitDir>/config via go-git's
 // hardened config parser. Returns "" on any failure.
-func gitOriginURL(gitDir string) string {
-	f, err := os.Open(filepath.Join(gitDir, "config"))
+func gitOriginURL(files inventory.Files, gitDir string) string {
+	f, err := files.Open(filepath.Join(gitDir, "config"))
 	if err != nil {
 		return ""
 	}
@@ -82,8 +83,8 @@ func gitOriginURL(gitDir string) string {
 
 // gitHeadCommit resolves <gitDir>/HEAD to a commit SHA via loose ref,
 // packed-refs, or a detached 40-hex HEAD. Returns "" when unresolvable.
-func gitHeadCommit(gitDir string) string {
-	data, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+func gitHeadCommit(files inventory.Files, gitDir string) string {
+	data, err := files.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		return ""
 	}
@@ -98,19 +99,19 @@ func gitHeadCommit(gitDir string) string {
 	}
 	ref = strings.TrimSpace(ref)
 
-	if looseData, err := os.ReadFile(filepath.Join(gitDir, filepath.FromSlash(ref))); err == nil {
+	if looseData, err := files.ReadFile(filepath.Join(gitDir, filepath.FromSlash(ref))); err == nil {
 		if sha := strings.TrimSpace(string(looseData)); isHexSHA(sha) {
 			return sha
 		}
 	}
 
-	return packedRefCommit(gitDir, ref)
+	return packedRefCommit(files, gitDir, ref)
 }
 
 // packedRefCommit scans <gitDir>/packed-refs for the SHA bound to ref,
 // skipping comments and peeled-tag ('^') lines.
-func packedRefCommit(gitDir, ref string) string {
-	f, err := os.Open(filepath.Join(gitDir, "packed-refs"))
+func packedRefCommit(files inventory.Files, gitDir, ref string) string {
+	f, err := files.Open(filepath.Join(gitDir, "packed-refs"))
 	if err != nil {
 		return ""
 	}

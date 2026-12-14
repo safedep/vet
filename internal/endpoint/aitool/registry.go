@@ -22,6 +22,10 @@ type DiscoveryConfig struct {
 	// Scope controls which scopes are active during discovery.
 	// Nil means all scopes are enabled.
 	Scope *DiscoveryScope
+
+	// Files reads the files of the discovery. The zero value reads the disk
+	// and follows each link.
+	Files inventory.Files
 }
 
 // ScopeEnabled is a convenience method that checks whether the given scope

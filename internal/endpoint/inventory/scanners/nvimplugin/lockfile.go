@@ -2,7 +2,10 @@ package nvimplugin
 
 import (
 	"encoding/json"
-	"os"
+	"errors"
+	"io/fs"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 // lockEntry is one plugin's pinned state in lazy-lock.json. The lock file
@@ -17,10 +20,10 @@ type lockEntry struct {
 // missing file returns (nil, nil) — an unsynced config is not an error. A
 // malformed file returns an error so the caller can record it while still
 // emitting installed clones as undeclared.
-func readLockfile(path string) (map[string]lockEntry, error) {
-	data, err := os.ReadFile(path)
+func readLockfile(files inventory.Files, path string) (map[string]lockEntry, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err

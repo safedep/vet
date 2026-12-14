@@ -805,7 +805,8 @@ npm folder keeps each read of the folder in it. A link that stays in the fence w
 of it gives nothing. The files of the user that runs vet have no fence and follow each link.
 `fencedFS` in `internal/plugins/sources/endpoint/fence.go` reads a fence through `os.Root`, and
 `endpointFS` sends each file of the artifact through the fence that holds it. `packageRoot.fence`
-names the fence of a machine package folder.
+names the fence of a machine package folder. The inventory scanners read the home of another user
+through `inventory.Files`, which `inventory.FilesIn` points at the fence of the home.
 _Avoid_: sandbox, jail
 
 **Project folder**:

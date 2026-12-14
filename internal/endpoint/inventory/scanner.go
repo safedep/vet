@@ -15,6 +15,9 @@ type ScanConfig struct {
 	// A nil slice means "all scopes enabled" (mirrors aitool.DiscoveryConfig
 	// semantics). An empty (non-nil) slice means "no scopes enabled".
 	Scopes []Scope
+	// Files reads the files of the scan. The zero value reads the disk and
+	// follows each link.
+	Files Files
 }
 
 // ScopeEnabled reports whether the given scope is permitted by this config.

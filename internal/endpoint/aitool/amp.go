@@ -1,6 +1,10 @@
 package aitool
 
-import "path/filepath"
+import (
+	"path/filepath"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
+)
 
 const (
 	ampApp        = "amp"
@@ -36,9 +40,9 @@ func NewAmpDiscoverer(config DiscoveryConfig) (AIToolReader, error) {
 	}), nil
 }
 
-func parseAmpSettings(path string) (*mcpAppConfig, error) {
+func parseAmpSettings(files inventory.Files, path string) (*mcpAppConfig, error) {
 	var settings ampSettings
-	if err := parseJSONCFile(path, &settings); err != nil {
+	if err := parseJSONCFile(files, path, &settings); err != nil {
 		return nil, err
 	}
 	return &mcpAppConfig{MCPServers: settings.MCPServers}, nil

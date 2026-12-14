@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 // writeFile writes content to a file, creating parent dirs, failing the test on error.
@@ -31,7 +33,7 @@ func TestReadGitClone_LooseRef(t *testing.T) {
 	writeFile(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main\n")
 	writeFile(t, filepath.Join(gitDir, "refs", "heads", "main"), testSHA+"\n")
 
-	got := readGitClone(dir)
+	got := readGitClone(inventory.Files{}, dir)
 	if got.OriginURL != "git@github.com:folke/snacks.nvim.git" {
 		t.Errorf("OriginURL = %q", got.OriginURL)
 	}
@@ -52,7 +54,7 @@ func TestReadGitClone_PackedRefsFallback(t *testing.T) {
 			"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/tags/v1\n"+
 			"^bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n")
 
-	got := readGitClone(dir)
+	got := readGitClone(inventory.Files{}, dir)
 	if got.Head != testSHA {
 		t.Errorf("Head = %q, want %q", got.Head, testSHA)
 	}
@@ -64,7 +66,7 @@ func TestReadGitClone_DetachedHead(t *testing.T) {
 	writeFile(t, filepath.Join(gitDir, "config"), gitConfig("https://github.com/o/r.git"))
 	writeFile(t, filepath.Join(gitDir, "HEAD"), testSHA+"\n")
 
-	got := readGitClone(dir)
+	got := readGitClone(inventory.Files{}, dir)
 	if got.Head != testSHA {
 		t.Errorf("Head = %q, want %q", got.Head, testSHA)
 	}
@@ -80,7 +82,7 @@ func TestReadGitClone_GitFilePointer(t *testing.T) {
 	pluginDir := filepath.Join(dir, "plugin")
 	writeFile(t, filepath.Join(pluginDir, ".git"), "gitdir: "+realGit+"\n")
 
-	got := readGitClone(pluginDir)
+	got := readGitClone(inventory.Files{}, pluginDir)
 	if got.OriginURL != "https://github.com/o/r.git" {
 		t.Errorf("OriginURL = %q", got.OriginURL)
 	}
@@ -90,7 +92,7 @@ func TestReadGitClone_GitFilePointer(t *testing.T) {
 }
 
 func TestReadGitClone_NoGitDir(t *testing.T) {
-	got := readGitClone(t.TempDir())
+	got := readGitClone(inventory.Files{}, t.TempDir())
 	if got != (gitClone{}) {
 		t.Errorf("expected zero gitClone, got %+v", got)
 	}
@@ -103,7 +105,7 @@ func TestReadGitClone_CorruptConfigDegrades(t *testing.T) {
 	writeFile(t, filepath.Join(gitDir, "config"), "[core]\n\trepositoryformatversion = 0\n")
 	writeFile(t, filepath.Join(gitDir, "HEAD"), testSHA+"\n")
 
-	got := readGitClone(dir)
+	got := readGitClone(inventory.Files{}, dir)
 	if got.OriginURL != "" {
 		t.Errorf("OriginURL = %q, want empty", got.OriginURL)
 	}
@@ -117,7 +119,7 @@ func TestGitHeadCommit_Unresolvable(t *testing.T) {
 	gitDir := filepath.Join(dir, ".git")
 	// Symbolic HEAD but no matching loose ref or packed-refs.
 	writeFile(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/missing\n")
-	if got := gitHeadCommit(gitDir); got != "" {
+	if got := gitHeadCommit(inventory.Files{}, gitDir); got != "" {
 		t.Errorf("Head = %q, want empty", got)
 	}
 }

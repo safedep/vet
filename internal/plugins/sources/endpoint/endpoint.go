@@ -154,8 +154,9 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		Path: root,
 	}
 	files := fileUses{}
-	for _, home := range homes {
-		items, err := s.inventory(ctx, home)
+	for _, h := range s.userHomes(homes) {
+		home := h.path
+		items, err := s.inventory(ctx, h)
 		if err != nil {
 			return plugin.Artifact{}, err
 		}
@@ -260,12 +261,17 @@ func (s *Source) homes() ([]string, error) {
 	return homes, nil
 }
 
-func (s *Source) inventory(ctx context.Context, home string) ([]*inventory.Item, error) {
+// inventory runs the inventory scanners on the home h. The scanners read
+// the home of another user through the fence of the home.
+func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, error) {
 	scs, err := s.sys.Scanners()
 	if err != nil {
 		return nil, err
 	}
-	cfg := inventory.ScanConfig{HomeDir: home, Scopes: []inventory.Scope{inventory.ScopeSystem}}
+	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}}
+	if !h.current {
+		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path))
+	}
 	var out []*inventory.Item
 	for _, sc := range scs {
 		err := sc.Scan(ctx, cfg, func(it *inventory.Item) error {

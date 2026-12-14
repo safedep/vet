@@ -3,6 +3,8 @@ package aitool
 import (
 	"encoding/json"
 	"path/filepath"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 const (
@@ -66,9 +68,9 @@ func NewZedDiscoverer(config DiscoveryConfig) (AIToolReader, error) {
 	}), nil
 }
 
-func parseZedSettings(path string) (*mcpAppConfig, error) {
+func parseZedSettings(files inventory.Files, path string) (*mcpAppConfig, error) {
 	var settings zedSettings
-	if err := parseJSONCFile(path, &settings); err != nil {
+	if err := parseJSONCFile(files, path, &settings); err != nil {
 		return nil, err
 	}
 

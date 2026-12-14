@@ -1,11 +1,12 @@
 package aitool
 
 import (
-	"os"
 	"path/filepath"
 
 	"github.com/BurntSushi/toml"
 	"github.com/safedep/dry/log"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 const (
@@ -53,8 +54,8 @@ func NewCodexDiscoverer(config DiscoveryConfig) (AIToolReader, error) {
 	}), nil
 }
 
-func parseCodexConfig(path string) (*mcpAppConfig, error) {
-	data, err := os.ReadFile(path)
+func parseCodexConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

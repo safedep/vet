@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1197,6 +1198,102 @@ func TestAuditAllUsersFencesAMachineFolder(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "mine", string(data), "a link inside the folder works")
 		})
+	}
+}
+
+// TestAuditAllUsersFencesTheInventoryScanners reads the files of each
+// inventory scanner of another user through the fence of the home: a link
+// inside the home works, and a link out of it gives nothing. The scanners
+// of the user that runs vet follow each link. Each file out of the home
+// names a tool "secret".
+func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
+	cases := []struct {
+		name string
+		kind string
+		// files are written under the home ("~/") or out of it ("!/").
+		files map[string]string
+		// links map a link in the home to its target.
+		links map[string]string
+		want  []string
+	}{
+		{
+			name: "MCP config", kind: scanners.KindAITool,
+			files: map[string]string{
+				"!/mcp.json":          `{"mcpServers": {"secret": {"command": "x"}}}`,
+				"~/dotfiles/mcp.json": `{"mcpServers": {"mine": {"command": "x"}}}`,
+			},
+			links: map[string]string{"~/.cursor/mcp.json": "!/mcp.json", "~/.codeium/windsurf/mcp_config.json": "~/dotfiles/mcp.json"},
+			want:  []string{"mine"},
+		},
+		{
+			name: "agent skill", kind: scanners.KindAgentSkill,
+			files: map[string]string{
+				"!/skills/secret/SKILL.md": "---\nname: secret\n---\n",
+				"!/SKILL.md":               "---\ndescription: secret\n---\n",
+				"~/src/mine/SKILL.md":      "---\ndescription: mine\n---\n",
+			},
+			links: map[string]string{"~/.agents/skills": "!/skills", "~/.codex/skills/mine": "~/src/mine", "~/.cursor/skills/leak/SKILL.md": "!/SKILL.md"},
+			want:  []string{"mine", "leak"},
+		},
+		{
+			name: "IDE extension manifest", kind: scanners.KindIDEExtension,
+			files: map[string]string{
+				"!/extensions.json":   `[{"identifier": {"id": "secret.ext"}, "version": "1.0.0"}]`,
+				"~/dotfiles/ext.json": `[{"identifier": {"id": "mine.ext"}, "version": "1.0.0"}]`,
+			},
+			links: map[string]string{"~/.cursor/extensions/extensions.json": "!/extensions.json", "~/.windsurf/extensions/extensions.json": "~/dotfiles/ext.json"},
+			want:  []string{"mine.ext"},
+		},
+		{
+			name: "Neovim plugin", kind: scanners.KindNvimPlugin,
+			files: map[string]string{
+				"!/lazy-lock.json":              `{"secret": {"commit": "abc", "branch": "main"}}`,
+				"~/dotfiles/lazy/mine/init.lua": "x",
+			},
+			links: map[string]string{"~/.config/nvim/lazy-lock.json": "!/lazy-lock.json", "~/.local/share/nvim/lazy": "~/dotfiles/lazy"},
+			want:  []string{"mine"},
+		},
+	}
+	for _, tc := range cases {
+		for _, current := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/current user %v", tc.name, current), func(t *testing.T) {
+				sys, root, alice, _ := otherUser(t)
+				sys.Scanners = func() ([]inventory.Scanner, error) { return scanners.Build([]string{tc.kind}) }
+				home, out := alice, t.TempDir()
+				if current {
+					home = root
+				}
+				at := func(p string) string {
+					if rest, ok := strings.CutPrefix(p, "!/"); ok {
+						return filepath.Join(out, filepath.FromSlash(rest))
+					}
+					return filepath.Join(home, filepath.FromSlash(strings.TrimPrefix(p, "~/")))
+				}
+				for p, data := range tc.files {
+					write(t, at(p), data)
+				}
+				for link, target := range tc.links {
+					require.NoError(t, os.MkdirAll(filepath.Dir(at(link)), 0o700))
+					require.NoError(t, os.RemoveAll(at(link)))
+					require.NoError(t, os.Symlink(at(target), at(link)))
+				}
+
+				a := artifactOf(t, New(Options{AllUsers: true}, sys))
+				var names []string
+				leaked := false
+				for _, it := range a.Inventory {
+					if it.User == nil || it.User.Name != filepath.Base(home) {
+						continue
+					}
+					names = append(names, it.Name)
+					leaked = leaked || strings.Contains(it.Name, "secret") || slices.Contains(slices.Collect(maps.Values(it.Details)), "secret")
+				}
+				for _, w := range tc.want {
+					assert.Contains(t, names, w, "a link inside the home works")
+				}
+				assert.Equal(t, current, leaked, "a link out of the home gives a tool for the current user only")
+			})
+		}
 	}
 }
 
