@@ -2,11 +2,14 @@ package endpoint
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,11 +44,13 @@ func machineHome(t *testing.T, skill string) string {
 
 func fakeSystem(home string, others ...string) System {
 	return System{
-		Hostname:    func() (string, error) { return "Build-Host", nil },
-		Home:        func() (string, error) { return home, nil },
-		Homes:       func() ([]string, error) { return append([]string{home}, others...), nil },
-		Privileged:  func() bool { return true },
-		GlobalRoots: func() []string { return nil },
+		Hostname:     func() (string, error) { return "Build-Host", nil },
+		Home:         func() (string, error) { return home, nil },
+		Homes:        func() ([]string, error) { return append([]string{home}, others...), nil },
+		Privileged:   func() bool { return true },
+		OS:           runtime.GOOS,
+		Getenv:       func(string) string { return "" },
+		machineRoots: func() []packageRoot { return nil },
 		Scanners: func() ([]inventory.Scanner, error) {
 			return scanners.Build([]string{scanners.KindAITool, scanners.KindAgentSkill, scanners.KindIDEExtension})
 		},
@@ -170,7 +175,7 @@ func TestAuditAllUsers(t *testing.T) {
 	sys := fakeSystem(alice, bob)
 	global := t.TempDir()
 	write(t, filepath.Join(global, "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
-	sys.GlobalRoots = func() []string { return []string{global} }
+	sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: global}} }
 
 	a := artifactOf(t, New(Options{AllUsers: true}, sys))
 	owners := map[string]string{}
@@ -196,7 +201,7 @@ func TestAuditAllUsers(t *testing.T) {
 
 func TestOneUserReadsNoSystemRoot(t *testing.T) {
 	sys := fakeSystem(machineHome(t, "s"))
-	sys.GlobalRoots = func() []string {
+	sys.machineRoots = func() []packageRoot {
 		t.Error("an audit of one user reads no machine-wide directory")
 		return nil
 	}
@@ -324,4 +329,739 @@ func under(t *testing.T, a plugin.Artifact, dir string) string {
 	rel, err := filepath.Rel(a.Path, dir)
 	require.NoError(t, err)
 	return filepath.ToSlash(rel) + "/"
+}
+
+// projectTree is a folder of repositories with control files, declared
+// package files, installed packages and a package cache.
+var projectTree = []string{
+	"app/package.json", "app/package-lock.json", "app/next.config.mjs", "app/src/index.ts",
+	"app/node_modules/left-pad/package.json",
+	"app/node_modules/left-pad/test/fixture/package.json",
+	"app/node_modules/left-pad/postcss.config.js",
+	"app/node_modules/@scope/x/package.json",
+	"app/node_modules/a/node_modules/b/package.json",
+	"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+	"app/node_modules/.cache/d/package.json",
+	"py/requirements.txt",
+	"py/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA",
+	"py/.venv/lib/python3.12/site-packages/requests/__init__.py",
+	"py/.venv/lib/python3.12/site-packages/requests/vendor/x.dist-info/METADATA",
+	"rs/target/release/Cargo.lock",
+	"go/pkg/mod/example.com/x@v1.0.0/go.mod",
+	"go/pkg/mod/example.com/x@v1.0.0/next.config.js",
+}
+
+// includeUnder returns the files of a.Include under dir, relative to dir.
+func includeUnder(t *testing.T, a plugin.Artifact, dir string) []string {
+	t.Helper()
+	return filesUnder(t, a, dir, a.Include)
+}
+
+// controlOnlyUnder returns the files of a.ControlOnly under dir, relative to
+// dir.
+func controlOnlyUnder(t *testing.T, a plugin.Artifact, dir string) []string {
+	t.Helper()
+	return filesUnder(t, a, dir, a.ControlOnly)
+}
+
+func filesUnder(t *testing.T, a plugin.Artifact, dir string, files []string) []string {
+	t.Helper()
+	prefix := under(t, a, dir)
+	var got []string
+	for _, f := range files {
+		if rel, ok := strings.CutPrefix(f, prefix); ok {
+			got = append(got, rel)
+		}
+	}
+	return got
+}
+
+// TestAuditProjectsDefaultReadsTheControlFilesOnly pins the files that an
+// audit with no --packages reads: the same files as before --packages came.
+// Each one is control only, so a package.json gives no package.
+func TestAuditProjectsDefaultReadsTheControlFilesOnly(t *testing.T) {
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range projectTree {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}}, fakeSystem(home)))
+	want := []string{"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js"}
+	assert.ElementsMatch(t, want, includeUnder(t, a, code))
+	assert.ElementsMatch(t, want, controlOnlyUnder(t, a, code))
+	assert.Equal(t, a.Include, a.ControlOnly, "the files of the home are control only too")
+}
+
+func TestAuditProjectsPackages(t *testing.T) {
+	controls := []string{"app/package.json", "app/next.config.mjs", "go/pkg/mod/example.com/x@v1.0.0/next.config.js"}
+	declared := []string{"app/package-lock.json", "py/requirements.txt"}
+	installed := []string{
+		"app/node_modules/left-pad/package.json",
+		"app/node_modules/@scope/x/package.json",
+		"app/node_modules/a/node_modules/b/package.json",
+		"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+		"py/.venv/lib/python3.12/site-packages/requests-2.31.0.dist-info/METADATA",
+	}
+	cases := []struct {
+		packages    model.Packages
+		want        [][]string
+		controlOnly []string
+	}{
+		{model.PackagesDeclared, [][]string{controls, declared}, controls[1:]},
+		{model.PackagesInstalled, [][]string{controls, installed}, controls},
+		{model.PackagesAll, [][]string{controls, declared, installed}, controls[1:]},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.packages), func(t *testing.T) {
+			home := machineHome(t, "review")
+			code := filepath.Join(home, "code")
+			for _, f := range projectTree {
+				write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+			}
+			a := artifactOf(t, New(Options{Projects: []string{code}, Packages: tc.packages}, fakeSystem(home)))
+			var want []string
+			for _, w := range tc.want {
+				want = append(want, w...)
+			}
+			assert.ElementsMatch(t, want, includeUnder(t, a, code),
+				"a package cache, the other folders of a package and the files of the controls in node_modules stay out")
+			assert.ElementsMatch(t, tc.controlOnly, controlOnlyUnder(t, a, code),
+				"a package.json that the selection reads gives its packages")
+		})
+	}
+}
+
+func TestAuditProjectsPackageCapKeepsTheControlFiles(t *testing.T) {
+	old := maxPackageFiles
+	maxPackageFiles = 1
+	t.Cleanup(func() { maxPackageFiles = old })
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range []string{
+		"a/node_modules/x/package.json", "a/node_modules/y/package.json", "b/next.config.mjs", "c/vite.config.js",
+	} {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{"a/node_modules/x/package.json", "b/next.config.mjs", "c/vite.config.js"}, includeUnder(t, a, code),
+		"the package cap holds apart from the cap of the control files, and the control files after it stay in")
+	require.Len(t, a.Diagnostics, 1, "the report says that it misses packages")
+	assert.Equal(t, CodePackageCap, a.Diagnostics[0].Code)
+	assert.Equal(t, report.DiagnosticWarning, a.Diagnostics[0].Level)
+	assert.Contains(t, a.Diagnostics[0].Message, code)
+
+	a = artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesDeclared}, fakeSystem(home)))
+	assert.Empty(t, a.Diagnostics)
+}
+
+func TestProjectWalkStopsEnteringNodeModulesAtTheCap(t *testing.T) {
+	cases := []struct {
+		name    string
+		full    bool
+		in      string
+		folder  string
+		entered bool
+	}{
+		{"node_modules under the cap", false, "", "node_modules", true},
+		{"node_modules at the cap", true, "", "node_modules", false},
+		{"a package at the cap", true, "node_modules", "node_modules/x", false},
+		{"a source folder at the cap", true, "", "src", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			w := projectWalk{installed: true, pkgsFull: tc.full}
+			p := filepath.Join(dir, filepath.FromSlash(tc.folder))
+			s := w.enter(p, p, scope{controls: true, packages: true, in: tc.in})
+			assert.Equal(t, tc.entered, s.packages)
+		})
+	}
+}
+
+func TestAuditProjectsLinksInPackageScope(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	write(t, filepath.Join(code, "app", "node_modules", ".pnpm", "c@1.0.0", "node_modules", "c", "package.json"), `{"name": "c", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(".pnpm", "c@1.0.0", "node_modules", "c"), filepath.Join(code, "app", "node_modules", "c")))
+	write(t, filepath.Join(code, "meta.json"), `{"name": "d", "version": "1.0.0"}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(code, "app", "node_modules", "d"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(code, "meta.json"), filepath.Join(code, "app", "node_modules", "d", "package.json")))
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{
+		"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+		"app/node_modules/d/package.json",
+	}, includeUnder(t, a, code), "a linked package.json is read, and a linked package folder is read once, at its target")
+}
+
+func TestPackageCache(t *testing.T) {
+	cases := map[string]bool{
+		"/home/a/go/pkg/mod":          true,
+		"/home/a/.cache":              true,
+		"/home/a/.cargo/registry":     true,
+		"/home/a/.m2/repository":      true,
+		"/home/a/.gradle/caches":      true,
+		"/home/a/.npm":                true,
+		"/home/a/.pnpm-store":         true,
+		"/Users/a/Library/Caches":     true,
+		"/Users/a/Library/Caches/pip": true,
+		"/home/a/.cache/x/y":          true,
+		"/home/a/.cachex/y":           false,
+		"/home/a/code/mod":            false,
+		"/home/a/Library":             false,
+	}
+	for p, want := range cases {
+		assert.Equal(t, want, packageCache(filepath.FromSlash(p)), p)
+	}
+}
+
+// TestAuditProjectsReadsNoPackageFileOfAGoModuleCache keeps the package files
+// of the Go module cache out, and makes its control files control only, at
+// the default path and at the path that GOMODCACHE or GOPATH names.
+func TestAuditProjectsReadsNoPackageFileOfAGoModuleCache(t *testing.T) {
+	cases := []struct {
+		name  string
+		cache string
+		env   map[string]string
+		// link is a link in the home to the cache, by which GOMODCACHE names it.
+		link string
+	}{
+		{"default", "go/pkg/mod", nil, ""},
+		{"GOPATH", "workspace/.go/pkg/mod", map[string]string{"GOPATH": "workspace/.go"}, ""},
+		{"GOPATH with two folders", "workspace/.go/pkg/mod", map[string]string{"GOPATH": "workspace/.go" + string(os.PathListSeparator) + "other"}, ""},
+		{"GOMODCACHE", "workspace/modcache", map[string]string{"GOMODCACHE": "workspace/modcache", "GOPATH": "workspace/.go"}, ""},
+		{"GOMODCACHE by a link", "workspace/modcache", map[string]string{"GOMODCACHE": "modlink"}, "modlink"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.link != "" && runtime.GOOS == "windows" {
+				t.Skip("the test makes symbolic links")
+			}
+			home := machineHome(t, "review")
+			mod := filepath.Join(home, filepath.FromSlash(tc.cache), "example.org", "demo@v1.2.0")
+			write(t, filepath.Join(mod, "go.mod"), "module example.org/demo\n")
+			write(t, filepath.Join(mod, "web", "package.json"), `{"name": "web", "version": "1.0.0"}`)
+			write(t, filepath.Join(home, "workspace", "app", "go.mod"), "module example.org/app\n")
+			if tc.link != "" {
+				require.NoError(t, os.Symlink(filepath.Join(home, filepath.FromSlash(tc.cache)), filepath.Join(home, tc.link)))
+			}
+			sys := fakeSystem(home)
+			sys.Getenv = func(name string) string {
+				if v, ok := tc.env[name]; ok {
+					var out []string
+					for _, p := range filepath.SplitList(v) {
+						out = append(out, filepath.Join(home, filepath.FromSlash(p)))
+					}
+					return strings.Join(out, string(os.PathListSeparator))
+				}
+				return ""
+			}
+			for _, dir := range []string{home, mod} {
+				a := artifactOf(t, New(Options{Projects: []string{dir}, Packages: model.PackagesAll}, sys))
+				got := includeUnder(t, a, home)
+				webJSON := filepath.ToSlash(filepath.Join(tc.cache, "example.org", "demo@v1.2.0", "web", "package.json"))
+				assert.NotContains(t, got, filepath.ToSlash(filepath.Join(tc.cache, "example.org", "demo@v1.2.0", "go.mod")), dir)
+				assert.Contains(t, got, webJSON, "the controls read a file in the cache")
+				assert.Contains(t, controlOnlyUnder(t, a, home), webJSON, "a file in the cache gives no package")
+				if dir != mod {
+					assert.Contains(t, got, "workspace/app/go.mod")
+				}
+			}
+		})
+	}
+}
+
+func TestGoModCache(t *testing.T) {
+	abs := func(p string) string { return filepath.Join(t.TempDir(), p) }
+	gopath, modcache := abs("gopath"), abs("modcache")
+	cases := []struct {
+		name string
+		vars map[string]string
+		want string
+	}{
+		{"none", nil, ""},
+		{"GOMODCACHE", map[string]string{"GOMODCACHE": modcache, "GOPATH": gopath}, modcache},
+		{"GOPATH", map[string]string{"GOPATH": gopath + string(os.PathListSeparator) + abs("other")}, filepath.Join(gopath, "pkg", "mod")},
+		{"relative GOMODCACHE", map[string]string{"GOMODCACHE": "modcache", "GOPATH": gopath}, filepath.Join(gopath, "pkg", "mod")},
+		{"relative GOPATH", map[string]string{"GOPATH": "gopath"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, goModCache(envOf(tc.vars)))
+		})
+	}
+}
+
+// TestAuditProjectsSkipsMachineFolders reads a machine package folder once,
+// as an endpoint manifest, when --projects holds it, as --projects ~ does.
+func TestAuditProjectsSkipsMachineFolders(t *testing.T) {
+	home := machineHome(t, "review")
+	site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+	write(t, filepath.Join(site, "requests-2.31.0.dist-info", "METADATA"), "Metadata-Version: 2.1\nName: requests\nVersion: 2.31.0\n")
+	write(t, filepath.Join(home, "code", "app", "node_modules", "x", "package.json"), `{"name": "x", "version": "1.0.0"}`)
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	a := artifactOf(t, New(Options{Projects: []string{home}, Packages: model.PackagesInstalled}, sys))
+	got := includeUnder(t, a, home)
+	assert.Contains(t, got, "code/app/node_modules/x/package.json")
+	assert.NotContains(t, got, ".local/lib/python3.11/site-packages/requests-2.31.0.dist-info/METADATA")
+	assert.NotContains(t, got, ".npm-global/lib/node_modules/left-pad/package.json")
+	var paths []string
+	for _, m := range a.Manifests {
+		paths = append(paths, m.Path)
+	}
+	assert.Contains(t, paths, site, "the audit reads the folder as a machine package folder")
+}
+
+func TestAuditMachinePackagesOff(t *testing.T) {
+	home := machineHome(t, "review")
+	cli := filepath.Join(home, ".npm-global", "lib", "node_modules", "npm", "lib", "cli.js")
+	write(t, cli, "module.exports = require('./npm')\n")
+	a := artifactOf(t, New(Options{NoMachinePackages: true}, fakeSystem(home)))
+	for _, m := range a.Manifests {
+		assert.NotEqual(t, string(npmGlobal), m.Extractor, "no package of a machine package folder")
+	}
+	rel, err := filepath.Rel(a.Path, cli)
+	require.NoError(t, err)
+	assert.Contains(t, a.Include, filepath.ToSlash(rel), "vet still checks the npm entry scripts")
+}
+
+func TestNPMEntryFilesOfAnotherVolume(t *testing.T) {
+	volume := func(p string) string {
+		if strings.HasPrefix(filepath.ToSlash(p), "/d/") {
+			return "D:"
+		}
+		return "C:"
+	}
+	roots := []packageRoot{
+		{kind: npmGlobal, path: filepath.FromSlash("/c/npm/node_modules")},
+		{kind: npmGlobal, path: filepath.FromSlash("/d/node/node_modules")},
+		{kind: goBin, path: filepath.FromSlash("/d/go/bin")},
+	}
+	files, outside := npmEntryFiles(roots, filepath.FromSlash("/c/"), volume)
+	assert.Len(t, files, 4, "the four entry scripts of the folder on the volume of the home")
+	assert.Equal(t, []string{filepath.FromSlash("/d/node/node_modules")}, outside, "one line for each folder on another volume")
+}
+
+func TestOtherVolumeDiagnostic(t *testing.T) {
+	d := otherVolume(`D:\node\node_modules`, `C:\`)
+	assert.Equal(t, CodeOtherVolume, d.Code)
+	assert.Equal(t, report.DiagnosticWarning, d.Level)
+	assert.Contains(t, d.Message, `D:\node\node_modules`)
+	assert.Contains(t, d.Message, "does not check its npm entry scripts")
+}
+
+// TestAuditAllUsersReadsTheNPMRCOfEachHome expands the .npmrc of a second
+// home with that home, not with the home of the user that runs vet.
+func TestAuditAllUsersReadsTheNPMRCOfEachHome(t *testing.T) {
+	root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+	write(t, filepath.Join(alice, ".npmrc"), "prefix=${HOME}/.npm-packages\n")
+	write(t, filepath.Join(alice, ".npm-packages", "lib", "node_modules", "alice-cli", "package.json"), `{"name": "alice-cli", "version": "1.0.0"}`)
+	write(t, filepath.Join(root, ".npm-packages", "lib", "node_modules", "root-cli", "package.json"), `{"name": "root-cli", "version": "1.0.0"}`)
+	sys := fakeSystem(root, alice)
+	sys.Getenv = envOf(map[string]string{"HOME": root})
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	var paths []string
+	for _, m := range a.Manifests {
+		paths = append(paths, m.Path)
+	}
+	assert.Contains(t, paths, filepath.Join(alice, ".npm-packages", "lib", "node_modules"))
+	assert.NotContains(t, paths, filepath.Join(root, ".npm-packages", "lib", "node_modules"))
+}
+
+func TestAuditProjectsControlCapKeepsThePackages(t *testing.T) {
+	old := maxProjectFiles
+	maxProjectFiles = 1
+	t.Cleanup(func() { maxProjectFiles = old })
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	for _, f := range []string{"a/next.config.mjs", "a/vite.config.js", "b/node_modules/x/package.json"} {
+		write(t, filepath.Join(code, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+	}
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{"a/next.config.mjs", "b/node_modules/x/package.json"}, includeUnder(t, a, code))
+}
+
+// auditWithin runs the audit and fails when it does not finish in time.
+func auditWithin(t *testing.T, s *Source) plugin.Artifact {
+	t.Helper()
+	done := make(chan plugin.Artifact, 1)
+	go func() {
+		for a, err := range s.Artifacts(context.Background()) {
+			assert.NoError(t, err)
+			done <- a
+		}
+	}()
+	select {
+	case a := <-done:
+		return a
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "the audit did not finish")
+	}
+	return plugin.Artifact{}
+}
+
+func TestAuditSkipsAnNPMRCThatIsNotAFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFO on Windows")
+	}
+	home := machineHome(t, "review")
+	require.NoError(t, mkfifo(filepath.Join(home, ".npmrc")))
+	a := auditWithin(t, New(Options{}, fakeSystem(home)))
+	assert.Equal(t, plugin.ArtifactEndpoint, a.Kind, "a FIFO .npmrc does not stop the audit")
+}
+
+func TestAuditSkipsAPackageJSONThatIsNotAFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFO on Windows")
+	}
+	home := machineHome(t, "review")
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".npm-global", "lib", "node_modules", "pipe"), 0o700))
+	require.NoError(t, mkfifo(filepath.Join(home, ".npm-global", "lib", "node_modules", "pipe", "package.json")))
+	a := auditWithin(t, New(Options{}, fakeSystem(home)))
+	for _, m := range a.Manifests {
+		for _, p := range m.Packages {
+			assert.NotEqual(t, "pipe", p.ID.RawName())
+		}
+	}
+}
+
+// TestAuditNPMRCWithAnEmptyVariable gives no prefix for a value with an
+// empty variable. It would name a folder of the root of the file system.
+func TestAuditNPMRCWithAnEmptyVariable(t *testing.T) {
+	home := machineHome(t, "review")
+	other := t.TempDir()
+	write(t, filepath.Join(other, "lib", "node_modules", "stray", "package.json"), `{"name": "stray", "version": "1.0.0"}`)
+	write(t, filepath.Join(home, ".npmrc"), "prefix=${VET_TEST_UNSET}"+other+"\n")
+	a := artifactOf(t, New(Options{}, fakeSystem(home)))
+	for _, m := range a.Manifests {
+		assert.NotEqual(t, filepath.Join(other, "lib", "node_modules"), m.Path)
+	}
+}
+
+// TestAuditAllUsersKeepsAPrefixInTheHome drops the .npmrc prefix of another
+// user that names a folder of root.
+func TestAuditAllUsersKeepsAPrefixInTheHome(t *testing.T) {
+	root, alice := machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+	secret := filepath.Join(root, ".secret-npm")
+	write(t, filepath.Join(secret, "lib", "node_modules", "private-cli", "package.json"), `{"name": "private-cli", "version": "1.0.0"}`)
+	write(t, filepath.Join(secret, "lib", "node_modules", "npm", "lib", "cli.js"), "x")
+	write(t, filepath.Join(alice, ".npmrc"), "prefix="+secret+"\n")
+	a := artifactOf(t, New(Options{AllUsers: true}, fakeSystem(root, alice)))
+	for _, m := range a.Manifests {
+		assert.NotEqual(t, filepath.Join(secret, "lib", "node_modules"), m.Path)
+	}
+	for _, f := range a.Include {
+		assert.NotContains(t, f, ".secret-npm", "no entry script of a folder of root")
+	}
+}
+
+// TestAuditHomeWithAGlobCharacter reads the global npm folder of a home
+// directory whose name holds a glob character.
+func TestAuditHomeWithAGlobCharacter(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "a[b]")
+	write(t, filepath.Join(home, ".npm-global", "lib", "node_modules", "left-pad", "package.json"), `{"name": "left-pad", "version": "1.3.0"}`)
+	a := artifactOf(t, New(Options{}, fakeSystem(home)))
+	var paths []string
+	for _, m := range a.Manifests {
+		paths = append(paths, m.Path)
+	}
+	assert.Contains(t, paths, filepath.Join(home, ".npm-global", "lib", "node_modules"))
+}
+
+// TestAuditProjectsWithAProjectBinOnPath keeps the node_modules of a
+// project in the walk when its node_modules/.bin is on PATH.
+func TestAuditProjectsWithAProjectBinOnPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	app := filepath.Join(home, "code", "app")
+	write(t, filepath.Join(app, "node_modules", "npm", "bin", "npm-cli.js"), "x")
+	write(t, filepath.Join(app, "node_modules", "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
+	write(t, filepath.Join(app, "node_modules", "a", "node_modules", "b", "package.json"), `{"name": "b", "version": "1.0.0"}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(app, "node_modules", ".bin"), 0o700))
+	require.NoError(t, os.Symlink("../npm/bin/npm-cli.js", filepath.Join(app, "node_modules", ".bin", "npm")))
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	sys.Getenv = envOf(map[string]string{"PATH": filepath.Join(app, "node_modules", ".bin")})
+	a := artifactOf(t, New(Options{Projects: []string{filepath.Join(home, "code")}, Packages: model.PackagesInstalled}, sys))
+	assert.ElementsMatch(t, []string{"app/node_modules/npm/package.json", "app/node_modules/a/node_modules/b/package.json"},
+		includeUnder(t, a, filepath.Join(home, "code")))
+}
+
+// TestAuditProjectsReadMachineFoldersWithTheMachinePackagesOff reads the
+// packages of a machine package folder under --projects when the audit
+// does not read them as machine packages.
+func TestAuditProjectsReadMachineFoldersWithTheMachinePackagesOff(t *testing.T) {
+	home := machineHome(t, "review")
+	site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+	write(t, filepath.Join(site, "requests-2.31.0.dist-info", "METADATA"), "Metadata-Version: 2.1\nName: requests\nVersion: 2.31.0\n")
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	a := artifactOf(t, New(Options{Projects: []string{home}, Packages: model.PackagesInstalled, NoMachinePackages: true}, sys))
+	got := includeUnder(t, a, home)
+	assert.Contains(t, got, ".local/lib/python3.11/site-packages/requests-2.31.0.dist-info/METADATA")
+	assert.Contains(t, got, ".npm-global/lib/node_modules/left-pad/package.json")
+}
+
+// otherUser makes the home directories of root and of alice for an audit
+// with --all-users that root runs, and a private folder of root.
+func otherUser(t *testing.T) (sys System, root, alice, private string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	root, alice = machineHome(t, "root-skill"), machineHome(t, "alice-skill")
+	private = filepath.Join(root, "private")
+	sys = fakeSystem(root, alice)
+	sys.OS = "linux"
+	return sys, root, alice, private
+}
+
+func manifestPackages(a plugin.Artifact, path string) []string {
+	var out []string
+	for _, m := range a.Manifests {
+		if m.Path == path {
+			for _, p := range m.Packages {
+				out = append(out, p.ID.RawName())
+			}
+		}
+	}
+	return out
+}
+
+// TestAuditAllUsersFencesTheReadsOfAnotherUser reads each file of another
+// user through the home directory of the user: a link out of it reads
+// nothing, and a link inside it works.
+func TestAuditAllUsersFencesTheReadsOfAnotherUser(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "npmrc"), "prefix=${HOME}/.npm-packages\n")
+	write(t, filepath.Join(alice, ".npm-packages", "lib", "node_modules", "real", "package.json"), `{"name": "real", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(private, "npmrc"), filepath.Join(alice, ".npmrc")))
+
+	npm := filepath.Join(alice, ".npm-global", "lib", "node_modules")
+	write(t, filepath.Join(private, "pkg", "package.json"), `{"name": "stolen", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(npm, "stolen")))
+	write(t, filepath.Join(alice, "src", "linked", "package.json"), `{"name": "linked", "version": "1.0.0"}`)
+	require.NoError(t, os.Symlink(filepath.Join(alice, "src", "linked"), filepath.Join(npm, "linked")))
+
+	site := filepath.Join(alice, ".local", "lib", "python3.11", "site-packages")
+	write(t, filepath.Join(private, "METADATA"), "Metadata-Version: 2.1\nName: secret\nVersion: 1.0.0\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "secret-1.0.0.dist-info"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "METADATA"), filepath.Join(site, "secret-1.0.0.dist-info", "METADATA")))
+	write(t, filepath.Join(alice, "meta", "METADATA"), "Metadata-Version: 2.1\nName: mine\nVersion: 1.0.0\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "mine-1.0.0.dist-info"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "meta", "METADATA"), filepath.Join(site, "mine-1.0.0.dist-info", "METADATA")))
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	assert.Empty(t, manifestPackages(a, filepath.Join(alice, ".npm-packages", "lib", "node_modules")), "a linked .npmrc out of the home gives no prefix")
+	got := manifestPackages(a, npm)
+	assert.Contains(t, got, "linked", "a link inside the home works")
+	assert.NotContains(t, got, "stolen", "a package folder that links out of the home is not read")
+	got = manifestPackages(a, site)
+	assert.Equal(t, []string{"mine"}, got, "a METADATA that links out of the home is not read")
+}
+
+// TestAuditCurrentUserFollowsLinksOutOfTheHome keeps the reads of the user
+// that runs vet as they were: a link out of the home works.
+func TestAuditCurrentUserFollowsLinksOutOfTheHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	elsewhere := t.TempDir()
+	write(t, filepath.Join(elsewhere, "pkg", "package.json"), `{"name": "outside", "version": "1.0.0"}`)
+	npm := filepath.Join(home, ".npm-global", "lib", "node_modules")
+	require.NoError(t, os.Symlink(filepath.Join(elsewhere, "pkg"), filepath.Join(npm, "outside")))
+	a := artifactOf(t, New(Options{}, fakeSystem(home)))
+	assert.Contains(t, manifestPackages(a, npm), "outside")
+}
+
+// TestAuditSkipsAFIFOForAnExtractor gives no package for a FIFO in place of
+// a file that an extractor reads, and does not wait on it.
+func TestAuditSkipsAFIFOForAnExtractor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFO on Windows")
+	}
+	home := machineHome(t, "review")
+	site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+	require.NoError(t, os.MkdirAll(filepath.Join(site, "pipe-1.0.0.dist-info"), 0o700))
+	require.NoError(t, mkfifo(filepath.Join(site, "pipe-1.0.0.dist-info", "METADATA")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "go", "bin"), 0o700))
+	require.NoError(t, mkfifo(filepath.Join(home, "go", "bin", "tool")))
+	sys := fakeSystem(home)
+	sys.OS = "linux"
+	a := auditWithin(t, New(Options{}, sys))
+	assert.Empty(t, manifestPackages(a, site))
+
+	g := folderFS(home)
+	_, err := g.Open(filepath.ToSlash(filepath.Join("go", "bin", "tool")))
+	assert.ErrorIs(t, err, errNotRegular, "the file system that the extractors read opens no FIFO")
+}
+
+// TestAuditAllUsersKeepsTheEntryScriptsInTheHome checks no npm entry script
+// of another user that links out of the home of the user.
+func TestAuditAllUsersKeepsTheEntryScriptsInTheHome(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "x")
+	cli := filepath.Join(alice, ".npm-global", "lib", "node_modules", "npm", "lib", "cli.js")
+	require.NoError(t, os.MkdirAll(filepath.Dir(cli), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), cli))
+	entry := filepath.Join(alice, ".npm-global", "lib", "node_modules", "npm", "bin", "npm-cli.js")
+	write(t, entry, "x")
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	assert.NotContains(t, a.Include, rel(cli))
+	assert.Contains(t, a.Include, rel(entry))
+}
+
+// TestAuditAllUsersFencesTheFilesAfterDiscovery reads a file of another
+// user through the Root of the artifact, which the engine and the controls
+// use. A file that the user swaps for a link out of the home after the
+// source found it gives nothing. A link inside the home works, and the
+// files of the current user follow each link.
+func TestAuditAllUsersFencesTheFilesAfterDiscovery(t *testing.T) {
+	sys, root, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "secret")
+	write(t, filepath.Join(alice, "mine.js"), "mine")
+	write(t, filepath.Join(alice, ".npmrc"), "prefix=${HOME}/.npm-custom\n")
+	npm := filepath.Join(alice, ".npm-custom", "lib", "node_modules", "npm")
+	cli, entry := filepath.Join(npm, "lib", "cli.js"), filepath.Join(npm, "bin", "npm-cli.js")
+	write(t, cli, "cli")
+	write(t, entry, "entry")
+	tasks := filepath.Join(alice, ".vscode", "tasks.json")
+	write(t, tasks, "{}")
+	rootCLI := filepath.Join(root, ".npm-global", "lib", "node_modules", "npm", "lib", "cli.js")
+	require.NoError(t, os.MkdirAll(filepath.Dir(rootCLI), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), rootCLI))
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	for _, f := range []string{cli, entry, tasks, rootCLI} {
+		require.Contains(t, a.Include, rel(f))
+	}
+
+	// The user swaps the files after the source found them.
+	for _, f := range []string{cli, tasks} {
+		require.NoError(t, os.Remove(f))
+		require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), f))
+	}
+	require.NoError(t, os.Remove(entry))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "mine.js"), entry))
+
+	for _, f := range []string{cli, tasks} {
+		_, err := fs.ReadFile(a.Root, rel(f))
+		assert.Error(t, err, "%s links out of the home of alice", f)
+	}
+	data, err := fs.ReadFile(a.Root, rel(entry))
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(data), "a link inside the home works")
+	data, err = fs.ReadFile(a.Root, rel(rootCLI))
+	require.NoError(t, err)
+	assert.Equal(t, "secret", string(data), "a file of the current user follows each link")
+}
+
+// TestAuditAllUsersFencesAProjectByAnotherName reads a --projects folder in
+// the home of another user through the fence of that home, also when
+// --projects names it by a link from outside the home. A file that the user
+// swaps for a link out of the home gives nothing. A link inside the home
+// works.
+func TestAuditAllUsersFencesAProjectByAnotherName(t *testing.T) {
+	sys, root, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "secret.js"), "secret")
+	write(t, filepath.Join(alice, "mine.json"), "mine")
+	project := filepath.Join(alice, "proj")
+	tasks, mcp := filepath.Join(project, ".vscode", "tasks.json"), filepath.Join(project, ".mcp.json")
+	write(t, tasks, "{}")
+	write(t, mcp, "{}")
+	alias := filepath.Join(root, "alias")
+	require.NoError(t, os.Symlink(project, alias))
+
+	a := artifactOf(t, New(Options{AllUsers: true, Projects: []string{alias}}, sys))
+	rel := func(p string) string {
+		r, err := filepath.Rel(a.Path, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+	aliasTasks, aliasMCP := filepath.Join(alias, ".vscode", "tasks.json"), filepath.Join(alias, ".mcp.json")
+	require.Contains(t, a.Include, rel(aliasTasks))
+	require.Contains(t, a.Include, rel(aliasMCP))
+
+	require.NoError(t, os.Remove(tasks))
+	require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), tasks))
+	require.NoError(t, os.Remove(mcp))
+	require.NoError(t, os.Symlink(filepath.Join(alice, "mine.json"), mcp))
+
+	_, err := fs.ReadFile(a.Root, rel(aliasTasks))
+	assert.Error(t, err, "a file that links out of the home of alice gives nothing")
+	data, err := fs.ReadFile(a.Root, rel(aliasMCP))
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(data), "a link inside the home works")
+}
+
+// TestAuditProjectsSkipsAMachineFolderThatItStartsIn reads a machine
+// package folder once, as an endpoint manifest, when --projects names it.
+// With the machine packages off, the walk reads it.
+func TestAuditProjectsSkipsAMachineFolderThatItStartsIn(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		t.Run(fmt.Sprintf("machine packages off %v", off), func(t *testing.T) {
+			home := machineHome(t, "review")
+			site := filepath.Join(home, ".local", "lib", "python3.11", "site-packages")
+			write(t, filepath.Join(site, "requests-2.31.0.dist-info", "METADATA"), "Metadata-Version: 2.1\nName: requests\nVersion: 2.31.0\n")
+			sys := fakeSystem(home)
+			sys.OS = "linux"
+			a := artifactOf(t, New(Options{Projects: []string{site}, Packages: model.PackagesInstalled, NoMachinePackages: off}, sys))
+			got := includeUnder(t, a, site)
+			if off {
+				assert.Contains(t, got, "requests-2.31.0.dist-info/METADATA")
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
+}
+
+// TestAuditProjectsReadsNoPackageFileOfACacheThatItStartsIn reads only the
+// files of the controls when --projects names a package cache, by its name
+// or by a link to it, or a folder in a package cache.
+func TestAuditProjectsReadsNoPackageFileOfACacheThatItStartsIn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	cases := []struct {
+		name string
+		dir  func(home, cache string) string
+		want string
+	}{
+		{"the cache", func(_, cache string) string { return cache }, "x/next.config.mjs"},
+		{"a link to the cache", func(home, cache string) string {
+			dir := filepath.Join(home, "cached")
+			require.NoError(t, os.Symlink(cache, dir))
+			return dir
+		}, "x/next.config.mjs"},
+		{"a folder in the cache", func(_, cache string) string { return filepath.Join(cache, "x") }, "next.config.mjs"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := machineHome(t, "review")
+			cache := filepath.Join(home, ".cache")
+			for _, f := range []string{"x/requirements.txt", "x/package-lock.json", "x/next.config.mjs"} {
+				write(t, filepath.Join(cache, filepath.FromSlash(f)), `{"name": "x", "version": "1.0.0"}`)
+			}
+			dir := tc.dir(home, cache)
+			a := artifactOf(t, New(Options{Projects: []string{dir}, Packages: model.PackagesDeclared}, fakeSystem(home)))
+			assert.Equal(t, []string{tc.want}, includeUnder(t, a, dir))
+		})
+	}
 }

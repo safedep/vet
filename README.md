@@ -142,7 +142,7 @@ After its expiry date, the suppression no longer hides the finding. Read
   uses. See [inventory.md](docs/inventory.md).
 - **AI agents.** vet finds Claude Code and other agents, and then writes JSON and never prompts.
 - **Endpoint audit.** `vet endpoint audit` lists the AI tools, MCP servers, editor extensions and
-  global npm packages on a developer machine, and checks them for malware.
+  installed packages on a developer machine, and checks them for malware.
 
 ## Documentation
 

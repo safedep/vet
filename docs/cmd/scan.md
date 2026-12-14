@@ -96,8 +96,10 @@ analysis.
 `--preset NAME` applies a set of config keys as one layer. The layer sits above the defaults and
 below the managed file, the config file, the environment and the flags, so each of them can change a
 key of the preset. A key that the
-managed file locks keeps the value of the managed file. An unknown preset exits with code 2 and names
-the presets. The one preset is `cbom`, a crypto inventory:
+managed file locks keeps the value of the managed file. An unknown preset, or a preset of another
+command, exits with code 2 and names the presets. The preset of `vet scan` is `cbom`, a crypto
+inventory. The preset `inventory` applies to `vet endpoint audit` only (see
+[endpoint-audit.md](endpoint-audit.md)). `cbom` sets these keys:
 
 | Key | Value |
 | --- | --- |
@@ -108,8 +110,12 @@ the presets. The one preset is `cbom`, a crypto inventory:
 | `plugins.codeusage.options.reach` | `off` |
 | `plugins.codeusage.options.symbols_update` | `false` |
 
-With `--preset cbom`, vet calls no SafeDep service, so the vulnerability, license and malware
-controls find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
+With `--preset cbom`, vet calls no SafeDep service, unless a config file (the user file or the
+managed file), the environment or a flag turns a lookup or the tenant policy on again. With
+`plugins.tenant-policy.enabled: true` and a workload identity, vet exchanges the ID token of the job
+for a workload credential. vet does not fetch the tenant policy from SafeDep Cloud yet, so it applies
+the local policy only.
+The vulnerability, license and malware controls then find nothing. Set `plugins.malysis.enabled: true` in the config file to keep the malware
 check. After the diagnostics, stderr names the checks that the preset skipped, as `Preset cbom: vet
 skipped the vulnerability, license, malware and action commit checks`. The report header names the preset in
 `header.scan.preset`, and the table shows the crypto table in place of the crypto summary line.

@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -354,4 +357,131 @@ func TestWalkBoundsLinkedFolders(t *testing.T) {
 	assert.True(t, slices.ContainsFunc(msgs, func(m string) bool {
 		return strings.Contains(m, fmt.Sprintf("at most %d linked folders", extractors.MaxLinkedDirs))
 	}), "the walk stops at the bound and says so: %v", msgs)
+}
+
+// artifactSource yields one artifact.
+type artifactSource struct{ a plugin.Artifact }
+
+func (s artifactSource) Artifacts(context.Context) iter.Seq2[plugin.Artifact, error] {
+	return func(yield func(plugin.Artifact, error) bool) { yield(s.a, nil) }
+}
+
+func TestSourceDiagnosticsReachTheReport(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	d := &report.Diagnostic{Level: report.DiagnosticWarning, Code: "endpoint_package_cap", Component: "endpoint", Message: "too many package files"}
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Diagnostics: []*report.Diagnostic{d},
+	}}
+	res := runScan(t, o)
+	var diags []*report.Diagnostic
+	for rec, err := range res.Scan.Records(context.Background()) {
+		require.NoError(t, err)
+		if rec.Diagnostic != nil {
+			diags = append(diags, rec.Diagnostic)
+		}
+	}
+	require.Len(t, diags, 1)
+	assert.Equal(t, "endpoint_package_cap", diags[0].Code)
+	assert.Equal(t, "too many package files", diags[0].Message)
+	assert.Equal(t, 1, res.Scan.Trailer().Summary.Diagnostics)
+}
+
+// rootReader reports each manifest whose file, read through its Root,
+// holds want.
+type rootReader struct{ want string }
+
+func (c rootReader) Evaluate(_ context.Context, m *model.Manifest, _ plugin.State) ([]finding.Finding, error) {
+	data, err := fs.ReadFile(m.Root, m.Path)
+	if err != nil || !strings.Contains(string(data), c.want) {
+		return nil, err
+	}
+	return []finding.Finding{finding.ForPackage(finding.Meta{
+		ControlID: "test-root", Family: finding.FamilyMalware, Severity: finding.SeverityLow, Title: "read",
+	}, m.Path, m.Packages[0], finding.Key{})}, nil
+}
+
+// TestEndpointReadsThroughTheArtifactRoot reads the files of an endpoint
+// through the Root of the artifact, in the extraction and in the controls.
+// The endpoint source fences the files of another user there.
+func TestEndpointReadsThroughTheArtifactRoot(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil, Control{ID: "test-root", Plugin: rootReader{want: "left-pad"}})
+	disk := t.TempDir()
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: disk,
+		Root: fstest.MapFS{
+			"proj/package.json": {Data: []byte(`{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}`)},
+		},
+		Include: []string{"proj/package.json"},
+	}}
+	res := runScan(t, o)
+	p, err := res.Scan.Package(context.Background(), model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"))
+	require.NoError(t, err)
+	require.NotNil(t, p, "the extraction reads the Root, not the folder on disk")
+	assert.Equal(t, 1, res.Scan.Trailer().Summary.Findings, "the control reads the Root")
+}
+
+// cancelingRoot is the Root of an endpoint. Its Stat ends the scan and
+// refuses the file.
+type cancelingRoot struct {
+	fstest.MapFS
+	cancel context.CancelFunc
+	stats  *int
+}
+
+func (c cancelingRoot) Stat(string) (fs.FileInfo, error) {
+	*c.stats++
+	c.cancel()
+	return nil, fs.ErrPermission
+}
+
+// TestEndpointStopsWhenTheScanEnds stops the walk of the endpoint files when
+// the scan ends, also when the Root refuses each file.
+func TestEndpointStopsWhenTheScanEnds(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stats := 0
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: t.TempDir(),
+		Root:    cancelingRoot{MapFS: fstest.MapFS{}, cancel: cancel, stats: &stats},
+		Include: []string{"a.json", "b.json", "c.json"},
+	}}
+	res, err := Run(ctx, o)
+	if res != nil && res.Scan != nil {
+		assert.NoError(t, res.Scan.Close())
+	}
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, stats, "the walk reads no file after the scan ends")
+}
+
+// TestEndpointSkipsAFileThatTheRootRefuses reads the other files of an
+// endpoint when its Root refuses one, as the fence of a home does for a
+// link out of the home. The report gives a diagnostic for that file.
+func TestEndpointSkipsAFileThatTheRootRefuses(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.Source = artifactSource{plugin.Artifact{
+		Kind: plugin.ArtifactEndpoint, Key: "endpoint:test", Label: "endpoint test", Path: t.TempDir(),
+		Root: fstest.MapFS{
+			"proj/package.json": {Data: []byte(`{"name": "app", "version": "1.0.0", "dependencies": {"left-pad": "1.3.0"}}`)},
+		},
+		Include: []string{"home/alice/.claude/settings.json", "proj/package.json"},
+	}}
+	res := runScan(t, o)
+	p, err := res.Scan.Package(context.Background(), model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"))
+	require.NoError(t, err)
+	require.NotNil(t, p, "the audit reads the other files")
+	var diags []*report.Diagnostic
+	for rec, err := range res.Scan.Records(context.Background()) {
+		require.NoError(t, err)
+		if rec.Diagnostic != nil {
+			diags = append(diags, rec.Diagnostic)
+		}
+	}
+	require.Len(t, diags, 1)
+	assert.Equal(t, report.CodeExtractFailed, diags[0].Code)
+	assert.Contains(t, diags[0].Message, "home/alice/.claude/settings.json")
 }

@@ -64,11 +64,15 @@ func (r *run) extract(ctx context.Context, artifacts []plugin.Artifact) error {
 	return err
 }
 
-// extractSourced commits the manifests and the inventory that the source
-// read itself. Each manifest commits as its own artifact, keyed by its
+// extractSourced commits the manifests, the inventory and the diagnostics
+// that the source read itself. Each manifest commits as its own artifact, keyed by its
 // path, so a continued scan revives it like an extracted file.
 func (r *run) extractSourced(ctx context.Context, a plugin.Artifact) error {
 	scan := r.res.Scan
+	for _, d := range a.Diagnostics {
+		c := *d
+		r.diags.putIn(stageRun, &c)
+	}
 	for _, m := range a.Manifests {
 		rec := state.ArtifactRecord{Key: a.Key + "::source::" + m.Path, Kind: string(a.Kind), Path: m.Path}
 		if err := scan.CommitArtifact(ctx, rec, []*model.Manifest{m}); err != nil {
@@ -98,7 +102,7 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 	if err != nil {
 		return err
 	}
-	fsys, err := scalibr.FileSystem(a.Path, a.Root)
+	fsys, err := artifactFS(a)
 	if err != nil {
 		return err
 	}
@@ -113,11 +117,16 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 			d.unlocked = b.unlocked(fsys)
 		}
 	}
+	controlOnly := controlOnlyExtractors(a, exs)
 	visit := func(rel string, info fs.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.extractFile(ctx, a, fsys, rel, info, exs, d); err != nil {
+		use := exs
+		if e, ok := controlOnly[rel]; ok {
+			use = e
+		}
+		if err := r.extractFile(ctx, a, fsys, rel, info, use, d); err != nil {
 			return err
 		}
 		*done++
@@ -128,9 +137,18 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 
 	if len(a.Include) > 0 {
 		for _, rel := range a.Include {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			info, err := fs.Stat(fsys, rel)
 			if err != nil {
-				return err
+				if a.Kind != plugin.ArtifactEndpoint {
+					return err
+				}
+				// An endpoint file can go away after the source found it, or the
+				// fence of a home can refuse it. The audit reads the other files.
+				r.diags.addIn(stageRun, report.DiagnosticWarning, report.CodeExtractFailed, "walk", rel+": "+readError(err))
+				continue
 			}
 			if err := visit(rel, info); err != nil {
 				return err
@@ -146,6 +164,32 @@ func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) er
 		return r.commitRemoved(ctx, a, d.base.removed(d.seen))
 	}
 	return nil
+}
+
+// controlOnlyExtractors maps each ControlOnly path of the artifact to the
+// extractors whose controls read the file itself. No package extractor
+// reads such a file.
+func controlOnlyExtractors(a plugin.Artifact, exs []plugin.Extractor) map[string][]plugin.Extractor {
+	if len(a.ControlOnly) == 0 {
+		return nil
+	}
+	fileOnly := slices.DeleteFunc(slices.Clone(exs), func(e plugin.Extractor) bool { return !scalibr.ReadsFileOnly(e) })
+	out := make(map[string][]plugin.Extractor, len(a.ControlOnly))
+	for _, rel := range a.ControlOnly {
+		out[rel] = fileOnly
+	}
+	return out
+}
+
+// artifactFS returns the file system that the engine reads an artifact
+// from. An endpoint reads each file through its Root, which keeps a file
+// under the home of another user inside that home. The other artifacts on
+// disk read their folder.
+func artifactFS(a plugin.Artifact) (fs.FS, error) {
+	if a.Kind == plugin.ArtifactEndpoint && a.Root != nil {
+		return scalibr.FileSystem("", a.Root)
+	}
+	return scalibr.FileSystem(a.Path, a.Root)
 }
 
 // delta is the state of pull request mode during the walk.

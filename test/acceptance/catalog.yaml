@@ -976,6 +976,24 @@
   tier: P1
   guarantee: "vet endpoint audit --projects DIR checks the repositories under DIR. A build config with code after a run of spaces gives a critical padded-code finding with the repository in its path, a .gitignore that hides temp_auto_push.bat gives history-rewrite-script, and the attacks gate fails. A clean repository gives none. A --projects folder that does not exist exits 2."
   labels: [endpoint, hidden-code, attacks]
+- id: endpoint/projects/packages
+  title: "endpoint audit: --packages reads the packages of local repositories"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit --projects DIR with no --packages reads only the files of the controls, so a package.json gives no package, and node_modules and site-packages stay out. A package.json in a package cache gives no package with any selection. --packages installed reads node_modules and site-packages with the repository in each manifest path, and the malware control checks the packages. --packages all also reads the lockfiles and runs installed-not-locked. endpoint.packages sets the selection, and scan.packages does not change an audit. A bad value exits 2."
+  labels: [endpoint, packages]
+- id: endpoint/audit/machine-packages
+  title: "endpoint audit: the installed packages of the machine"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit reads, with no flag, the user site-packages of pip, the pipx venvs, the Go binaries in ~/go/bin and the global npm folders that the node command on PATH, the npm prefix of ~/.npmrc and NPM_CONFIG_PREFIX name. Each folder is one endpoint manifest with its path."
+  labels: [endpoint, packages]
+- id: endpoint/preset/inventory
+  title: "endpoint audit: --preset inventory calls SafeDep for no package data"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit --preset inventory reads the declared and installed packages of the --projects repositories, makes no insights and no malysis call, names the preset in header.scan.preset and keeps the inventory sync. --preset cbom on an audit and --preset inventory on vet scan exit 2 and name the presets of the command."
+  labels: [endpoint, preset, stub]
 - id: endpoint/npm/entry
   title: "endpoint audit: an overwritten npm entry script"
   category: endpoint

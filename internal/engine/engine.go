@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -351,8 +352,8 @@ func (r *run) rootOf(m *model.Manifest) fs.FS {
 	if m.Kind == model.ManifestKindPURL || len(r.artifacts) == 0 {
 		return nil
 	}
-	if r.artifacts[0].Kind == plugin.ArtifactEndpoint {
-		return osFS{}
+	if a := r.artifacts[0]; a.Kind == plugin.ArtifactEndpoint {
+		return volumeFS{root: a.Root, path: a.Path}
 	}
 	return r.artifacts[0].Root
 }
@@ -376,10 +377,20 @@ func (r *run) baseOf() (fs.FS, error) {
 	return tree.FS(), nil
 }
 
-// osFS opens the absolute slash paths of the files of an endpoint.
-type osFS struct{}
+// volumeFS opens the absolute slash paths of the files of an endpoint
+// through the Root of the artifact, as the extraction read them.
+type volumeFS struct {
+	root fs.FS
+	path string
+}
 
-func (osFS) Open(name string) (fs.File, error) { return os.Open(filepath.FromSlash(name)) }
+func (v volumeFS) Open(name string) (fs.File, error) {
+	rel, err := filepath.Rel(v.path, filepath.FromSlash(name))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return v.root.Open(filepath.ToSlash(rel))
+}
 
 func (r *run) stages(ctx context.Context, artifacts []plugin.Artifact) error {
 	r.diags = newDiagnostics()

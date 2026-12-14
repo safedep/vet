@@ -49,6 +49,8 @@ func TestLockableKeys(t *testing.T) {
 			false,
 			[]string{"scan.strict", "scan.exclude", "plugins.dependency-cooldown.options.days"},
 		},
+		{"scan packages", Options{Packages: "all"}, false, []string{"scan.packages"}},
+		{"endpoint packages", Options{Packages: "all", Kind: report.ScanKindEndpoint}, false, []string{"endpoint.packages"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,12 +149,14 @@ func TestRenderPrintsTheReportStepBeforeTheReport(t *testing.T) {
 
 func TestPackagesOf(t *testing.T) {
 	cases := []struct {
-		name    string
-		flag    string
-		config  string
-		baseRef string
-		want    model.Packages
-		err     string
+		name     string
+		kind     report.ScanKind
+		flag     string
+		config   string
+		endpoint string
+		baseRef  string
+		want     model.Packages
+		err      string
 	}{
 		{name: "default", want: ""},
 		{name: "flag", flag: "installed", want: model.PackagesInstalled},
@@ -161,11 +165,16 @@ func TestPackagesOf(t *testing.T) {
 		{name: "bad value", flag: "everything", err: `--packages "everything" is not valid`},
 		{name: "base ref with installed", flag: "all", baseRef: "main", err: "--base-ref reads declared packages only"},
 		{name: "base ref with declared", flag: "declared", baseRef: "main", want: model.PackagesDeclared},
+		{name: "scan ignores endpoint.packages", endpoint: "all", want: ""},
+		{name: "endpoint default", kind: report.ScanKindEndpoint, want: ""},
+		{name: "endpoint ignores scan.packages", kind: report.ScanKindEndpoint, config: "all", want: ""},
+		{name: "endpoint config", kind: report.ScanKindEndpoint, endpoint: "installed", want: model.PackagesInstalled},
+		{name: "endpoint flag over config", kind: report.ScanKindEndpoint, flag: "declared", endpoint: "all", want: model.PackagesDeclared},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &config.Config{Scan: config.ScanConfig{Packages: tc.config}}
-			got, err := packagesOf(Options{Packages: tc.flag, BaseRef: tc.baseRef}, cfg)
+			cfg := &config.Config{Scan: config.ScanConfig{Packages: tc.config}, Endpoint: config.EndpointConfig{Packages: tc.endpoint}}
+			got, err := packagesOf(Options{Kind: tc.kind, Packages: tc.flag, BaseRef: tc.baseRef}, cfg)
 			if tc.err != "" {
 				assert.ErrorContains(t, err, tc.err)
 				return
@@ -187,7 +196,9 @@ func TestPackagesFor(t *testing.T) {
 		{model.PackagesInstalled, plugin.ArtifactDirectory, model.PackagesInstalled},
 		{model.PackagesDeclared, plugin.ArtifactImage, model.PackagesDeclared},
 		{model.PackagesInstalled, plugin.ArtifactSBOM, model.PackagesDeclared},
-		{model.PackagesAll, plugin.ArtifactEndpoint, model.PackagesDeclared},
+		{"", plugin.ArtifactEndpoint, model.PackagesDeclared},
+		{model.PackagesAll, plugin.ArtifactEndpoint, model.PackagesAll},
+		{model.PackagesInstalled, plugin.ArtifactEndpoint, model.PackagesInstalled},
 	}
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, packagesFor(tc.set, tc.kind), "%q on %s", tc.set, tc.kind)

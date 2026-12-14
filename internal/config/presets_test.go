@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/report"
 )
 
 // presetPlugins are the plugins that the cbom preset names.
@@ -83,10 +85,53 @@ func TestPresetList(t *testing.T) {
 		assert.NotEmpty(t, p.Description, p.Name)
 		assert.NotEmpty(t, p.Keys, p.Name)
 	}
-	assert.Equal(t, []string{"cbom"}, names)
+	assert.Equal(t, []string{"cbom", "inventory"}, names)
 	p, err := PresetNamed("cbom")
 	require.NoError(t, err)
 	assert.Equal(t, "nist-ir-8547", p.Keys[profileKey])
+	assert.Equal(t, []string{"cbom"}, PresetNames(report.ScanKindScan))
+	assert.Equal(t, []string{"inventory"}, PresetNames(report.ScanKindEndpoint))
+}
+
+func TestPresetFor(t *testing.T) {
+	cases := []struct {
+		name   string
+		kind   report.ScanKind
+		preset string
+		code   string
+		want   string
+	}{
+		{"cbom on scan", report.ScanKindScan, "cbom", "", ""},
+		{"inventory on endpoint", report.ScanKindEndpoint, "inventory", "", ""},
+		{"inventory on scan", report.ScanKindScan, "inventory", CodePresetKind, "the preset inventory does not apply to vet scan: its presets are cbom"},
+		{"cbom on endpoint", report.ScanKindEndpoint, "cbom", CodePresetKind, "the preset cbom does not apply to vet endpoint audit: its presets are inventory"},
+		{"unknown on scan", report.ScanKindScan, "sbom", CodePresetUnknown, `unknown preset "sbom": the presets are cbom`},
+		{"unknown on endpoint", report.ScanKindEndpoint, "sbom", CodePresetUnknown, `unknown preset "sbom": the presets are inventory`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := PresetFor(tc.kind, tc.preset)
+			if tc.code == "" {
+				require.NoError(t, err)
+				assert.Equal(t, tc.preset, p.Name)
+				return
+			}
+			assert.Equal(t, tc.code, errCode(t, err))
+			assert.Equal(t, tc.want, humanError(t, err))
+		})
+	}
+}
+
+func TestInventoryPreset(t *testing.T) {
+	l, err := Load(LoadOptions{Preset: "inventory", LookupEnv: env(nil), Plugins: presetPlugins})
+	require.NoError(t, err)
+	require.NoError(t, l.Validate())
+	assert.Equal(t, "all", l.Config.Endpoint.Packages)
+	assert.Empty(t, l.Config.Scan.Packages, "the preset never changes a project scan setting")
+	assert.False(t, l.Config.PluginEnabled("insights", true))
+	assert.False(t, l.Config.PluginEnabled("malysis", true))
+	assert.True(t, l.Config.PluginEnabled("actionrefs", true))
+	assert.Equal(t, Origin{Layer: LayerPreset, Source: "inventory"}, l.Origins.Of("endpoint.packages"))
 }
 
 func TestManagedLockedKeyWinsOverThePreset(t *testing.T) {

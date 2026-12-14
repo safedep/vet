@@ -19,6 +19,8 @@ func TestAcceptance(t *testing.T) {
 	binDir := buildVet(t)
 	srcDir, err := filepath.Abs(filepath.Join("..", ".."))
 	require.NoError(t, err)
+	path, err := SandboxPath(binDir, t.TempDir(), os.Getenv("PATH"))
+	require.NoError(t, err)
 
 	cat, err := LoadCatalog("catalog.yaml")
 	require.NoError(t, err)
@@ -53,7 +55,7 @@ func TestAcceptance(t *testing.T) {
 			testscript.Run(t, testscript.Params{
 				Files: byDir[relDir],
 				Setup: func(env *testscript.Env) error {
-					env.Setenv("PATH", binDir+string(os.PathListSeparator)+env.Getenv("PATH"))
+					env.Setenv("PATH", path)
 					if err := Sandbox(env); err != nil {
 						return err
 					}
