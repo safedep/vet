@@ -24,6 +24,7 @@ import (
 type guardedFS struct {
 	open   func(name string, flag int) (*os.File, error)
 	stat   func(name string) (fs.FileInfo, error)
+	lstat  func(name string) (fs.FileInfo, error)
 	prefix string
 	limit  int64
 }
@@ -33,8 +34,9 @@ type guardedFS struct {
 func folderFS(dir string) guardedFS {
 	join := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
 	return guardedFS{
-		open: func(name string, flag int) (*os.File, error) { return os.OpenFile(join(name), flag, 0) },
-		stat: func(name string) (fs.FileInfo, error) { return os.Stat(join(name)) },
+		open:  func(name string, flag int) (*os.File, error) { return os.OpenFile(join(name), flag, 0) },
+		stat:  func(name string) (fs.FileInfo, error) { return os.Stat(join(name)) },
+		lstat: func(name string) (fs.FileInfo, error) { return os.Lstat(join(name)) },
 	}
 }
 
@@ -149,6 +151,16 @@ func rootedFS(dir string, open func() (*os.Root, error)) guardedFS {
 				info, err = r.Stat(n)
 				return err
 			}, name)
+			return info, err
+		},
+		// lstat resolves the folder of the name only, so a link at the name
+		// itself stays a link.
+		lstat: func(name string) (info fs.FileInfo, err error) {
+			dir, base := path.Split(name)
+			err = withRoot(func(r *os.Root, n string) (err error) {
+				info, err = r.Lstat(path.Join(filepath.ToSlash(n), base))
+				return err
+			}, path.Clean(dir))
 			return info, err
 		},
 	}
@@ -281,6 +293,15 @@ func (g guardedFS) Stat(name string) (fs.FileInfo, error) {
 		return nil, &fs.PathError{Op: "stat", Path: name, Err: fs.ErrInvalid}
 	}
 	return g.stat(g.name(name))
+}
+
+// Lstat returns the file info of a name, and does not follow a link at the
+// name itself.
+func (g guardedFS) Lstat(name string) (fs.FileInfo, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "lstat", Path: name, Err: fs.ErrInvalid}
+	}
+	return g.lstat(g.name(name))
 }
 
 // readFile reads a regular file of at most limit bytes.

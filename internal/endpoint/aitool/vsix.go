@@ -56,21 +56,21 @@ type vsixManifestReader interface {
 	Manifests() ([]vsixManifest, error)
 }
 
+// vsixDir is an extensions directory and the ecosystem of its extensions.
+type vsixDir struct {
+	dir string
+	eco model.Ecosystem
+}
+
 // vsixDirs reads the extensions.json of each extensions directory through
 // files.
 type vsixDirs struct {
-	dirs []struct {
-		dir string
-		eco model.Ecosystem
-	}
+	dirs  []vsixDir
 	files inventory.Files
 }
 
 func (v *vsixDirs) add(dir string, eco model.Ecosystem) {
-	v.dirs = append(v.dirs, struct {
-		dir string
-		eco model.Ecosystem
-	}{dir, eco})
+	v.dirs = append(v.dirs, vsixDir{dir: dir, eco: eco})
 }
 
 // newVSIXReader reads the extensions of each known editor under home,

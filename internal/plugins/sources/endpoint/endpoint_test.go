@@ -1266,7 +1266,8 @@ func TestAuditAllUsersFencesAMachineFolder(t *testing.T) {
 // inventory scanner of another user through the fence of the home: a link
 // inside the home works, and a link out of it gives nothing. The scanners
 // of the user that runs vet follow each link. Each file out of the home
-// names a tool "secret".
+// names a tool "secret". A walk does not follow a link at its root, for
+// each user.
 func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1276,6 +1277,8 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 		// links map a link in the home to its target.
 		links map[string]string
 		want  []string
+		// absent are the tools that no user gets.
+		absent []string
 	}{
 		{
 			name: "MCP config", kind: scanners.KindAITool,
@@ -1287,6 +1290,33 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 			want:  []string{"mine"},
 		},
 		{
+			name: "Claude Code user config", kind: scanners.KindAITool,
+			files: map[string]string{
+				"!/claude.json":          `{"mcpServers": {"secret": {"command": "x"}}}`,
+				"~/dotfiles/plugin.json": `{"mcpServers": {"mine-plugin": {"command": "x"}}}`,
+			},
+			links: map[string]string{"~/.claude.json": "!/claude.json", "~/.claude/plugins/cache/o/p/1/.mcp.json": "~/dotfiles/plugin.json"},
+			want:  []string{"mine-plugin"},
+		},
+		{
+			name: "Claude Code plugin cache", kind: scanners.KindAITool,
+			files: map[string]string{
+				"!/plugin.json":          `{"mcpServers": {"secret": {"command": "x"}}}`,
+				"~/dotfiles/claude.json": `{"mcpServers": {"mine-user": {"command": "x"}}}`,
+			},
+			links: map[string]string{"~/.claude.json": "~/dotfiles/claude.json", "~/.claude/plugins/cache/o/p/1/.mcp.json": "!/plugin.json"},
+			want:  []string{"mine-user"},
+		},
+		{
+			name: "a linked Claude Code plugin cache", kind: scanners.KindAITool,
+			files: map[string]string{
+				"!/claude.json":                    `{"mcpServers": {"secret": {"command": "x"}}}`,
+				"~/dotfiles/cache/o/p/1/.mcp.json": `{"mcpServers": {"linked-cache": {"command": "x"}}}`,
+			},
+			links:  map[string]string{"~/.claude.json": "!/claude.json", "~/.claude/plugins/cache": "~/dotfiles/cache"},
+			absent: []string{"linked-cache"},
+		},
+		{
 			name: "agent skill", kind: scanners.KindAgentSkill,
 			files: map[string]string{
 				"!/skills/secret/SKILL.md": "---\nname: secret\n---\n",
@@ -1295,6 +1325,15 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 			},
 			links: map[string]string{"~/.agents/skills": "!/skills", "~/.codex/skills/mine": "~/src/mine", "~/.cursor/skills/leak/SKILL.md": "!/SKILL.md"},
 			want:  []string{"mine", "leak"},
+		},
+		{
+			name: "plugin skill", kind: scanners.KindAgentSkill,
+			files: map[string]string{
+				"!/skills/secret/SKILL.md":        "---\nname: secret\n---\n",
+				"~/dotfiles/skills/mine/SKILL.md": "---\nname: mine\n---\n",
+			},
+			links: map[string]string{"~/.claude/plugins/cache/o/p/1/skills": "!/skills", "~/.claude/plugins/marketplaces/m/plugins/q/skills": "~/dotfiles/skills"},
+			want:  []string{"q/mine"},
 		},
 		{
 			name: "IDE extension manifest", kind: scanners.KindIDEExtension,
@@ -1314,6 +1353,19 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 			links: map[string]string{"~/.config/nvim/lazy-lock.json": "!/lazy-lock.json", "~/.local/share/nvim/lazy": "~/dotfiles/lazy"},
 			want:  []string{"mine"},
 		},
+		{
+			name: "Neovim git clone", kind: scanners.KindNvimPlugin,
+			files: map[string]string{
+				"~/.local/share/nvim/lazy/pointer/.git":    "gitdir: !/pointer\n",
+				"~/.local/share/nvim/lazy/linked/init.lua": "x",
+				"~/.local/share/nvim/lazy/mine/init.lua":   "x",
+				"!/pointer/config":                         "[remote \"origin\"]\n\turl = https://github.com/secret/pointer\n",
+				"!/linked/config":                          "[remote \"origin\"]\n\turl = https://github.com/secret/linked\n",
+				"~/dotfiles/mine/config":                   "[remote \"origin\"]\n\turl = https://github.com/mine/mine\n",
+			},
+			links: map[string]string{"~/.local/share/nvim/lazy/linked/.git": "!/linked", "~/.local/share/nvim/lazy/mine/.git": "~/dotfiles/mine"},
+			want:  []string{"mine/mine"},
+		},
 	}
 	for _, tc := range cases {
 		for _, current := range []bool{false, true} {
@@ -1331,7 +1383,7 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 					return filepath.Join(home, filepath.FromSlash(strings.TrimPrefix(p, "~/")))
 				}
 				for p, data := range tc.files {
-					write(t, at(p), data)
+					write(t, at(p), strings.ReplaceAll(data, "!/", out+string(filepath.Separator)))
 				}
 				for link, target := range tc.links {
 					require.NoError(t, os.MkdirAll(filepath.Dir(at(link)), 0o700))
@@ -1347,10 +1399,15 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 						continue
 					}
 					names = append(names, it.Name)
-					leaked = leaked || strings.Contains(it.Name, "secret") || slices.Contains(slices.Collect(maps.Values(it.Details)), "secret")
+					leaked = leaked || strings.Contains(it.Name, "secret") || slices.ContainsFunc(slices.Collect(maps.Values(it.Details)), func(v string) bool {
+						return strings.Contains(v, "secret")
+					})
 				}
 				for _, w := range tc.want {
 					assert.Contains(t, names, w, "a link inside the home works")
+				}
+				for _, w := range tc.absent {
+					assert.NotContains(t, names, w, "a walk does not follow a link at its root")
 				}
 				assert.Equal(t, current, leaked, "a link out of the home gives a tool for the current user only")
 			})

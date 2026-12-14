@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -101,7 +102,10 @@ func (f Files) Glob(dir, pattern string) ([]string, error) {
 }
 
 // WalkDir walks the folder root as filepath.WalkDir does, with the paths
-// on disk.
+// on disk. filepath.WalkDir does not follow a link at root. When fsys has
+// an Lstat method, WalkDir does not follow it either, so the walk of a
+// fenced home gives the same files as the walk of the home of the user
+// that runs vet.
 func (f Files) WalkDir(root string, fn fs.WalkDirFunc) error {
 	if f.fsys == nil {
 		return filepath.WalkDir(root, fn)
@@ -109,6 +113,21 @@ func (f Files) WalkDir(root string, fn fs.WalkDirFunc) error {
 	name, err := f.name("walk", root)
 	if err != nil {
 		return fn(root, nil, err)
+	}
+	if l, ok := f.fsys.(interface {
+		Lstat(name string) (fs.FileInfo, error)
+	}); ok {
+		info, err := l.Lstat(name)
+		if err != nil {
+			return fn(root, nil, err)
+		}
+		if !info.IsDir() {
+			err := fn(root, fs.FileInfoToDirEntry(info), nil)
+			if errors.Is(err, fs.SkipDir) || errors.Is(err, fs.SkipAll) {
+				return nil
+			}
+			return err
+		}
 	}
 	return fs.WalkDir(f.fsys, name, func(p string, d fs.DirEntry, err error) error {
 		return fn(filepath.Join(f.dir, filepath.FromSlash(p)), d, err)
