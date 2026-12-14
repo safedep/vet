@@ -630,7 +630,7 @@
   title: "packages: installed packages of a directory"
   category: scan
   tier: P1
-  guarantee: "A directory scan reads the lockfile, skips node_modules and says so. --packages installed reads node_modules and site-packages, and only the package.json of a package directory. --packages all reads both and reports installed-not-locked for a package that the lockfile does not list. A policy tells declared and installed packages apart with package.origin."
+  guarantee: "A directory scan reads the lockfile, skips node_modules and says so. --packages installed reads node_modules and site-packages, and only the package.json of a package directory. --packages all reads both and reports installed-not-locked for a package that the lockfile does not list. A policy tells declared and installed packages apart with package.origin. A package.json that writes contributors or maintainers as a string does not hide the package."
   labels: [scan]
 - id: scan/walk/system-dirs
   title: "walk: system directories and unreadable paths"

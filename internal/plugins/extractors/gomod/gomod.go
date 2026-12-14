@@ -1,10 +1,11 @@
-// Package gomod wraps the Scalibr go.mod extractor. Scalibr adds the Go
-// standard library as the stdlib package, at the toolchain version or else
-// at the go directive version. The go directive is the lowest Go version
-// that the module allows, not the toolchain that builds it, so vet keeps
-// stdlib only when a toolchain directive names the toolchain. Scalibr gives
-// the target of a replace directive in place of the module, and the
-// wrapper records the module path that the code imports.
+// Package gomod wraps the Scalibr go.mod extractor. The wrapper asks
+// Scalibr to add the Go standard library as the stdlib package, at the
+// toolchain version or else at the go directive version. The go directive
+// is the lowest Go version that the module allows, not the toolchain that
+// builds it, so vet keeps stdlib only when a toolchain directive names the
+// toolchain. Scalibr gives the target of a replace directive in place of
+// the module, and the wrapper records the module path that the code
+// imports.
 package gomod
 
 import (
@@ -32,7 +33,9 @@ type Extractor struct {
 // New returns the extractor. It keeps the Scalibr name, so it replaces the
 // upstream extractor.
 func New() (*Extractor, error) {
-	e, err := gomod.New(&cpb.PluginConfig{})
+	e, err := gomod.New(&cpb.PluginConfig{PluginSpecific: []*cpb.PluginSpecificConfig{
+		{Config: &cpb.PluginSpecificConfig_GoMod{GoMod: &cpb.GoModConfig{IncludeStdlib: true}}},
+	}})
 	if err != nil {
 		return nil, err
 	}
