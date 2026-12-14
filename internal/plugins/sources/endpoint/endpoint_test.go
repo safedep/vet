@@ -611,6 +611,25 @@ func TestAuditProjectsReadsALinkedPackageThatTheAuditDoesNotRead(t *testing.T) {
 	}, includeUnder(t, a, code))
 }
 
+// TestAuditProjectsReadsALinkedPackageInAMachineFolderUnderTheProject
+// gives one record for a link to a package deep in a machine package
+// folder that --projects holds, as --projects ~ does. The walk skips the
+// machine folder, and the machine read takes only its direct packages.
+func TestAuditProjectsReadsALinkedPackageInAMachineFolderUnderTheProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	modules := filepath.Join(home, "code", "app", "node_modules")
+	dep := filepath.Join(home, ".npm-global", "lib", "node_modules", "tool", "node_modules", "dep")
+	write(t, filepath.Join(dep, "package.json"), `{"name": "dep", "version": "1.0.0"}`)
+	require.NoError(t, os.MkdirAll(modules, 0o700))
+	require.NoError(t, os.Symlink(dep, filepath.Join(modules, "dep")))
+
+	a := artifactOf(t, New(Options{Projects: []string{home}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.Contains(t, includeUnder(t, a, home), "code/app/node_modules/dep/package.json")
+}
+
 // TestAuditAllUsersFencesAWorkspaceLinkIntoAnotherHome reads a workspace
 // that a --projects folder out of each home links to in the home of another
 // user through the fence of that home. A file that the user swaps for a

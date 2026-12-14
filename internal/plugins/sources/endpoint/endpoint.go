@@ -866,7 +866,7 @@ func (w *projectWalk) addLinkedManifest(p string) {
 // package that is deeper, such as one in pkg/dist/node_modules or in the
 // node_modules of a global package.
 func (w *projectWalk) readsAtItsPath(real string) bool {
-	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && walkSelects(filepath.ToSlash(rel)) {
+	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && !w.inMachineFolder(real) && walkSelects(filepath.ToSlash(rel)) {
 		return true
 	}
 	for _, dir := range w.globalNPM {
@@ -900,6 +900,17 @@ func walkSelects(rel string) bool {
 		}
 	}
 	return true
+}
+
+// inMachineFolder reports a path in a machine package folder. The walk
+// skips each machine package folder, so it reads no package under one.
+func (w *projectWalk) inMachineFolder(real string) bool {
+	for dir := range w.machine {
+		if _, ok := relUnder(dir, real); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // globalChild reports a package folder, by its path with "/" from a global
