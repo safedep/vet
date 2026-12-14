@@ -680,6 +680,31 @@ func TestAuditProjectsGivesOneRecordForALinkIntoARepositoryWithASkippedName(t *t
 	assert.NotContains(t, got, "node_modules/foo/package.json", "the link gives no second record")
 }
 
+// TestAuditProjectsReadsALinkIntoAPackageCacheUnderALinkedProject keeps the
+// install-path record of a linked package whose target the walk reads only
+// under a package cache name. The --projects folder ~/.gradle links to the
+// code folder, so the walk sees code/caches as .gradle/caches and reads no
+// package file in it.
+func TestAuditProjectsReadsALinkIntoAPackageCacheUnderALinkedProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := t.TempDir()
+	code := filepath.Join(home, "code")
+	foo := filepath.Join(code, "caches", "target", "node_modules", "foo")
+	write(t, filepath.Join(foo, "package.json"), `{"name": "foo", "version": "1.0.0"}`)
+	write(t, filepath.Join(code, "caches", "target", ".git", "HEAD"), "ref: refs/heads/main\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(code, "node_modules"), 0o700))
+	require.NoError(t, os.Symlink(foo, filepath.Join(code, "node_modules", "foo")))
+	project := filepath.Join(home, ".gradle")
+	require.NoError(t, os.Symlink(code, project))
+
+	a := artifactOf(t, New(Options{Projects: []string{project}, Packages: model.PackagesInstalled, NoMachinePackages: true}, fakeSystem(machineHome(t, "review"))))
+	got := includeUnder(t, a, project)
+	assert.NotContains(t, got, "caches/target/node_modules/foo/package.json", "the walk reads no package file in .gradle/caches")
+	assert.Contains(t, got, "node_modules/foo/package.json", "the link keeps the only record of foo")
+}
+
 // TestAuditAllUsersFencesAWorkspaceLinkIntoAnotherHome reads a workspace
 // that a --projects folder out of each home links to in the home of another
 // user through the fence of that home. A file that the user swaps for a

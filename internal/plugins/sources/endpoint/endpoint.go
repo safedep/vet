@@ -864,9 +864,11 @@ func (w *projectWalk) addLinkedManifest(p string) {
 // store. installedPackages reads a package of a global npm folder that is
 // a child or a scoped child of the folder. The audit does not read a
 // package that is deeper, such as one in pkg/dist/node_modules or in the
-// node_modules of a global package.
+// node_modules of a global package. The walk sees a folder of the project
+// under the --projects name, so the exclusions apply to that name and to
+// the real path.
 func (w *projectWalk) readsAtItsPath(real string) bool {
-	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && !w.inMachineFolder(real) && walkSelects(w.real, filepath.ToSlash(rel)) {
+	if rel, ok := relUnder(w.real, real); ok && w.walkReads(filepath.Join(w.project, rel), real) && walkSelects(w.real, filepath.ToSlash(rel)) {
 		return true
 	}
 	for _, dir := range w.globalNPM {
@@ -905,11 +907,17 @@ func walkSelects(root, rel string) bool {
 	return true
 }
 
+// walkReads reports a folder of the project, by its name in the walk and
+// its real path, that no exclusion of the walk covers.
+func (w *projectWalk) walkReads(p, real string) bool {
+	return !w.readsNoPackages(p, real) && !w.inMachineFolder(p) && !w.inMachineFolder(real)
+}
+
 // inMachineFolder reports a path in a machine package folder. The walk
 // skips each machine package folder, so it reads no package under one.
-func (w *projectWalk) inMachineFolder(real string) bool {
+func (w *projectWalk) inMachineFolder(p string) bool {
 	for dir := range w.machine {
-		if _, ok := relUnder(dir, real); ok {
+		if _, ok := relUnder(dir, p); ok {
 			return true
 		}
 	}
