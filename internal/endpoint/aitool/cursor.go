@@ -45,14 +45,14 @@ func (d *cursorDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 		systemMCPPath := filepath.Join(cursorDir, "mcp.json")
 
 		// System-level: ~/.cursor/mcp.json
-		if cfg, err := parseMCPAppConfig(systemMCPPath); err == nil {
+		if cfg, err := parseMCPAppConfig(d.config.Files, systemMCPPath); err == nil {
 			if err := emitMCPServers(cfg, systemMCPPath, inventory.ScopeSystem, cursorApp, cursorAppDisplay, handler); err != nil {
 				return err
 			}
 		}
 
 		// Emit coding_agent for Cursor if the ~/.cursor/ directory exists
-		if info, err := os.Stat(cursorDir); err == nil && info.IsDir() {
+		if info, err := d.config.Files.Stat(cursorDir); err == nil && info.IsDir() {
 			agent := newItem(inventory.KindCodingAgent, inventory.ScopeSystem, cursorApp, cursorAppDisplay, "Cursor", cursorDir)
 			agent.Agent = &inventory.AgentDetail{}
 
@@ -74,7 +74,7 @@ func (d *cursorDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 func (d *cursorDiscoverer) processProjectConfigs(handler AIToolHandlerFn) error {
 	// .cursor/mcp.json (project-scoped)
 	projectMCPPath := filepath.Join(d.projectDir, ".cursor", "mcp.json")
-	if cfg, err := parseMCPAppConfig(projectMCPPath); err == nil {
+	if cfg, err := parseMCPAppConfig(d.config.Files, projectMCPPath); err == nil {
 		if err := emitMCPServers(cfg, projectMCPPath, inventory.ScopeProject, cursorApp, cursorAppDisplay, handler); err != nil {
 			return err
 		}
@@ -85,13 +85,13 @@ func (d *cursorDiscoverer) processProjectConfigs(handler AIToolHandlerFn) error 
 
 	// .cursorrules
 	cursorRulesPath := filepath.Join(d.projectDir, ".cursorrules")
-	if _, err := os.Stat(cursorRulesPath); err == nil {
+	if _, err := d.config.Files.Stat(cursorRulesPath); err == nil {
 		instructionFiles = append(instructionFiles, cursorRulesPath)
 	}
 
 	// .cursor/rules/*
 	rulesDir := filepath.Join(d.projectDir, ".cursor", "rules")
-	entries, err := os.ReadDir(rulesDir)
+	entries, err := d.config.Files.ReadDir(rulesDir)
 	if err == nil {
 		for _, entry := range entries {
 			if !entry.IsDir() {

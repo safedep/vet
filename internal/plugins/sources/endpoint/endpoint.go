@@ -13,8 +13,10 @@ import (
 	"io/fs"
 	"iter"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -87,6 +89,9 @@ type System struct {
 	// machineRoots lists the machine-wide folders of installed packages.
 	// Nil lists none. The tests of the package set it.
 	machineRoots func() []packageRoot
+	// trusted reports a folder that only root can change. Nil trusts no
+	// folder. The tests of the package set it.
+	trusted func(dir string) bool
 	// Scanners builds the inventory scanners.
 	Scanners func() ([]inventory.Scanner, error)
 	// User returns the account that owns a home directory.
@@ -105,6 +110,7 @@ func DefaultSystem() System {
 		Scanners:     func() ([]inventory.Scanner, error) { return scanners.Build(nil) },
 		User:         homeUser,
 		machineRoots: func() []packageRoot { return systemRoots(runtime.GOOS, os.Getenv) },
+		trusted:      rootOnly,
 	}
 }
 
@@ -148,14 +154,14 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		return plugin.Artifact{}, err
 	}
 	root := fsRoot(homes[0])
-	vol := s.volume(root, homes)
 	a := plugin.Artifact{
 		Kind: plugin.ArtifactEndpoint, Label: "endpoint " + host, Key: Key(host),
 		Path: root,
 	}
 	files := fileUses{}
-	for _, home := range homes {
-		items, err := s.inventory(ctx, home)
+	for _, h := range s.userHomes(homes) {
+		home := h.path
+		items, err := s.inventory(ctx, h)
 		if err != nil {
 			return plugin.Artifact{}, err
 		}
@@ -177,6 +183,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 	}
 	roots := s.roots(homes)
+	vol := s.volume(root, homes, roots)
 	if !s.opts.NoMachinePackages {
 		ms, err := machinePackages(ctx, roots)
 		if err != nil {
@@ -202,10 +209,14 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 	// The walk reads no package file in a machine package folder that the
 	// audit reads already. With the machine packages off, the walk reads it.
 	machine := map[string]bool{}
+	var globalNPM []string
 	if !s.opts.NoMachinePackages {
 		for _, r := range roots {
 			machine[filepath.Clean(r.path)] = true
 			machine[realPath(r.path)] = true
+			if r.kind == npmGlobal {
+				globalNPM = append(globalNPM, realPath(r.path))
+			}
 		}
 	}
 	var caches []string
@@ -218,8 +229,8 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 			return plugin.Artifact{}, fmt.Errorf("endpoint: --projects %s: %w", dir, err)
 		}
 		w := projectWalk{
-			ctx: ctx, project: dir, files: files, root: root, readers: readers,
-			installed: s.opts.Packages.Installed(), machine: machine, caches: caches, vol: &vol,
+			ctx: ctx, project: dir, real: real, files: files, root: root, readers: readers,
+			installed: s.opts.Packages.Installed(), machine: machine, globalNPM: globalNPM, caches: caches, vol: &vol,
 		}
 		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
 			return plugin.Artifact{}, err
@@ -259,12 +270,25 @@ func (s *Source) homes() ([]string, error) {
 	return homes, nil
 }
 
-func (s *Source) inventory(ctx context.Context, home string) ([]*inventory.Item, error) {
+// maxInventoryFile caps each file that the inventory scanners read in the
+// home of another user, so a large or sparse file of a user cannot fill
+// the memory of root. A real ~/.claude.json can hold several MiB of project
+// history. It is a variable for the tests.
+var maxInventoryFile int64 = 32 << 20
+
+// inventory runs the inventory scanners on the home h. The scanners read
+// the home of another user through the fence of the home, with a size cap
+// on each file. A file over the cap is a file that vet cannot read.
+func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, error) {
 	scs, err := s.sys.Scanners()
 	if err != nil {
 		return nil, err
 	}
-	cfg := inventory.ScanConfig{HomeDir: home, Scopes: []inventory.Scope{inventory.ScopeSystem}}
+	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}}
+	if !h.current {
+		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path).withLimit(maxInventoryFile))
+		cfg.OtherUser = true
+	}
 	var out []*inventory.Item
 	for _, sc := range scs {
 		err := sc.Scan(ctx, cfg, func(it *inventory.Item) error {
@@ -333,7 +357,10 @@ func include(root string, files fileUses) (out, controlOnly []string) {
 
 // roots returns the folders of installed packages of the machine: those of
 // each home directory, those that the variables of the process and the
-// commands on PATH name, and with --all-users those of the machine.
+// commands on PATH name, and with --all-users those of the machine. With
+// --all-users, a folder in the home of another user gets the fence of the
+// home, and a global npm folder in a machine-wide npm folder gets the fence
+// of the machine-wide folder.
 func (s *Source) roots(homes []string) []packageRoot {
 	var out []packageRoot
 	for _, h := range s.userHomes(homes) {
@@ -341,10 +368,14 @@ func (s *Source) roots(homes []string) []packageRoot {
 	}
 	out = append(out, envRoots(s.sys.OS, s.getenv)...)
 	out = append(out, pathRoots(s.sys.OS, s.getenv("PATH"))...)
+	var machine []packageRoot
 	if s.opts.AllUsers && s.sys.machineRoots != nil {
-		out = append(out, s.sys.machineRoots()...)
+		machine = s.sys.machineRoots()
 	}
-	return dedupe(out)
+	out = dedupe(append(out, machine...))
+	fenceMachineFolders(out, machine, s.sys.trusted)
+	fenceHomes(out, s.userHomes(homes))
+	return out
 }
 
 // userHomes marks the home of the user that runs vet among the homes.
@@ -361,18 +392,17 @@ func (s *Source) userHomes(homes []string) []userHome {
 }
 
 // volume returns the file system of the artifact, from the volume root. A
-// file under the home of another user goes through the fence of that home.
-func (s *Source) volume(root string, homes []string) endpointFS {
+// file under the home of another user, or under a fenced folder of
+// installed packages, goes through the fence of that folder.
+func (s *Source) volume(root string, homes []string, roots []packageRoot) endpointFS {
 	v := endpointFS{plain: folderFS(root)}
 	for _, h := range s.userHomes(homes) {
-		if h.current {
-			continue
+		if !h.current {
+			v.addFence(root, homeFence(h.path))
 		}
-		rel, err := filepath.Rel(root, h.path)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			continue
-		}
-		v.fences = append(v.fences, fenceDir{prefix: filepath.ToSlash(rel), fs: fencedFS(h.path), home: h.path})
+	}
+	for _, r := range roots {
+		v.addFence(root, r.fence)
 	}
 	return v
 }
@@ -393,9 +423,9 @@ func npmEntryFiles(roots []packageRoot, root string, volume func(string) string)
 		}
 		for _, f := range hiddencode.EntryFiles(filepath.ToSlash(r.path)) {
 			f = filepath.FromSlash(f)
-			// An entry script of another user must stay in the home of the
-			// user, as each read of the folder does.
-			if r.fence == "" || within(f, []string{r.fence}) {
+			// An entry script of a fenced folder must stay in the fence, as
+			// each read of the folder does.
+			if r.fence.none() || r.fence.holds(f) {
 				files = append(files, f)
 			}
 		}
@@ -497,8 +527,10 @@ type scope struct {
 type projectWalk struct {
 	ctx     context.Context
 	project string
-	files   fileUses
-	links   extractors.Links
+	// real is the real path of the --projects folder.
+	real  string
+	files fileUses
+	links extractors.Links
 	// root is the root of the artifact. The extractors get the path of a
 	// file from it.
 	root string
@@ -509,6 +541,9 @@ type projectWalk struct {
 	// machine holds the machine package folders. The walk reads no package
 	// file in them, because the audit reads them already.
 	machine map[string]bool
+	// globalNPM holds the real paths of the global npm folders that the
+	// audit reads.
+	globalNPM []string
 	// caches holds the package caches that the environment names, by name
 	// and by real path. The walk reads no package file in them.
 	caches []string
@@ -594,6 +629,8 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 				return nil
 			case info.IsDir() && extractors.FollowsLink(d.Name()):
 				return w.follow(p, s)
+			case info.IsDir():
+				return w.addLinkedPackage(p, s)
 			case !info.Mode().IsRegular():
 				return nil
 			}
@@ -737,7 +774,7 @@ func (w *projectWalk) addPackage(p string, d fs.DirEntry, info fs.FileInfo) {
 // scope of its parent.
 func (w *projectWalk) follow(p string, at scope) error {
 	target, err := filepath.EvalSymlinks(p)
-	if err != nil {
+	if err != nil || !w.reaches(p, target) {
 		return nil
 	}
 	from, err := filepath.EvalSymlinks(filepath.Dir(p))
@@ -750,6 +787,172 @@ func (w *projectWalk) follow(p string, at scope) error {
 		return nil
 	}
 	return err
+}
+
+// addLinkedPackage adds the package.json of p, a linked folder at the place
+// of a package in node_modules, at its install path. npm installs a
+// workspace as such a link. A linked scope folder, such as
+// node_modules/@acme, adds the package.json of each package in it. The
+// walk does not enter the folder. A workspace in the project holds its own
+// node_modules, and the walk reads it at its own path.
+func (w *projectWalk) addLinkedPackage(p string, at scope) error {
+	if !at.packages || w.pkgsFull || at.in != "node_modules" || !npmFolder(p, filepath.Base(p)) {
+		return nil
+	}
+	ok, err := w.bindLink(p)
+	if !ok || err != nil {
+		return err
+	}
+	if !npmScope(p) {
+		w.addLinkedManifest(p)
+		return nil
+	}
+	name, err := filepath.Rel(w.root, p)
+	if err != nil {
+		return nil
+	}
+	entries, err := w.vol.ReadDir(filepath.ToSlash(name))
+	if err != nil {
+		return nil
+	}
+	for _, e := range entries {
+		// A package of a linked scope can be a link too, so it gets the
+		// same checks and the fence of its own target.
+		pkg := filepath.Join(p, e.Name())
+		ok, err := w.bindLink(pkg)
+		if err != nil {
+			return err
+		}
+		if ok {
+			w.addLinkedManifest(pkg)
+		}
+	}
+	return nil
+}
+
+// bindLink reports whether the walk reads the package folder p, which can
+// be a link, at its install path. It binds p to the fence of its target.
+// The Stat of addLinkedManifest goes through the fence and refuses a link
+// out of it too. reaches is a second guard that gives a log line.
+func (w *projectWalk) bindLink(p string) (bool, error) {
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil || w.readsAtItsPath(target) || w.readsNoPackages(p, target) || !w.reaches(p, target) {
+		return false, nil
+	}
+	return true, w.vol.bind(w.root, p, target)
+}
+
+// addLinkedManifest adds the package.json of the package folder p, read
+// through the file system of the artifact.
+func (w *projectWalk) addLinkedManifest(p string) {
+	manifest := filepath.Join(p, "package.json")
+	name, err := filepath.Rel(w.root, manifest)
+	if err != nil {
+		return
+	}
+	info, err := w.vol.Stat(filepath.ToSlash(name))
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	w.addPackage(manifest, nil, info)
+}
+
+// readsAtItsPath reports a package folder, by its real path, whose
+// package.json the audit reads at its own path, so a link to it adds no
+// second record. The walk reads a package of a node_modules folder of the
+// --projects folder that npmFolder selects, such as a package of the pnpm
+// store. installedPackages reads a package of a global npm folder that is
+// a child or a scoped child of the folder. The audit does not read a
+// package that is deeper, such as one in pkg/dist/node_modules or in the
+// node_modules of a global package. The walk sees a folder of the project
+// under the --projects name, so the exclusions apply to that name and to
+// the real path.
+func (w *projectWalk) readsAtItsPath(real string) bool {
+	if rel, ok := relUnder(w.real, real); ok && w.walkReads(filepath.Join(w.project, rel), real) && walkSelects(w.real, filepath.ToSlash(rel)) {
+		return true
+	}
+	for _, dir := range w.globalNPM {
+		if rel, ok := relUnder(dir, real); ok && globalChild(filepath.ToSlash(rel)) {
+			return true
+		}
+	}
+	return false
+}
+
+// walkSelects reports a package folder, by its path with "/" from the
+// --projects folder root, that the walk reads as an installed npm package.
+// No folder above the first node_modules is a folder that the walk skips,
+// and npmFolder selects each folder below it. The walk enters a skipped
+// name that holds a git repository, as enter does.
+func walkSelects(root, rel string) bool {
+	parts := strings.Split(rel, "/")
+	first := slices.Index(parts, "node_modules")
+	if first < 0 || first == len(parts)-1 {
+		return false
+	}
+	dir := root
+	for _, part := range parts[:first] {
+		dir = filepath.Join(dir, part)
+		if installFolders[part] || (projectSkipDirs[part] && !repository(dir)) {
+			return false
+		}
+	}
+	p := path.Join(parts[:first+1]...)
+	for _, part := range parts[first+1:] {
+		p = path.Join(p, part)
+		if !npmFolder(filepath.FromSlash(p), part) {
+			return false
+		}
+	}
+	return true
+}
+
+// walkReads reports a folder of the project, by its name in the walk and
+// its real path, that no exclusion of the walk covers.
+func (w *projectWalk) walkReads(p, real string) bool {
+	return !w.readsNoPackages(p, real) && !w.inMachineFolder(p) && !w.inMachineFolder(real)
+}
+
+// inMachineFolder reports a path in a machine package folder. The walk
+// skips each machine package folder, so it reads no package under one.
+func (w *projectWalk) inMachineFolder(p string) bool {
+	for dir := range w.machine {
+		if _, ok := relUnder(dir, p); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// globalChild reports a package folder, by its path with "/" from a global
+// npm folder, that installedPackages reads: a child of the folder, or a
+// child of a scope folder.
+func globalChild(rel string) bool {
+	parts := strings.Split(rel, "/")
+	switch {
+	case len(parts) == 1:
+		return !strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[0], "@")
+	case len(parts) == 2:
+		return strings.HasPrefix(parts[0], "@")
+	}
+	return false
+}
+
+// npmScope reports a scope folder of node_modules, such as
+// node_modules/@acme.
+func npmScope(p string) bool {
+	return strings.HasPrefix(filepath.Base(p), "@") && filepath.Base(filepath.Dir(p)) == "node_modules"
+}
+
+// reaches reports whether the walk can read target, the folder that the
+// link p names. With --all-users, a link in a fence, such as the home of
+// another user, must stay in it.
+func (w *projectWalk) reaches(p, target string) bool {
+	if w.vol.reaches(w.root, p, target) {
+		return true
+	}
+	log.Warnf("endpoint: %s links out of its fence, so vet does not read it", p)
+	return false
 }
 
 // repository reports a folder that holds a git repository. A repository

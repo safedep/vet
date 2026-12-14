@@ -2,7 +2,11 @@ package nvimplugin
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
@@ -76,5 +80,29 @@ func TestComputePaths_WindowsAppNameStem(t *testing.T) {
 	_, dataDir := computePaths("windows", `C:\Users\u`, "", "", `C:\LA`, "myapp")
 	if want := filepath.Join(`C:\LA`, "myapp-data"); dataDir != want {
 		t.Errorf("DataDir = %q, want %q", dataDir, want)
+	}
+}
+
+// TestResolveEnv_NvimAppNameOfAnotherUser gives the home of another user the
+// default name. NVIM_APPNAME belongs to the user that runs vet.
+func TestResolveEnv_NvimAppNameOfAnotherUser(t *testing.T) {
+	t.Setenv("NVIM_APPNAME", "work")
+	home := t.TempDir()
+	cases := []struct {
+		name      string
+		otherUser bool
+		want      string
+	}{
+		{"the current user", false, "work"},
+		{"another user", true, "nvim"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env, err := resolveEnv(inventory.ScanConfig{HomeDir: home, OtherUser: tc.otherUser})
+			require.NoError(t, err)
+			configDir, dataDir := computePaths(runtime.GOOS, home, "", "", "", tc.want)
+			assert.Equal(t, configDir, env.ConfigDir)
+			assert.Equal(t, dataDir, env.DataDir)
+		})
 	}
 }

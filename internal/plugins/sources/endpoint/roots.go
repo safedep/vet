@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -73,10 +74,16 @@ var kindReaders = map[rootKind]kindReader{
 type packageRoot struct {
 	kind rootKind
 	path string
-	// fence is the home directory of another user that holds the folder,
-	// or "". vet reads a fenced folder through os.Root, so no link takes a
-	// read out of the home directory.
-	fence string
+	// fence is the folder that vet keeps each read of the folder in: the
+	// home directory of another user that holds the folder, or with
+	// --all-users a machine-wide npm folder that a user can change. The
+	// zero fence reads with no fence. vet reads a fenced folder through
+	// os.Root, so no link takes a read out of the fence.
+	fence fence
+	// machine marks a global npm folder in a machine-wide npm folder of the
+	// catalogue. It keeps the rule of the machine-wide folder, also when
+	// its real path is in the home of another user.
+	machine bool
 }
 
 // osSet is the operating systems that a folder pattern applies to.
@@ -207,7 +214,7 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 		case err != nil:
 			log.Warnf("endpoint: %s: %v", r.path, err)
 		case withinReal(real, allowed[:1]):
-			r.fence = h.path
+			r.fence = homeFence(h.path)
 			kept = append(kept, r)
 		case withinReal(real, allowed[1:]):
 			// vet keeps the real path. A link of the user that changes
@@ -221,11 +228,99 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 	return kept
 }
 
-// within reports a folder whose real path is under the real path of one
-// of the folders.
-func within(p string, folders []string) bool {
-	real, err := filepath.EvalSymlinks(p)
-	return err == nil && withinReal(real, folders)
+// fenceHomes fences each folder with no fence whose real path is in the
+// home of another user to that home. The environment of root or a command
+// on the PATH of root can name such a folder, as homeRoots finds the
+// folders of the home itself. vet names the folder by its real path under
+// the home, so the engine also reads it through the fence of the home.
+func fenceHomes(roots []packageRoot, homes []userHome) {
+	for i, r := range roots {
+		if !r.fence.none() || r.machine {
+			continue
+		}
+		real := realPath(r.path)
+		for _, h := range homes {
+			if h.current {
+				continue
+			}
+			if rel, ok := relUnder(realPath(h.path), real); ok {
+				roots[i].path, roots[i].fence = filepath.Join(h.path, rel), homeFence(h.path)
+				break
+			}
+		}
+	}
+}
+
+// fenceMachineFolders fences each global npm folder in a machine-wide npm
+// folder that a user can change to that machine-wide folder, and reads it
+// by its real path. Root does not always own such a folder: on Intel macOS,
+// Homebrew gives /usr/local/lib to a user. The fence keeps a link of that
+// user from making root read a file out of the folder. machine holds the
+// machine-wide folders. trusted reports a folder that only root can change.
+// Such a folder needs no fence, so a link of root out of it works, as the
+// link of Debian from /usr/lib/node_modules/npm to /usr/share/nodejs/npm.
+// A link of a user can move a machine-wide folder into the home of another
+// user. The folder still gets the rule of a machine-wide folder, so vet does
+// not read the packages of that home as machine-wide packages.
+func fenceMachineFolders(roots, machine []packageRoot, trusted func(string) bool) {
+	type folder struct {
+		real  string
+		fence fence
+	}
+	var folders []folder
+	for _, m := range machine {
+		if m.kind != npmGlobal {
+			continue
+		}
+		f := folder{real: realPath(m.path)}
+		if trusted == nil || !trusted(m.path) {
+			f.fence = machineFence(m.path, trusted)
+		}
+		folders = append(folders, f)
+	}
+	for i, r := range roots {
+		if r.kind != npmGlobal || !r.fence.none() {
+			continue
+		}
+		real := realPath(r.path)
+		for _, f := range folders {
+			if _, ok := relUnder(f.real, real); ok {
+				roots[i].path, roots[i].fence, roots[i].machine = real, f.fence, true
+				break
+			}
+		}
+	}
+}
+
+// machineFence returns the fence of a machine-wide folder that a user can
+// change. vet opens the deepest folder of its path that trusted accepts,
+// and then each other folder of the path with no link, so a link at the
+// folder or above it cannot move the fence. Windows has no owner uid that
+// vet checks, so on Windows vet fences the real path of the folder.
+func machineFence(dir string, trusted func(string) bool) fence {
+	real := realPath(dir)
+	if runtime.GOOS == "windows" {
+		return fence{dir: real, fs: fencedFS(real)}
+	}
+	anchor, rel := trustedAnchor(dir, trusted)
+	return fence{dir: real, fs: anchoredFS(real, anchor, rel)}
+}
+
+// trustedAnchor returns the deepest folder of the path dir that trusted
+// accepts, or else the root of the volume, and the path of dir from it.
+func trustedAnchor(dir string, trusted func(string) bool) (anchor, rel string) {
+	dir = filepath.Clean(dir)
+	for p := dir; trusted != nil; p = filepath.Dir(p) {
+		if rel, ok := relUnder(p, dir); ok && trusted(p) {
+			return p, rel
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+	}
+	anchor = fsRoot(dir)
+	rel, _ = relUnder(anchor, dir)
+	return anchor, rel
 }
 
 // withinReal reports a real path that is under the real path of one of the

@@ -384,7 +384,7 @@ func TestHomeRootsOfAnotherUserKeepTheRealPathOfASystemFolder(t *testing.T) {
 	roots := homeRoots("windows", userHome{path: alice}, envOf(map[string]string{"ProgramFiles": pf}))
 	require.Len(t, roots, 1)
 	assert.Equal(t, realPath(system), roots[0].path, "vet reads the machine-wide folder by its real path")
-	assert.Empty(t, roots[0].fence)
+	assert.True(t, roots[0].fence.none())
 
 	require.NoError(t, os.Remove(alias))
 	require.NoError(t, os.Symlink(private, alias))

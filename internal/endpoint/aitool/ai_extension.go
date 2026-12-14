@@ -39,7 +39,7 @@ func (d *aiExtensionDiscoverer) EnumTools(_ context.Context, handler AIToolHandl
 			log.Debugf("endpoint: no IDE extensions: %v", err)
 			return nil
 		}
-		r = newVSIXReader(home)
+		r = newVSIXReader(d.config.Files, home)
 	}
 
 	return enumVSIXExtensions(r, ideExtensionsApp, inventory.KindAIExtension,

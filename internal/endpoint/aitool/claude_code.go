@@ -66,7 +66,7 @@ func (d *claudeCodeDiscoverer) EnumTools(_ context.Context, handler AIToolHandle
 }
 
 func (d *claudeCodeDiscoverer) processSystemSettings(path string, handler AIToolHandlerFn) error {
-	cfg, err := parseMCPAppConfig(path)
+	cfg, err := parseMCPAppConfig(d.config.Files, path)
 	if err != nil {
 		log.Debugf("Claude Code system settings not found or unreadable: %s", path)
 		return nil
@@ -88,7 +88,7 @@ func (d *claudeCodeDiscoverer) processSystemSettings(path string, handler AITool
 
 func (d *claudeCodeDiscoverer) walkProjectSettings(handler AIToolHandlerFn) error {
 	projectsDir := filepath.Join(d.homeDir, ".claude", "projects")
-	entries, err := os.ReadDir(projectsDir)
+	entries, err := d.config.Files.ReadDir(projectsDir)
 	if err != nil {
 		log.Debugf("Claude Code projects directory not found: %s", projectsDir)
 		return nil
@@ -100,7 +100,7 @@ func (d *claudeCodeDiscoverer) walkProjectSettings(handler AIToolHandlerFn) erro
 		}
 
 		settingsPath := filepath.Join(projectsDir, entry.Name(), "settings.json")
-		cfg, err := parseMCPAppConfig(settingsPath)
+		cfg, err := parseMCPAppConfig(d.config.Files, settingsPath)
 		if err != nil {
 			continue
 		}
@@ -116,7 +116,7 @@ func (d *claudeCodeDiscoverer) walkProjectSettings(handler AIToolHandlerFn) erro
 func (d *claudeCodeDiscoverer) processProjectConfigs(handler AIToolHandlerFn) error {
 	// .mcp.json
 	mcpJSONPath := filepath.Join(d.projectDir, ".mcp.json")
-	if cfg, err := parseMCPAppConfig(mcpJSONPath); err == nil {
+	if cfg, err := parseMCPAppConfig(d.config.Files, mcpJSONPath); err == nil {
 		if err := emitMCPServers(cfg, mcpJSONPath, inventory.ScopeProject, claudeCodeApp, claudeCodeAppDisplay, handler); err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func (d *claudeCodeDiscoverer) processProjectConfigs(handler AIToolHandlerFn) er
 
 	// .claude/settings.json (project-scoped)
 	projectSettingsPath := filepath.Join(d.projectDir, ".claude", "settings.json")
-	if cfg, err := parseMCPAppConfig(projectSettingsPath); err == nil {
+	if cfg, err := parseMCPAppConfig(d.config.Files, projectSettingsPath); err == nil {
 		if err := emitMCPServers(cfg, projectSettingsPath, inventory.ScopeProject, claudeCodeApp, claudeCodeAppDisplay, handler); err != nil {
 			return err
 		}
@@ -133,7 +133,7 @@ func (d *claudeCodeDiscoverer) processProjectConfigs(handler AIToolHandlerFn) er
 	// Check for CLAUDE.md instruction file
 	var instructionFiles []string
 	claudeMDPath := filepath.Join(d.projectDir, "CLAUDE.md")
-	if _, err := os.Stat(claudeMDPath); err == nil {
+	if _, err := d.config.Files.Stat(claudeMDPath); err == nil {
 		instructionFiles = append(instructionFiles, claudeMDPath)
 	}
 

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 	"github.com/safedep/vet/v2/model"
 )
 
@@ -29,7 +30,7 @@ func TestVSIXReader_ServerDirs(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(extDir, vsixExtensionsFile),
 				[]byte(`[{"identifier": {"id": "golang.go"}, "version": "0.50.0"}]`), 0o600))
 
-			manifests, err := newVSIXReader(home).Manifests()
+			manifests, err := newVSIXReader(inventory.Files{}, home).Manifests()
 			require.NoError(t, err)
 			require.Len(t, manifests, 1)
 			assert.Equal(t, tt.eco, manifests[0].Ecosystem)

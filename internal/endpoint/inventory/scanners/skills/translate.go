@@ -14,10 +14,11 @@ type skill struct {
 }
 
 // translate converts a discovered skill to a wire-decoupled inventory.Item.
-func translate(s *skill) *inventory.Item {
+// It reads the SKILL.md of the skill through files.
+func translate(files inventory.Files, s *skill) *inventory.Item {
 	meta := map[string]string{"skill.path": s.ConfigPath}
 
-	fm := readSkillFrontmatter(s.ConfigPath)
+	fm := readSkillFrontmatter(files, s.ConfigPath)
 	if fm.Description != "" {
 		meta["skill.description"] = fm.Description
 	}

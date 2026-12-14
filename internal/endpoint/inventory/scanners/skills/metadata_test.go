@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 func TestReadSkillFrontmatterExtractsNameAndDescription(t *testing.T) {
@@ -19,13 +21,13 @@ description: "Local memory engine for humans and agents."
 # Body content here
 `), 0o644))
 
-	meta := readSkillFrontmatter(dir)
+	meta := readSkillFrontmatter(inventory.Files{}, dir)
 	assert.Equal(t, "yaad", meta.Name)
 	assert.Equal(t, "Local memory engine for humans and agents.", meta.Description)
 }
 
 func TestReadSkillFrontmatterHandlesMissingFile(t *testing.T) {
-	meta := readSkillFrontmatter(t.TempDir())
+	meta := readSkillFrontmatter(inventory.Files{}, t.TempDir())
 	assert.Empty(t, meta.Name)
 	assert.Empty(t, meta.Description)
 }
@@ -37,7 +39,7 @@ func TestReadSkillFrontmatterHandlesNoFrontmatter(t *testing.T) {
 No frontmatter here.
 `), 0o644))
 
-	meta := readSkillFrontmatter(dir)
+	meta := readSkillFrontmatter(inventory.Files{}, dir)
 	assert.Empty(t, meta.Name)
 	assert.Empty(t, meta.Description)
 }
@@ -52,7 +54,7 @@ description: >
 ---
 `), 0o644))
 
-	meta := readSkillFrontmatter(dir)
+	meta := readSkillFrontmatter(inventory.Files{}, dir)
 	assert.Equal(t, "paperclip", meta.Name)
 	assert.NotEmpty(t, meta.Description)
 }
@@ -65,7 +67,7 @@ description: "Does something useful."
 ---
 `), 0o644))
 
-	item := translate(&skill{
+	item := translate(inventory.Files{}, &skill{
 		App:        "claude-code",
 		Name:       "my-skill",
 		ConfigPath: dir,
@@ -83,7 +85,7 @@ description: "A skill."
 ---
 `), 0o644))
 
-	item := translate(&skill{
+	item := translate(inventory.Files{}, &skill{
 		App:        "claude-code",
 		Name:       "my-fancy-skill",
 		ConfigPath: dir,
@@ -101,7 +103,7 @@ description: "A skill."
 ---
 `), 0o644))
 
-	item := translate(&skill{
+	item := translate(inventory.Files{}, &skill{
 		App:        "claude-code",
 		Name:       "my-skill",
 		ConfigPath: dir,

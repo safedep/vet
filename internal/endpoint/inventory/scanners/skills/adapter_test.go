@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -249,4 +250,22 @@ func TestAdapterScanRespectsSystemScopeOnly(t *testing.T) {
 	for _, s := range scopes {
 		assert.Equal(t, inventory.ScopeSystem, s, "only system-scoped items expected")
 	}
+}
+
+// TestAdapterScanReadsThePluginSkillsThroughFiles finds the skills of the
+// Claude Code plugins in the file system of cfg.Files, not on the disk, so
+// the fence of a home holds for the globs too.
+func TestAdapterScanReadsThePluginSkillsThroughFiles(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "missing")
+	fsys := fstest.MapFS{
+		".claude/plugins/cache/o/p/1/skills/cached/SKILL.md":              {Data: []byte("x")},
+		".claude/plugins/marketplaces/m/plugins/q/skills/listed/SKILL.md": {Data: []byte("x")},
+	}
+	cfg := inventory.ScanConfig{HomeDir: home, Scopes: []inventory.Scope{inventory.ScopeSystem}, Files: inventory.FilesIn(home, fsys)}
+	var names []string
+	require.NoError(t, New().Scan(context.Background(), cfg, func(it *inventory.Item) error {
+		names = append(names, it.Name)
+		return nil
+	}))
+	assert.ElementsMatch(t, []string{"p/cached", "q/listed"}, names)
 }

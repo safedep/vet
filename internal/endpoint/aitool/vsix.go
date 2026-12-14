@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"sort"
 
 	"github.com/safedep/dry/log"
 
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 	"github.com/safedep/vet/v2/model"
 )
 
@@ -55,25 +56,35 @@ type vsixManifestReader interface {
 	Manifests() ([]vsixManifest, error)
 }
 
-type vsixDirs []struct {
+// vsixDir is an extensions directory and the ecosystem of its extensions.
+type vsixDir struct {
 	dir string
 	eco model.Ecosystem
 }
 
-// newVSIXReader reads the extensions of each known editor under home.
-func newVSIXReader(home string) vsixDirs {
+// vsixDirs reads the extensions.json of each extensions directory through
+// files.
+type vsixDirs struct {
+	dirs  []vsixDir
+	files inventory.Files
+}
+
+func (v *vsixDirs) add(dir string, eco model.Ecosystem) {
+	v.dirs = append(v.dirs, vsixDir{dir: dir, eco: eco})
+}
+
+// newVSIXReader reads the extensions of each known editor under home,
+// through files.
+func newVSIXReader(files inventory.Files, home string) vsixDirs {
 	names := make([]string, 0, len(editors))
 	for n := range editors {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	var out vsixDirs
+	out := vsixDirs{files: files}
 	for _, n := range names {
 		e := editors[n]
-		out = append(out, struct {
-			dir string
-			eco model.Ecosystem
-		}{filepath.Join(home, filepath.FromSlash(e.Path)), e.Ecosystem})
+		out.add(filepath.Join(home, filepath.FromSlash(e.Path)), e.Ecosystem)
 	}
 	return out
 }
@@ -85,22 +96,19 @@ func newVSIXReaderFromDirs(dirs []string) (vsixDirs, error) {
 	for _, d := range dirs {
 		eco, ok := ecosystemOfDir(d)
 		if !ok {
-			return nil, fmt.Errorf("unsupported editor path: %s", d)
+			return vsixDirs{}, fmt.Errorf("unsupported editor path: %s", d)
 		}
-		out = append(out, struct {
-			dir string
-			eco model.Ecosystem
-		}{d, eco})
+		out.add(d, eco)
 	}
 	return out, nil
 }
 
 func (v vsixDirs) Manifests() ([]vsixManifest, error) {
 	var out []vsixManifest
-	for _, d := range v {
+	for _, d := range v.dirs {
 		path := filepath.Join(d.dir, vsixExtensionsFile)
-		b, err := os.ReadFile(path)
-		if errors.Is(err, os.ErrNotExist) {
+		b, err := v.files.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {

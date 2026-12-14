@@ -71,6 +71,8 @@ func toDiscoveryConfig(cfg inventory.ScanConfig) (aitool.DiscoveryConfig, error)
 	out := aitool.DiscoveryConfig{
 		HomeDir:    cfg.HomeDir,
 		ProjectDir: cfg.ProjectDir,
+		Files:      cfg.Files,
+		OtherUser:  cfg.OtherUser,
 	}
 	if cfg.Scopes == nil {
 		return out, nil

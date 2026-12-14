@@ -13,7 +13,7 @@ import (
 func TestParseMCPAppConfig(t *testing.T) {
 	fixtures := fixturesDir(t)
 
-	cfg, err := parseMCPAppConfig(filepath.Join(fixtures, "claude", "settings.json"))
+	cfg, err := parseMCPAppConfig(inventory.Files{}, filepath.Join(fixtures, "claude", "settings.json"))
 	require.NoError(t, err)
 
 	assert.Equal(t, "claude-sonnet-4-20250514", cfg.Model)

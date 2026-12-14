@@ -2,11 +2,12 @@ package skills
 
 import (
 	"bufio"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 type skillFrontmatter struct {
@@ -14,10 +15,11 @@ type skillFrontmatter struct {
 	Description string `yaml:"description"`
 }
 
-// readSkillFrontmatter parses the YAML frontmatter from SKILL.md in skillDir.
-// Returns zero-value struct if the file is absent or has no frontmatter.
-func readSkillFrontmatter(skillDir string) skillFrontmatter {
-	f, err := os.Open(filepath.Join(skillDir, "SKILL.md"))
+// readSkillFrontmatter parses the YAML frontmatter from SKILL.md in skillDir,
+// read through files. Returns zero-value struct if the file is absent or has
+// no frontmatter.
+func readSkillFrontmatter(files inventory.Files, skillDir string) skillFrontmatter {
+	f, err := files.Open(filepath.Join(skillDir, "SKILL.md"))
 	if err != nil {
 		return skillFrontmatter{}
 	}

@@ -48,24 +48,44 @@ packages as installed packages of the project folder.
 | With `--all-users`, machine-wide pip | `endpoint/pip-system` | Linux `/usr/local/lib/python3*/site-packages` and `dist-packages`, macOS `/usr/local/lib/python3*/site-packages`, `/Library/Python/*/site-packages` and `/opt/homebrew/lib/python3*/site-packages`, Windows `%ProgramFiles%\Python3*\Lib\site-packages` |
 | With `--all-users`, machine-wide gems | `endpoint/gem-system` | Linux `/var/lib/gems/*`, macOS `/opt/homebrew/lib/ruby/gems/*` |
 
-The variables of the process apply to the user that runs vet. With `--all-users`, vet reads the
-folders of each home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and,
-on Windows, `${APPDATA}` name the folders of that user, and a prefix with another variable gives
-no folder. vet reads a folder of another user only when its real path is in the home directory of
-that user or is a machine-wide npm folder, so a link or a prefix cannot make root read a folder of
-another user. vet reads each file of a folder in the home of another user, the `.npmrc` of the user,
-and each file of the home that the engine and the controls read, such as an npm entry script or
-`.vscode/tasks.json`, through the home directory of the user: a link that stays in the home works,
-and a link out of it gives nothing, also when the user makes the link after vet found the file. The
-fence also applies when `--projects` names a folder of the home by a link from outside it. A file
-that the engine reads and that the fence refuses gives an `extract_failed` diagnostic, and the audit
-reads the other files. An `.npmrc` of another user that the fence refuses gives no prefix and a log
-warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or a link of another user
-names is not in the home. vet reads it by its real path with no fence, as it reads the
-machine-wide folders. Root does not always own such a folder: on macOS, Homebrew gives `/usr/local` to a user. A user who can write to the folder can make root
-read a file through a link in it. The folders of the user that
-runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
-when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
+The variables of the process apply to the user that runs vet. With `--all-users`, a folder that a
+variable of the process or a command on `PATH` names in the home of another user goes through the
+fence of that home, as the folders of the home do. With `--all-users`, vet reads the folders of each
+home directory. In the `.npmrc` of another user, `${HOME}`, `${USERPROFILE}` and, on Windows,
+`${APPDATA}` name the folders of that user, and a prefix with another variable gives no folder. vet
+reads a folder of another user only when its real path is in the home directory of that user or is a
+machine-wide npm folder, so a link or a prefix cannot make root read a folder of another user. vet
+reads each file of a folder in the home of another user, the `.npmrc` of the user, each file of the
+home that the inventory scanners read, such as an MCP config, an agent skill, an IDE extension
+manifest or a Neovim plugin, and each file of the home that the engine and the controls read, such
+as an npm entry script or `.vscode/tasks.json`, through the home directory of the user: a link that
+stays in the home works, and a link out of it gives nothing, also when the user makes the link after
+vet found the file. The fence also applies when `--projects` names a folder of the home by a link
+from outside it. A file that the engine reads and that the fence refuses gives an `extract_failed`
+diagnostic, and the audit reads the other files. An `.npmrc` of another user that the fence refuses
+gives no prefix and a log warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or
+a link of another user names is not in the home. vet reads it by its real path. Root does not always
+own a machine-wide npm folder: on Intel macOS, Homebrew gives `/usr/local/lib` to a user. With
+`--all-users`, vet reads a machine-wide npm folder of the table above, and each global npm folder in
+one, with no fence when only root can change it: root owns the folder and each folder above it, up
+to `/`, and none of them has a group or world write bit. A link of root out of such a folder works,
+as the link of Debian from `/usr/lib/node_modules/npm` to `/usr/share/nodejs/npm`. vet reads each
+other machine-wide npm folder through a fence of the folder. vet opens the deepest folder above it
+that only root can change, and then each folder down to the npm folder, and refuses a link on the
+way. vet follows each link and each `..` of the path in order, as the kernel does, when it checks
+who can change a folder. A machine-wide npm folder keeps this rule also when a link puts it in the
+home of a user. So a user who swaps the folder, or a folder above it, for a link gets nothing read,
+also after vet found the folder. The fence covers the packages and the npm entry scripts of the
+folder: a link that stays in the folder works, and a link out of it gives nothing. A package of
+`npm link` links out of the folder, so it gives no package and a log warning, and the audit reads
+the other packages. Windows has no owner uid that vet checks, so on Windows vet reads each
+machine-wide npm folder through a fence of its real path. An audit without `--all-users` reads a
+machine-wide npm folder that `PATH` names as a folder of the user that runs vet. Known gap: vet
+reads the machine-wide pip and gem folders with no fence. The folders of the user that runs vet
+follow each link. vet reads an `.npmrc` or a `package.json` only when it is a regular file of at
+most 1 MiB, and gives an extractor only a regular file. The inventory scanners read a file of
+another user only when it is a regular file of at most 32 MiB, so a large file of a user cannot fill
+the memory of root. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as
 `/usr/lib/python3/dist-packages`: they hold the packages of the distribution. Known gaps: vet does
@@ -75,7 +95,9 @@ did not build gives no package. vet does not read the global packages of pnpm, y
 vet reads the config and the MCP servers of these coding agents: Claude Code, Cursor, Windsurf,
 Antigravity, VS Code, Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Qwen Code, Amp, Augment Code,
 Kiro, Amazon Q Developer, Junie, Goose, Continue, Zed, Cline and Roo Code. It finds the CLI of an
-agent on `PATH` and runs it with `--version` to confirm it.
+agent on `PATH` and runs it with `--version` to confirm it. The `PATH` belongs to the user that runs
+vet, so with `--all-users` vet runs no CLI for the home of another user, and that home gets no CLI
+record.
 
 A config file can stay after a user removes the agent. So the record of each coding agent has
 `agent.evidence`, the sorted list of what vet found: `config`, `binary` (a confirmed CLI on `PATH`),
@@ -108,22 +130,34 @@ the install folders (see below):
 | `installed` | The packages on disk: `node_modules`, Python `site-packages` and `dist-packages` (also in `.venv` and `venv`), Go binaries, installed gems and Rust binaries built with cargo-auditable. |
 | `all` | Both. The `installed-not-locked` control reports a package in `node_modules` that the npm lockfile of its repository does not list. |
 
-Each package keeps the path of its file in the repository, so the findings group by repository.
-In `node_modules`, vet enters only the folders that can hold a package: each package, scope,
-nested `node_modules` and the pnpm store. It does not read a `node_modules` inside another folder
-of a package, and it does not read a binary inside a package, such as
-`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. In
+Each package keeps the path of its file in the repository, so the findings group by repository. In
+`node_modules`, vet enters only the folders that can hold a package: each package, scope, nested
+`node_modules` and the pnpm store. It does not read a `node_modules` inside another folder of a
+package, and it does not read a binary inside a package, such as
+`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. npm
+installs a workspace as a link in `node_modules`, such as `node_modules/local` to
+`../packages/local`. vet reads the `package.json` of such a link once, at its install path, and does
+not enter the folder. The walk reads the `node_modules` of a workspace in the project at its own
+path. A linked scope folder, such as `node_modules/@acme`, gives each package in it. vet adds no
+record for a link whose target the audit reads at its own path: a package that the walk reads in a
+`node_modules` folder of the `--projects` folder, such as a package of the pnpm store, or a package
+at the top of a global npm folder that the audit reads, also in a scope. Each other link gives one
+record at its install path: a link to a `node_modules` folder out of the `--projects` folder, such
+as the global virtual store of pnpm, or a link to a package that the audit does not read, such as a
+package in `pkg/dist/node_modules` or in the `node_modules` of a global package. Without
+`--packages installed` or `all`, vet follows no package link. With `--all-users`, the walk does not
+follow a package link or a config folder link of another user out of the home of the user. In
 `site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
 file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
 `.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The Go module cache is also a package
-cache at the path of `GOMODCACHE`, or at `pkg/mod` in the first `GOPATH` folder when `GOMODCACHE`
-is not set. vet reads these variables and runs no `go` command. vet reads no package file in a
-machine package folder, which the audit reads already, as with `--projects ~`, or when `--projects`
-names that folder. The controls still read their files in a package cache, such as a
-`package.json`, but such a file gives no package. The package files have their own cap of
-100,000 files for each folder, so they never take the place of a file of the controls. A folder
-over the cap gives an `endpoint_package_cap` diagnostic in the report, and vet does not enter
-another install folder of it.
+cache at the path of `GOMODCACHE`, or at `pkg/mod` in the first `GOPATH` folder when `GOMODCACHE` is
+not set. vet reads these variables and runs no `go` command. vet reads no package file in a machine
+package folder, which the audit reads already, as with `--projects ~`, or when `--projects` names
+that folder. The controls still read their files in a package cache, such as a `package.json`, but
+such a file gives no package. The package files have their own cap of 100,000 files for each folder,
+so they never take the place of a file of the controls. A folder over the cap gives an
+`endpoint_package_cap` diagnostic in the report, and vet does not enter another install folder of
+it.
 
 `--preset inventory` applies a set of config keys as one layer, as `vet scan --preset` does. It
 sets `endpoint.packages: all`, so the audit reads every package of the repositories. `--packages`, a

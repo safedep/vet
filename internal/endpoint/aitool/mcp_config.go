@@ -3,7 +3,6 @@ package aitool
 import (
 	"encoding/json"
 	"maps"
-	"os"
 	"sort"
 	"strings"
 
@@ -54,8 +53,8 @@ type mcpAppConfig struct {
 }
 
 // parseMCPAppConfig reads and parses a JSON config file that contains mcpServers.
-func parseMCPAppConfig(path string) (*mcpAppConfig, error) {
-	data, err := os.ReadFile(path)
+func parseMCPAppConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +70,8 @@ func parseMCPAppConfig(path string) (*mcpAppConfig, error) {
 
 // parseJSONCFile reads a JSON file that can hold comments and trailing
 // commas (JSONC) into v. Zed, OpenCode and Amp write such settings files.
-func parseJSONCFile(path string, v any) error {
-	data, err := os.ReadFile(path)
+func parseJSONCFile(files inventory.Files, path string, v any) error {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -162,8 +161,8 @@ type claudeUserConfigFile struct {
 
 // parseClaudeUserConfigFile reads and parses ~/.claude.json into the fields
 // relevant for MCP discovery.
-func parseClaudeUserConfigFile(path string) (*claudeUserConfigFile, error) {
-	data, err := os.ReadFile(path)
+func parseClaudeUserConfigFile(files inventory.Files, path string) (*claudeUserConfigFile, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -197,22 +196,22 @@ func projectEntryToMCPConfig(entry claudeProjectEntry) *mcpAppConfig {
 // parsePluginMCPConfig reads a plugin cache .mcp.json. It tries the standard
 // mcpServers-wrapped format first; when that yields no servers it falls back
 // to the bare map[name]entry format used by some plugins.
-func parsePluginMCPConfig(path string) (*mcpAppConfig, error) {
-	cfg, err := parseMCPAppConfig(path)
+func parsePluginMCPConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
+	cfg, err := parseMCPAppConfig(files, path)
 	if err != nil {
 		return nil, err
 	}
 	if len(cfg.MCPServers) > 0 {
 		return cfg, nil
 	}
-	return parseMCPBareConfig(path)
+	return parseMCPBareConfig(files, path)
 }
 
 // parseMCPBareConfig reads a JSON file where server entries sit at the top
 // level (no mcpServers wrapper). This format appears in Claude Code plugin
 // cache .mcp.json files from some plugin publishers.
-func parseMCPBareConfig(path string) (*mcpAppConfig, error) {
-	data, err := os.ReadFile(path)
+func parseMCPBareConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

@@ -48,7 +48,7 @@ func (d *vscodeDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 				continue
 			}
 			path := filepath.Join(dir, "mcp.json")
-			cfg, err := parseMCPAppConfig(path)
+			cfg, err := parseMCPAppConfig(d.config.Files, path)
 			if err != nil {
 				continue
 			}
@@ -59,7 +59,7 @@ func (d *vscodeDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 		}
 
 		vscodeDir := filepath.Join(d.homeDir, ".vscode")
-		if info, err := os.Stat(vscodeDir); err == nil && info.IsDir() {
+		if info, err := d.config.Files.Stat(vscodeDir); err == nil && info.IsDir() {
 			agent := newCodingAgent(vscodeApp, vscodeAppDisplay, vscodeDir)
 			markAppBundle(agent, vscodeInstallMarkers(d.config, d.homeDir))
 
@@ -73,7 +73,7 @@ func (d *vscodeDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 		vscodeDir := filepath.Join(d.projectDir, ".vscode")
 		for _, name := range []string{"mcp.json", "mcpservers.json", "mcp_config.json"} {
 			path := filepath.Join(vscodeDir, name)
-			cfg, err := parseMCPAppConfig(path)
+			cfg, err := parseMCPAppConfig(d.config.Files, path)
 			if err != nil {
 				continue
 			}

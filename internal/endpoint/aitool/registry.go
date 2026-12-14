@@ -22,6 +22,15 @@ type DiscoveryConfig struct {
 	// Scope controls which scopes are active during discovery.
 	// Nil means all scopes are enabled.
 	Scope *DiscoveryScope
+
+	// Files reads the files of the discovery. The zero value reads the disk
+	// and follows each link.
+	Files inventory.Files
+
+	// OtherUser marks the home of a user other than the user that runs vet.
+	// A discoverer then uses no state of the process for the home, such as
+	// the commands on PATH.
+	OtherUser bool
 }
 
 // ScopeEnabled is a convenience method that checks whether the given scope

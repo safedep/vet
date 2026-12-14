@@ -42,7 +42,7 @@ type mcpAppSpec struct {
 
 	// parse reads one MCP config file. Nil means parseMCPAppConfig, which
 	// reads the {"mcpServers": {...}} JSON layout.
-	parse func(path string) (*mcpAppConfig, error)
+	parse func(files inventory.Files, path string) (*mcpAppConfig, error)
 }
 
 type mcpAppDiscoverer struct {
@@ -68,7 +68,7 @@ func (d *mcpAppDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerFn)
 			}
 		}
 
-		if marker := firstExistingPath(d.spec.agentMarkers); marker != "" {
+		if marker := firstExistingPath(d.config.Files, d.spec.agentMarkers); marker != "" {
 			agent := newCodingAgent(d.spec.app, d.spec.appDisplay, marker)
 			markAppBundle(agent, d.spec.installMarkers)
 			if err := handler(agent); err != nil {
@@ -89,13 +89,12 @@ func (d *mcpAppDiscoverer) processProjectConfigs(handler AIToolHandlerFn) error 
 	for _, pattern := range d.spec.projectMCPGlobs {
 		// The pattern applies under the project folder only, so a "[" or
 		// a "*" in the folder name does not act as a wildcard.
-		matches, err := fs.Glob(os.DirFS(projectDir), filepath.ToSlash(pattern))
+		matches, err := d.config.Files.Glob(projectDir, filepath.ToSlash(pattern))
 		if err != nil {
 			log.Warnf("endpoint: glob %s: %v", pattern, err)
 			continue
 		}
-		for _, rel := range matches {
-			path := filepath.Join(projectDir, filepath.FromSlash(rel))
+		for _, path := range matches {
 			if err := d.emitMCPFile(path, inventory.ScopeProject, handler); err != nil {
 				return err
 			}
@@ -105,7 +104,7 @@ func (d *mcpAppDiscoverer) processProjectConfigs(handler AIToolHandlerFn) error 
 	var instructionFiles []string
 	for _, rel := range d.spec.instructionFiles {
 		path := filepath.Join(projectDir, rel)
-		if _, err := os.Stat(path); err == nil {
+		if _, err := d.config.Files.Stat(path); err == nil {
 			instructionFiles = append(instructionFiles, path)
 		}
 	}
@@ -122,7 +121,7 @@ func (d *mcpAppDiscoverer) emitMCPFile(path string, scope inventory.Scope, handl
 	if path == "" {
 		return nil
 	}
-	cfg, err := d.spec.parse(path)
+	cfg, err := d.spec.parse(d.config.Files, path)
 	if err != nil {
 		// A missing file is the common case, and the parser logs a broken
 		// file. A file that vet cannot read, such as one of another user,
@@ -139,13 +138,13 @@ func (d *mcpAppDiscoverer) emitMCPFile(path string, scope inventory.Scope, handl
 }
 
 // firstExistingPath returns the first path that is not empty and that
-// exists, or "".
-func firstExistingPath(paths []string) string {
+// exists in files, or "".
+func firstExistingPath(files inventory.Files, paths []string) string {
 	for _, p := range paths {
 		if p == "" {
 			continue
 		}
-		if _, err := os.Stat(p); err == nil {
+		if _, err := files.Stat(p); err == nil {
 			return p
 		}
 	}
@@ -191,6 +190,9 @@ func envDirOr(config DiscoveryConfig, key, fallback string) string {
 // ownHome reports whether the discovery reads the home of the user of the
 // process.
 func ownHome(c DiscoveryConfig) bool {
+	if c.OtherUser {
+		return false
+	}
 	if c.HomeDir == "" {
 		return true
 	}

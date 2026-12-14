@@ -108,8 +108,10 @@ type cliToolDiscoverer struct {
 func (d *cliToolDiscoverer) Name() string { return d.verifier.DisplayName() + " CLI" }
 func (d *cliToolDiscoverer) App() string  { return d.verifier.App() }
 func (d *cliToolDiscoverer) EnumTools(ctx context.Context, handler AIToolHandlerFn) error {
-	// CLI tools are system-scoped; skip when system scope is not enabled
-	if !d.config.ScopeEnabled(inventory.ScopeSystem) {
+	// CLI tools are system-scoped; skip when system scope is not enabled.
+	// The commands on PATH belong to the user that runs vet, so the home of
+	// another user gets no CLI record, and vet runs no command for it.
+	if !d.config.ScopeEnabled(inventory.ScopeSystem) || d.config.OtherUser {
 		return nil
 	}
 	return probeAndVerify(ctx, d.verifier, handler)

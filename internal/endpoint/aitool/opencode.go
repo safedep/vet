@@ -1,6 +1,10 @@
 package aitool
 
-import "path/filepath"
+import (
+	"path/filepath"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
+)
 
 const (
 	openCodeApp        = "opencode"
@@ -45,9 +49,9 @@ func NewOpenCodeDiscoverer(config DiscoveryConfig) (AIToolReader, error) {
 	}), nil
 }
 
-func parseOpenCodeConfig(path string) (*mcpAppConfig, error) {
+func parseOpenCodeConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
 	var cfg openCodeConfig
-	if err := parseJSONCFile(path, &cfg); err != nil {
+	if err := parseJSONCFile(files, path, &cfg); err != nil {
 		return nil, err
 	}
 

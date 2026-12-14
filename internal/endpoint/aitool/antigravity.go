@@ -44,7 +44,7 @@ func (d *antigravityDiscoverer) EnumTools(_ context.Context, handler AIToolHandl
 
 	// ~/.gemini/antigravity/mcp_config.json holds global MCP server config.
 	systemMCPPath := filepath.Join(d.homeDir, ".gemini", "antigravity", "mcp_config.json")
-	if cfg, err := parseMCPAppConfig(systemMCPPath); err == nil {
+	if cfg, err := parseMCPAppConfig(d.config.Files, systemMCPPath); err == nil {
 		if err := emitMCPServers(cfg, systemMCPPath, inventory.ScopeSystem, antigravityApp, antigravityAppDisplay, handler); err != nil {
 			return err
 		}
@@ -65,7 +65,7 @@ func (d *antigravityDiscoverer) EnumTools(_ context.Context, handler AIToolHandl
 		if dir == "" {
 			continue
 		}
-		info, err := os.Stat(dir)
+		info, err := d.config.Files.Stat(dir)
 		if err != nil || !info.IsDir() {
 			continue
 		}

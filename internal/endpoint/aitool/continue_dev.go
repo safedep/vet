@@ -1,11 +1,12 @@
 package aitool
 
 import (
-	"os"
 	"path/filepath"
 
 	"github.com/safedep/dry/log"
 	"gopkg.in/yaml.v3"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 const (
@@ -56,8 +57,8 @@ func NewContinueDiscoverer(config DiscoveryConfig) (AIToolReader, error) {
 	}), nil
 }
 
-func parseContinueConfig(path string) (*mcpAppConfig, error) {
-	data, err := os.ReadFile(path)
+func parseContinueConfig(files inventory.Files, path string) (*mcpAppConfig, error) {
+	data, err := files.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

@@ -43,14 +43,14 @@ func (d *windsurfDiscoverer) EnumTools(_ context.Context, handler AIToolHandlerF
 	mcpConfigPath := filepath.Join(windsurfDir, "mcp_config.json")
 
 	// System-level: ~/.codeium/windsurf/mcp_config.json
-	if cfg, err := parseMCPAppConfig(mcpConfigPath); err == nil {
+	if cfg, err := parseMCPAppConfig(d.config.Files, mcpConfigPath); err == nil {
 		if err := emitMCPServers(cfg, mcpConfigPath, inventory.ScopeSystem, windsurfApp, windsurfAppDisplay, handler); err != nil {
 			return err
 		}
 	}
 
 	// Emit coding_agent if the windsurf config directory exists
-	if info, err := os.Stat(windsurfDir); err == nil && info.IsDir() {
+	if info, err := d.config.Files.Stat(windsurfDir); err == nil && info.IsDir() {
 		agent := newCodingAgent(windsurfApp, windsurfAppDisplay, windsurfDir)
 		markAppBundle(agent, []string{unixPath("Applications", "Windsurf.app")})
 

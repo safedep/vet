@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"sort"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 const (
@@ -26,24 +28,25 @@ func (m *lazyManager) Name() string { return managerLazy }
 // Discover enumerates installed clones under <data>/lazy and overlays the
 // declared state from <config>/lazy-lock.json. On-disk state is primary;
 // the lock file adds only the declared flag and pinned commit/branch. A
-// malformed lock file degrades to installed-only discovery.
+// malformed lock file degrades to installed-only discovery. A plugin root
+// that vet cannot read, such as one that the fence of a home refuses,
+// degrades to the lock file, with the error.
 func (m *lazyManager) Discover(_ context.Context, env Env) ([]Plugin, error) {
 	lazyRoot := filepath.Join(env.DataDir, lazyPluginSubdir)
 	lockPath := filepath.Join(env.ConfigDir, lazyLockfileName)
 
-	plugins, err := m.discoverInstalled(lazyRoot, lockPath)
+	var errs []error
+	plugins, err := m.discoverInstalled(env.Files, lazyRoot, lockPath)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			// No install root yet, but a dotfiles repo can still declare
-			// plugins before the first :Lazy sync — overlay the lock file.
-			plugins = map[string]*Plugin{}
-		} else {
-			return nil, fmt.Errorf("lazy: read plugin root %s: %w", lazyRoot, err)
+		// No install root yet, but a dotfiles repo can still declare
+		// plugins before the first :Lazy sync — overlay the lock file.
+		plugins = map[string]*Plugin{}
+		if !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("lazy: read plugin root %s: %w", lazyRoot, err))
 		}
 	}
 
-	var errs []error
-	lock, lockErr := readLockfile(lockPath)
+	lock, lockErr := readLockfile(env.Files, lockPath)
 	if lockErr != nil {
 		errs = append(errs, fmt.Errorf("lazy: read lock file %s: %w", lockPath, lockErr))
 	}
@@ -59,10 +62,10 @@ func (m *lazyManager) Discover(_ context.Context, env Env) ([]Plugin, error) {
 }
 
 // discoverInstalled reads each subdirectory of lazyRoot as an installed
-// plugin, keyed by install-dir base name. os.ErrNotExist is propagated so
+// plugin, keyed by install-dir base name. fs.ErrNotExist is propagated so
 // the caller can distinguish "no lazy" from a real read failure.
-func (m *lazyManager) discoverInstalled(lazyRoot, lockPath string) (map[string]*Plugin, error) {
-	entries, err := os.ReadDir(lazyRoot)
+func (m *lazyManager) discoverInstalled(files inventory.Files, lazyRoot, lockPath string) (map[string]*Plugin, error) {
+	entries, err := files.ReadDir(lazyRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +77,7 @@ func (m *lazyManager) discoverInstalled(lazyRoot, lockPath string) (map[string]*
 		}
 		name := e.Name()
 		installDir := filepath.Join(lazyRoot, name)
-		clone := readGitClone(installDir)
+		clone := readGitClone(files, installDir)
 		info := normalizeRepoURL(clone.OriginURL)
 
 		plugins[name] = &Plugin{
