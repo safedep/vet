@@ -224,7 +224,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 			return plugin.Artifact{}, fmt.Errorf("endpoint: --projects %s: %w", dir, err)
 		}
 		w := projectWalk{
-			ctx: ctx, project: dir, files: files, root: root, readers: readers,
+			ctx: ctx, project: dir, real: real, files: files, root: root, readers: readers,
 			installed: s.opts.Packages.Installed(), machine: machine, caches: caches, vol: &vol,
 		}
 		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
@@ -521,8 +521,10 @@ type scope struct {
 type projectWalk struct {
 	ctx     context.Context
 	project string
-	files   fileUses
-	links   extractors.Links
+	// real is the real path of the --projects folder.
+	real  string
+	files fileUses
+	links extractors.Links
 	// root is the root of the artifact. The extractors get the path of a
 	// file from it.
 	root string
@@ -780,33 +782,80 @@ func (w *projectWalk) follow(p string, at scope) error {
 
 // addLinkedPackage adds the package.json of p, a linked folder at the place
 // of a package in node_modules, at its install path. npm installs a
-// workspace as such a link. The walk reads a target in node_modules, such
-// as a package of the pnpm store, at its own path, so such a link adds
-// nothing. The walk does not enter the folder. A workspace in the project
-// holds its own node_modules, and the walk reads it at its own path.
+// workspace as such a link. A linked scope folder, such as
+// node_modules/@acme, adds the package.json of each package in it. The
+// walk does not enter the folder. A workspace in the project holds its own
+// node_modules, and the walk reads it at its own path.
 func (w *projectWalk) addLinkedPackage(p string, at scope) error {
 	if !at.packages || w.pkgsFull || at.in != "node_modules" || !npmFolder(p, filepath.Base(p)) {
 		return nil
 	}
 	target, err := filepath.EvalSymlinks(p)
-	if err != nil || slices.Contains(strings.Split(filepath.ToSlash(target), "/"), "node_modules") ||
-		w.readsNoPackages(p, target) || !w.reaches(p, target) {
+	// The Stat of addLinkedManifest goes through the fence and refuses a
+	// link out of it too. reaches is a second guard that gives a log line.
+	if err != nil || w.readsAtItsPath(target) || w.readsNoPackages(p, target) || !w.reaches(p, target) {
 		return nil
 	}
 	if err := w.vol.bind(w.root, p, target); err != nil {
 		return err
 	}
-	manifest := filepath.Join(p, "package.json")
-	rel, err := filepath.Rel(w.root, manifest)
+	if !npmScope(p) {
+		w.addLinkedManifest(p)
+		return nil
+	}
+	name, err := filepath.Rel(w.root, p)
 	if err != nil {
 		return nil
 	}
-	info, err := w.vol.Stat(filepath.ToSlash(rel))
-	if err != nil || !info.Mode().IsRegular() {
+	entries, err := w.vol.ReadDir(filepath.ToSlash(name))
+	if err != nil {
 		return nil
 	}
-	w.addPackage(manifest, nil, info)
+	for _, e := range entries {
+		pkg := filepath.Join(p, e.Name())
+		if real, err := filepath.EvalSymlinks(pkg); err == nil && !w.readsAtItsPath(real) {
+			w.addLinkedManifest(pkg)
+		}
+	}
 	return nil
+}
+
+// addLinkedManifest adds the package.json of the package folder p, read
+// through the file system of the artifact.
+func (w *projectWalk) addLinkedManifest(p string) {
+	manifest := filepath.Join(p, "package.json")
+	name, err := filepath.Rel(w.root, manifest)
+	if err != nil {
+		return
+	}
+	info, err := w.vol.Stat(filepath.ToSlash(name))
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	w.addPackage(manifest, nil, info)
+}
+
+// readsAtItsPath reports a package folder, by its real path, that the audit
+// reads at its own path: a folder in a node_modules folder of the
+// --projects folder, such as a package of the pnpm store, or a folder in a
+// machine package folder that the audit reads. A link to such a folder
+// adds no second record.
+func (w *projectWalk) readsAtItsPath(real string) bool {
+	if rel, ok := relUnder(w.real, real); ok && slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "node_modules") {
+		return true
+	}
+	for dir := range w.machine {
+		if _, ok := relUnder(dir, real); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// npmScope reports a scope folder of node_modules, such as
+// node_modules/@acme.
+func npmScope(p string) bool {
+	return strings.HasPrefix(filepath.Base(p), "@") && filepath.Base(filepath.Dir(p)) == "node_modules"
 }
 
 // reaches reports whether the walk can read target, the folder that the
