@@ -579,6 +579,38 @@ func TestAuditProjectsReadsALinkedPackageOutOfTheProject(t *testing.T) {
 	}
 }
 
+// TestAuditProjectsReadsALinkedPackageThatTheAuditDoesNotRead gives one
+// record at the install path for a link to a package that the audit does
+// not read at its own path: a package in the dist/node_modules of another
+// package, and a package in the node_modules of a global package. A link to
+// a package of the pnpm store, which the walk reads, gives no second record.
+func TestAuditProjectsReadsALinkedPackageThatTheAuditDoesNotRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	modules := filepath.Join(code, "app", "node_modules")
+	nested := filepath.Join(modules, "pkg", "dist", "node_modules", "inner")
+	global := filepath.Join(home, ".npm-global", "lib", "node_modules", "tool", "node_modules", "dep")
+	store := filepath.Join(modules, ".pnpm", "c@1.0.0", "node_modules", "c")
+	for _, dir := range []string{nested, global, store} {
+		write(t, filepath.Join(dir, "package.json"), `{"name": "`+filepath.Base(dir)+`", "version": "1.0.0"}`)
+	}
+	write(t, filepath.Join(modules, "pkg", "package.json"), `{"name": "pkg", "version": "1.0.0"}`)
+	for name, target := range map[string]string{"inner": nested, "dep": global, "c": store} {
+		require.NoError(t, os.Symlink(target, filepath.Join(modules, name)))
+	}
+
+	a := artifactOf(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	assert.ElementsMatch(t, []string{
+		"app/node_modules/pkg/package.json",
+		"app/node_modules/inner/package.json",
+		"app/node_modules/dep/package.json",
+		"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+	}, includeUnder(t, a, code))
+}
+
 // TestAuditAllUsersFencesAWorkspaceLinkIntoAnotherHome reads a workspace
 // that a --projects folder out of each home links to in the home of another
 // user through the fence of that home. A file that the user swaps for a

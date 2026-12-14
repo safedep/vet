@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"iter"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -208,10 +209,14 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 	// The walk reads no package file in a machine package folder that the
 	// audit reads already. With the machine packages off, the walk reads it.
 	machine := map[string]bool{}
+	var globalNPM []string
 	if !s.opts.NoMachinePackages {
 		for _, r := range roots {
 			machine[filepath.Clean(r.path)] = true
 			machine[realPath(r.path)] = true
+			if r.kind == npmGlobal {
+				globalNPM = append(globalNPM, realPath(r.path))
+			}
 		}
 	}
 	var caches []string
@@ -225,7 +230,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 		w := projectWalk{
 			ctx: ctx, project: dir, real: real, files: files, root: root, readers: readers,
-			installed: s.opts.Packages.Installed(), machine: machine, caches: caches, vol: &vol,
+			installed: s.opts.Packages.Installed(), machine: machine, globalNPM: globalNPM, caches: caches, vol: &vol,
 		}
 		if err := w.walk(dir, real, scope{controls: true, packages: len(readers) > 0}); err != nil {
 			return plugin.Artifact{}, err
@@ -536,6 +541,9 @@ type projectWalk struct {
 	// machine holds the machine package folders. The walk reads no package
 	// file in them, because the audit reads them already.
 	machine map[string]bool
+	// globalNPM holds the real paths of the global npm folders that the
+	// audit reads.
+	globalNPM []string
 	// caches holds the package caches that the environment names, by name
 	// and by real path. The walk reads no package file in them.
 	caches []string
@@ -849,19 +857,61 @@ func (w *projectWalk) addLinkedManifest(p string) {
 	w.addPackage(manifest, nil, info)
 }
 
-// readsAtItsPath reports a package folder, by its real path, that the audit
-// reads at its own path: a folder in a node_modules folder of the
-// --projects folder, such as a package of the pnpm store, or a folder in a
-// machine package folder that the audit reads. A link to such a folder
-// adds no second record.
+// readsAtItsPath reports a package folder, by its real path, whose
+// package.json the audit reads at its own path, so a link to it adds no
+// second record. The walk reads a package of a node_modules folder of the
+// --projects folder that npmFolder selects, such as a package of the pnpm
+// store. installedPackages reads a package of a global npm folder that is
+// a child or a scoped child of the folder. The audit does not read a
+// package that is deeper, such as one in pkg/dist/node_modules or in the
+// node_modules of a global package.
 func (w *projectWalk) readsAtItsPath(real string) bool {
-	if rel, ok := relUnder(w.real, real); ok && slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "node_modules") {
+	if rel, ok := relUnder(w.real, real); ok && !w.readsNoPackages(real, real) && walkSelects(filepath.ToSlash(rel)) {
 		return true
 	}
-	for dir := range w.machine {
-		if _, ok := relUnder(dir, real); ok {
+	for _, dir := range w.globalNPM {
+		if rel, ok := relUnder(dir, real); ok && globalChild(filepath.ToSlash(rel)) {
 			return true
 		}
+	}
+	return false
+}
+
+// walkSelects reports a package folder, by its path with "/" from the
+// --projects folder, that the walk reads as an installed npm package. No
+// folder above the first node_modules is a folder that the walk skips, and
+// npmFolder selects each folder below it.
+func walkSelects(rel string) bool {
+	parts := strings.Split(rel, "/")
+	first := slices.Index(parts, "node_modules")
+	if first < 0 || first == len(parts)-1 {
+		return false
+	}
+	for _, part := range parts[:first] {
+		if projectSkipDirs[part] || installFolders[part] {
+			return false
+		}
+	}
+	p := path.Join(parts[:first+1]...)
+	for _, part := range parts[first+1:] {
+		p = path.Join(p, part)
+		if !npmFolder(filepath.FromSlash(p), part) {
+			return false
+		}
+	}
+	return true
+}
+
+// globalChild reports a package folder, by its path with "/" from a global
+// npm folder, that installedPackages reads: a child of the folder, or a
+// child of a scope folder.
+func globalChild(rel string) bool {
+	parts := strings.Split(rel, "/")
+	switch {
+	case len(parts) == 1:
+		return !strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[0], "@")
+	case len(parts) == 2:
+		return strings.HasPrefix(parts[0], "@")
 	}
 	return false
 }

@@ -137,10 +137,12 @@ installs a workspace as a link in `node_modules`, such as `node_modules/local` t
 `../packages/local`. vet reads the `package.json` of such a link once, at its install path, and does
 not enter the folder. The walk reads the `node_modules` of a workspace in the project at its own
 path. A linked scope folder, such as `node_modules/@acme`, gives each package in it. vet adds no
-record for a link whose target the audit reads at its own path: a package in a `node_modules` folder
-of the `--projects` folder, such as a package of the pnpm store, or a package in a machine package
-folder that the audit reads. A link to a `node_modules` folder out of the `--projects` folder, such
-as the global virtual store of pnpm, gives one record at its install path. Without
+record for a link whose target the audit reads at its own path: a package that the walk reads in a
+`node_modules` folder of the `--projects` folder, such as a package of the pnpm store, or a package
+at the top of a global npm folder that the audit reads, also in a scope. Each other link gives one
+record at its install path: a link to a `node_modules` folder out of the `--projects` folder, such
+as the global virtual store of pnpm, or a link to a package that the audit does not read, such as a
+package in `pkg/dist/node_modules` or in the `node_modules` of a global package. Without
 `--packages installed` or `all`, vet follows no package link. With `--all-users`, the walk does not
 follow a package link or a config folder link of another user out of the home of the user. In
 `site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
