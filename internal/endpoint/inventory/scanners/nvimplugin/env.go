@@ -26,7 +26,9 @@ const defaultAppName = "nvim"
 // cfg.HomeDir, when set, wins over process XDG variables and derives
 // ~/.config and ~/.local/share from it (this is what makes the scanner
 // testable); otherwise the OS home is used with $XDG_* honored.
-// NVIM_APPNAME substitutes for the "nvim" path component either way.
+// NVIM_APPNAME substitutes for the "nvim" path component either way. The
+// variable belongs to the user that runs vet, so the home of another user
+// gets the default name.
 func resolveEnv(cfg inventory.ScanConfig) (Env, error) {
 	home := cfg.HomeDir
 	var xdgConfig, xdgData, localAppData string
@@ -41,7 +43,10 @@ func resolveEnv(cfg inventory.ScanConfig) (Env, error) {
 		localAppData = os.Getenv("LOCALAPPDATA")
 	}
 
-	appName := os.Getenv("NVIM_APPNAME")
+	appName := ""
+	if !cfg.OtherUser {
+		appName = os.Getenv("NVIM_APPNAME")
+	}
 	if appName == "" {
 		appName = defaultAppName
 	}

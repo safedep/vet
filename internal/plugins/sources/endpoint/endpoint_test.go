@@ -1559,7 +1559,8 @@ func TestAuditAllUsersGivesTheCommandsOfPathToTheCurrentUser(t *testing.T) {
 	sys, root, alice, _ := otherUser(t)
 	bin := t.TempDir()
 	runs := filepath.Join(t.TempDir(), "runs")
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho run >> "+runs+"\necho 'Claude Code v1.2.3'\n"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho run >> \"$VET_TEST_RUNS\"\necho 'Claude Code v1.2.3'\n"), 0o700))
+	t.Setenv("VET_TEST_RUNS", runs)
 	t.Setenv("PATH", bin)
 	sys.Scanners = func() ([]inventory.Scanner, error) { return scanners.Build([]string{scanners.KindAITool}) }
 

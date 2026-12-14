@@ -28,23 +28,24 @@ func (m *lazyManager) Name() string { return managerLazy }
 // Discover enumerates installed clones under <data>/lazy and overlays the
 // declared state from <config>/lazy-lock.json. On-disk state is primary;
 // the lock file adds only the declared flag and pinned commit/branch. A
-// malformed lock file degrades to installed-only discovery.
+// malformed lock file degrades to installed-only discovery. A plugin root
+// that vet cannot read, such as one that the fence of a home refuses,
+// degrades to the lock file, with the error.
 func (m *lazyManager) Discover(_ context.Context, env Env) ([]Plugin, error) {
 	lazyRoot := filepath.Join(env.DataDir, lazyPluginSubdir)
 	lockPath := filepath.Join(env.ConfigDir, lazyLockfileName)
 
+	var errs []error
 	plugins, err := m.discoverInstalled(env.Files, lazyRoot, lockPath)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			// No install root yet, but a dotfiles repo can still declare
-			// plugins before the first :Lazy sync — overlay the lock file.
-			plugins = map[string]*Plugin{}
-		} else {
-			return nil, fmt.Errorf("lazy: read plugin root %s: %w", lazyRoot, err)
+		// No install root yet, but a dotfiles repo can still declare
+		// plugins before the first :Lazy sync — overlay the lock file.
+		plugins = map[string]*Plugin{}
+		if !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("lazy: read plugin root %s: %w", lazyRoot, err))
 		}
 	}
 
-	var errs []error
 	lock, lockErr := readLockfile(env.Files, lockPath)
 	if lockErr != nil {
 		errs = append(errs, fmt.Errorf("lazy: read lock file %s: %w", lockPath, lockErr))

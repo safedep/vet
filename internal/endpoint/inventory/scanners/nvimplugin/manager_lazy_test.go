@@ -2,8 +2,15 @@ package nvimplugin
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
 )
 
 // lazyFixture builds a temp Neovim tree and returns the Env pointing at it.
@@ -156,4 +163,29 @@ func TestLazyDiscover_SortedByName(t *testing.T) {
 			t.Errorf("position %d = %q, want %q", i, p.Name, want[i])
 		}
 	}
+}
+
+// TestLazyDiscover_UnreadableRootKeepsTheLockFile reads the lock file in the
+// home when the fence refuses a plugin root that links out of the home, and
+// returns the error of the root.
+func TestLazyDiscover_UnreadableRootKeepsTheLockFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	env := lazyFixture(t, nil, `{ "snacks.nvim": { "branch": "main", "commit": "`+testSHA+`" } }`)
+	out := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(out, "secret.nvim"), 0o700))
+	require.NoError(t, os.MkdirAll(env.DataDir, 0o700))
+	require.NoError(t, os.Symlink(out, filepath.Join(env.DataDir, "lazy")))
+	root, err := os.OpenRoot(env.HomeDir)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, root.Close()) })
+	env.Files = inventory.FilesIn(env.HomeDir, root.FS())
+
+	got, err := newLazyManager().Discover(context.Background(), env)
+	assert.ErrorContains(t, err, "read plugin root")
+	require.Len(t, got, 1)
+	assert.Equal(t, "snacks.nvim", got[0].Name)
+	assert.True(t, got[0].Declared)
+	assert.False(t, got[0].Installed)
 }
