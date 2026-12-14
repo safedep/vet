@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -598,6 +599,8 @@ func (w *projectWalk) walk(dir, real string, at scope) error {
 				return nil
 			case info.IsDir() && extractors.FollowsLink(d.Name()):
 				return w.follow(p, s)
+			case info.IsDir():
+				return w.addLinkedPackage(p, s)
 			case !info.Mode().IsRegular():
 				return nil
 			}
@@ -741,7 +744,7 @@ func (w *projectWalk) addPackage(p string, d fs.DirEntry, info fs.FileInfo) {
 // scope of its parent.
 func (w *projectWalk) follow(p string, at scope) error {
 	target, err := filepath.EvalSymlinks(p)
-	if err != nil {
+	if err != nil || !w.reaches(p, target) {
 		return nil
 	}
 	from, err := filepath.EvalSymlinks(filepath.Dir(p))
@@ -754,6 +757,48 @@ func (w *projectWalk) follow(p string, at scope) error {
 		return nil
 	}
 	return err
+}
+
+// addLinkedPackage adds the package.json of p, a linked folder at the place
+// of a package in node_modules, at its install path. npm installs a
+// workspace as such a link. The walk reads a target in node_modules, such
+// as a package of the pnpm store, at its own path, so such a link adds
+// nothing. The walk does not enter the folder. A workspace in the project
+// holds its own node_modules, and the walk reads it at its own path.
+func (w *projectWalk) addLinkedPackage(p string, at scope) error {
+	if !at.packages || w.pkgsFull || at.in != "node_modules" || !npmFolder(p, filepath.Base(p)) {
+		return nil
+	}
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil || slices.Contains(strings.Split(filepath.ToSlash(target), "/"), "node_modules") ||
+		w.readsNoPackages(p, target) || !w.reaches(p, target) {
+		return nil
+	}
+	if err := w.vol.bind(w.root, p, target); err != nil {
+		return err
+	}
+	manifest := filepath.Join(p, "package.json")
+	rel, err := filepath.Rel(w.root, manifest)
+	if err != nil {
+		return nil
+	}
+	info, err := w.vol.Stat(filepath.ToSlash(rel))
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	w.addPackage(manifest, nil, info)
+	return nil
+}
+
+// reaches reports whether the walk can read target, the folder that the
+// link p names. With --all-users, a link in a fence, such as the home of
+// another user, must stay in it.
+func (w *projectWalk) reaches(p, target string) bool {
+	if w.vol.reaches(w.root, p, target) {
+		return true
+	}
+	log.Warnf("endpoint: %s links out of its fence, so vet does not read it", p)
+	return false
 }
 
 // repository reports a folder that holds a git repository. A repository

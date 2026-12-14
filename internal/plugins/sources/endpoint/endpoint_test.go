@@ -498,6 +498,80 @@ func TestAuditProjectsLinksInPackageScope(t *testing.T) {
 	}, includeUnder(t, a, code), "a linked package.json is read, and a linked package folder is read once, at its target")
 }
 
+// TestAuditProjectsReadsALinkedWorkspace reads an npm workspace, which npm
+// installs as a link in node_modules, once, at its install path. A pnpm
+// package that the walk reads at its own path gives no second record. Links
+// between workspaces that make a cycle end the audit.
+func TestAuditProjectsReadsALinkedWorkspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	home := machineHome(t, "review")
+	code := filepath.Join(home, "code")
+	pkg := func(name string) string { return `{"name": "` + name + `", "version": "1.0.0"}` }
+	link := func(target, name string) {
+		t.Helper()
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(code, name)), 0o700))
+		require.NoError(t, os.Symlink(filepath.FromSlash(target), filepath.Join(code, filepath.FromSlash(name))))
+	}
+	write(t, filepath.Join(code, "packages", "local", "package.json"), pkg("local"))
+	write(t, filepath.Join(code, "packages", "local", "node_modules", "dep", "package.json"), pkg("dep"))
+	write(t, filepath.Join(code, "packages", "ui", "package.json"), pkg("@acme/ui"))
+	write(t, filepath.Join(code, "app", "node_modules", ".pnpm", "c@1.0.0", "node_modules", "c", "package.json"), pkg("c"))
+	link("../../packages/local", "app/node_modules/local")
+	link("../../../packages/ui", "app/node_modules/@acme/ui")
+	link(".pnpm/c@1.0.0/node_modules/c", "app/node_modules/c")
+	link("../../ui", "packages/local/node_modules/ui")
+	link("../../local", "packages/ui/node_modules/local")
+
+	a := auditWithin(t, New(Options{Projects: []string{code}, Packages: model.PackagesInstalled}, fakeSystem(home)))
+	controls := []string{"packages/local/package.json", "packages/ui/package.json"}
+	assert.ElementsMatch(t, append([]string{
+		"app/node_modules/local/package.json",
+		"app/node_modules/@acme/ui/package.json",
+		"app/node_modules/.pnpm/c@1.0.0/node_modules/c/package.json",
+		"packages/local/node_modules/dep/package.json",
+		"packages/local/node_modules/ui/package.json",
+		"packages/ui/node_modules/local/package.json",
+	}, controls...), includeUnder(t, a, code), "a workspace gives one record at its install path, and a pnpm package one at its own path")
+	assert.ElementsMatch(t, controls, controlOnlyUnder(t, a, code), "a workspace at its source path gives no package")
+
+	a = artifactOf(t, New(Options{Projects: []string{code}}, fakeSystem(home)))
+	assert.ElementsMatch(t, controls, includeUnder(t, a, code), "an audit with no --packages follows no package link")
+}
+
+// TestAuditAllUsersFencesALinkedWorkspace reads a linked workspace of
+// another user through the fence of the home. A link inside the home works,
+// and the walk does not follow a link out of it.
+func TestAuditAllUsersFencesALinkedWorkspace(t *testing.T) {
+	sys, _, alice, private := otherUser(t)
+	write(t, filepath.Join(private, "pkg", "package.json"), `{"name": "secret", "version": "1.0.0"}`)
+	write(t, filepath.Join(private, "cfg", "tasks.json"), "{}")
+	code := filepath.Join(alice, "code")
+	local := filepath.Join(code, "packages", "local")
+	write(t, filepath.Join(local, "package.json"), `{"name": "local", "version": "1.0.0"}`)
+	modules := filepath.Join(code, "app", "node_modules")
+	require.NoError(t, os.MkdirAll(modules, 0o700))
+	require.NoError(t, os.Symlink(local, filepath.Join(modules, "local")))
+	require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(modules, "out")))
+	require.NoError(t, os.Symlink(filepath.Join(private, "cfg"), filepath.Join(code, "app", ".vscode")))
+
+	a := artifactOf(t, New(Options{AllUsers: true, Projects: []string{code}, Packages: model.PackagesInstalled}, sys))
+	got := includeUnder(t, a, code)
+	assert.Contains(t, got, "app/node_modules/local/package.json", "a link inside the home works")
+	assert.NotContains(t, got, "app/node_modules/out/package.json", "the walk does not follow a package link out of the home")
+	assert.NotContains(t, got, "app/.vscode/tasks.json", "the walk does not follow a config link out of the home")
+
+	name := under(t, a, code) + "app/node_modules/local/package.json"
+	data, err := fs.ReadFile(a.Root, name)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"local"`)
+	require.NoError(t, os.Remove(filepath.Join(modules, "local")))
+	require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(modules, "local")))
+	_, err = fs.ReadFile(a.Root, name)
+	assert.Error(t, err, "the engine reads the workspace through the fence of the home")
+}
+
 func TestPackageCache(t *testing.T) {
 	cases := map[string]bool{
 		"/home/a/go/pkg/mod":          true,

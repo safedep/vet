@@ -118,7 +118,14 @@ Each package keeps the path of its file in the repository, so the findings group
 In `node_modules`, vet enters only the folders that can hold a package: each package, scope,
 nested `node_modules` and the pnpm store. It does not read a `node_modules` inside another folder
 of a package, and it does not read a binary inside a package, such as
-`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. In
+`node_modules/@esbuild/linux-x64/bin/esbuild`. `vet scan --packages installed` reads both. npm
+installs a workspace as a link in `node_modules`, such as `node_modules/local` to
+`../packages/local`. vet reads the `package.json` of such a link once, at its install path, and does
+not enter the folder. The walk reads the `node_modules` of a workspace in the project at its own path.
+vet does not follow a link whose target is in a `node_modules` folder, such as a package of the pnpm
+store: the walk reads that package at its own path. Without `--packages installed` or `all`, vet
+follows no package link. With `--all-users`, the walk does not follow a package link or a config
+folder link of another user out of the home of the user. In
 `site-packages`, vet enters only the metadata folders of each distribution. vet reads no package
 file in a package cache (`go/pkg/mod`, `.cache`, `.cargo/registry`, `.m2/repository`,
 `.gradle/caches`, `.npm`, `.pnpm-store`, `Library/Caches`). The Go module cache is also a package

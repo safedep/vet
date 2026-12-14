@@ -309,8 +309,7 @@ type endpointFS struct {
 }
 
 // fenceDir is the fence of one folder, by its name from the volume root.
-// dir is the folder on disk that the fence keeps each read in, or "" for a
-// fence that bind adds.
+// dir is the folder on disk that the fence keeps each read in.
 type fenceDir struct {
 	prefix string
 	fs     guardedFS
@@ -336,19 +335,45 @@ func (e *endpointFS) fence(root, dir string) {
 	e.fences = append(e.fences, fenceDir{prefix: prefix, fs: fencedFS(dir), dir: dir})
 }
 
-// pick returns the fence with the longest prefix of name, or the plain
-// file system.
-func (e endpointFS) pick(name string) (guardedFS, string) {
-	g, rest, best := e.plain, name, -1
+// match returns the fence with the longest prefix of name, and the name in
+// that fence.
+func (e endpointFS) match(name string) (fenceDir, string, bool) {
+	var best fenceDir
+	rest, found := name, false
 	for _, f := range e.fences {
-		if len(f.prefix) <= best {
+		if found && len(f.prefix) <= len(best.prefix) {
 			continue
 		}
 		if r, ok := cutName(name, f.prefix); ok {
-			g, rest, best = f.fs, r, len(f.prefix)
+			best, rest, found = f, r, true
 		}
 	}
-	return g, rest
+	return best, rest, found
+}
+
+// pick returns the fence with the longest prefix of name, or the plain
+// file system.
+func (e endpointFS) pick(name string) (guardedFS, string) {
+	if f, rest, ok := e.match(name); ok {
+		return f.fs, rest
+	}
+	return e.plain, name
+}
+
+// reaches reports whether a read of p, a path under root, can reach real,
+// the path on disk that p links to. A path in a fence reaches only the
+// folder of the fence. A path with no fence reaches each path.
+func (e endpointFS) reaches(root, p, real string) bool {
+	rel, ok := relUnder(root, p)
+	if !ok {
+		return false
+	}
+	f, _, ok := e.match(filepath.ToSlash(rel))
+	if !ok {
+		return true
+	}
+	_, ok = relUnder(realPath(f.dir), real)
+	return ok
 }
 
 // foldCase matches the names of the artifact with no regard to case, as
@@ -396,14 +421,11 @@ func (e *endpointFS) bind(root, dir, real string) error {
 	name, inRoot := relUnder(root, dir)
 	name = filepath.ToSlash(name)
 	for _, f := range e.fences {
-		if _, ok := cutName(name, f.prefix); ok && inRoot && f.dir != "" {
+		if _, ok := cutName(name, f.prefix); ok && inRoot {
 			return nil
 		}
 	}
 	for _, f := range e.fences {
-		if f.dir == "" {
-			continue
-		}
 		rel, ok := relUnder(realPath(f.dir), real)
 		if !ok {
 			continue
@@ -411,7 +433,7 @@ func (e *endpointFS) bind(root, dir, real string) error {
 		if !inRoot {
 			return fmt.Errorf("endpoint: %s is outside %s", dir, root)
 		}
-		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.dir).sub(filepath.ToSlash(rel))})
+		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.dir).sub(filepath.ToSlash(rel)), dir: f.dir})
 		return nil
 	}
 	return nil
