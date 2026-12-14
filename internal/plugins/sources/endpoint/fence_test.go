@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -109,7 +110,7 @@ func TestEndpointFSMatchesNamesByOneRule(t *testing.T) {
 			root := t.TempDir()
 			alice := filepath.Join(root, "Users", "Alice")
 			write(t, filepath.Join(alice, "proj", "a.json"), "{}")
-			e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "Users/Alice", fs: fencedFS(alice), dir: alice}}}
+			e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "Users/Alice", fs: fencedFS(alice), folder: homeFence(alice)}}}
 
 			_, rest := e.pick("Users/Alice/proj/a.json")
 			assert.Equal(t, "proj/a.json", rest)
@@ -141,7 +142,7 @@ func TestEndpointFSCapsAPackageJSON(t *testing.T) {
 		write(t, filepath.Join(dir, "node_modules", "x", "package.json"), large)
 		write(t, filepath.Join(dir, "node_modules", "x", "index.js"), large)
 	}
-	e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "alice", fs: fencedFS(alice), dir: alice}}}
+	e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "alice", fs: fencedFS(alice), folder: homeFence(alice)}}}
 	for _, dir := range []string{"", "alice/"} {
 		_, err := e.Open(dir + "node_modules/x/package.json")
 		assert.ErrorContains(t, err, "more than 1048576 bytes", "%s", dir)
@@ -158,4 +159,37 @@ func TestEndpointFSCapsAPackageJSON(t *testing.T) {
 	require.NoError(t, os.WriteFile(small, []byte(large), 0o600))
 	_, err = io.ReadAll(f)
 	assert.ErrorContains(t, err, "more than 1048576 bytes", "a file that grows after the open gets the cap")
+}
+
+// TestOpenUnderRefusesALink opens a folder under an anchor through real
+// folders only. A link in the path, such as one that a user puts in place
+// of a folder, gives an error.
+func TestOpenUnderRefusesALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test makes symbolic links")
+	}
+	base := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "a", "b"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "c", "b"), 0o700))
+	require.NoError(t, os.Symlink("c", filepath.Join(base, "link")))
+	cases := []struct {
+		name string
+		rel  string
+		ok   bool
+	}{
+		{"real folders", "a/b", true},
+		{"the anchor", ".", true},
+		{"a link to a folder in the anchor", "link/b", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := openUnder(base, tc.rel)
+			if !tc.ok {
+				assert.ErrorIs(t, err, errMoved)
+				return
+			}
+			require.NoError(t, err)
+			assert.NoError(t, r.Close())
+		})
+	}
 }

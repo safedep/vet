@@ -802,7 +802,8 @@ The folder that `vet endpoint audit --all-users` keeps each read of a file in. v
 reads the home of each user, so a link of a user could make root read a file of another user. The
 fence of a home keeps each read of a file of another user in that home. The fence of a machine-wide
 npm folder keeps each read of the folder in it. A link that stays in the fence works, and a link out
-of it gives nothing. The files of the user that runs vet have no fence and follow each link.
+of it gives nothing. A machine-wide npm folder that only root can change has no fence. The files of
+the user that runs vet have no fence and follow each link.
 `fencedFS` in `internal/plugins/sources/endpoint/fence.go` reads a fence through `os.Root`, and
 `endpointFS` sends each file of the artifact through the fence that holds it. `packageRoot.fence`
 names the fence of a machine package folder. The inventory scanners read the home of another user

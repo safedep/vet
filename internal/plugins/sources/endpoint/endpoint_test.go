@@ -1297,6 +1297,78 @@ func TestAuditAllUsersFencesTheInventoryScanners(t *testing.T) {
 	}
 }
 
+// TestAuditAllUsersFencesAMovedMachineFolder keeps the reads of a
+// machine-wide npm folder that a user can change in the folder, also when
+// the user swaps the folder, or a folder above it, for a link to a private
+// folder of root, before or after vet found it.
+func TestAuditAllUsersFencesAMovedMachineFolder(t *testing.T) {
+	for _, swap := range []string{"the folder", "the folder above it"} {
+		for _, after := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/after discovery %v", swap, after), func(t *testing.T) {
+				sys, _, _, private := otherUser(t)
+				secret := filepath.Join(private, "lib", "node_modules")
+				write(t, filepath.Join(secret, "secret", "package.json"), `{"name": "secret", "version": "1.0.0"}`)
+				write(t, filepath.Join(secret, "npm", "lib", "cli.js"), "secret")
+				npm := filepath.Join(realPath(t.TempDir()), "lib", "node_modules")
+				write(t, filepath.Join(npm, "mine", "package.json"), `{"name": "mine", "version": "1.0.0"}`)
+				write(t, filepath.Join(npm, "npm", "lib", "cli.js"), "cli")
+				move := func() {
+					from, to := npm, secret
+					if swap != "the folder" {
+						from, to = filepath.Dir(npm), filepath.Dir(secret)
+					}
+					require.NoError(t, os.Rename(from, from+".old"))
+					require.NoError(t, os.Symlink(to, from))
+				}
+				if !after {
+					move()
+				}
+				sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: npm}} }
+
+				a := artifactOf(t, New(Options{AllUsers: true}, sys))
+				if after {
+					move()
+					assert.Contains(t, manifestPackages(a, npm), "mine")
+				}
+				for _, m := range a.Manifests {
+					for _, p := range m.Packages {
+						assert.NotEqual(t, "secret", p.ID.RawName(), "a package of the private folder")
+					}
+				}
+				for _, f := range a.Include {
+					if data, err := fs.ReadFile(a.Root, f); err == nil {
+						assert.NotEqual(t, "secret", string(data), "%s gives a file of the private folder", f)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestAuditAllUsersReadsATrustedMachineFolderWithNoFence follows each link
+// of a machine-wide npm folder that only root can change, as the link of
+// Debian from /usr/lib/node_modules/npm to /usr/share/nodejs/npm.
+func TestAuditAllUsersReadsATrustedMachineFolderWithNoFence(t *testing.T) {
+	sys, _, _, _ := otherUser(t)
+	base := realPath(t.TempDir())
+	npm, share := filepath.Join(base, "lib", "node_modules"), filepath.Join(base, "share", "npm")
+	write(t, filepath.Join(share, "package.json"), `{"name": "npm", "version": "10.0.0"}`)
+	write(t, filepath.Join(share, "lib", "cli.js"), "cli")
+	require.NoError(t, os.MkdirAll(npm, 0o700))
+	require.NoError(t, os.Symlink(share, filepath.Join(npm, "npm")))
+	sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: npm}} }
+	sys.trusted = func(dir string) bool { return dir == npm }
+
+	a := artifactOf(t, New(Options{AllUsers: true}, sys))
+	assert.Contains(t, manifestPackages(a, npm), "npm")
+	rel, err := filepath.Rel(a.Path, filepath.Join(npm, "npm", "lib", "cli.js"))
+	require.NoError(t, err)
+	require.Contains(t, a.Include, filepath.ToSlash(rel))
+	data, err := fs.ReadFile(a.Root, filepath.ToSlash(rel))
+	require.NoError(t, err)
+	assert.Equal(t, "cli", string(data))
+}
+
 // TestAuditProjectsSkipsAMachineFolderThatItStartsIn reads a machine
 // package folder once, as an endpoint manifest, when --projects names it.
 // With the machine packages off, the walk reads it.

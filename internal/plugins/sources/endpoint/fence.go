@@ -41,15 +41,80 @@ func folderFS(dir string) guardedFS {
 // fencedFS returns a guarded file system of a folder of another user.
 // os.Root keeps each open and each link inside the folder, so a link of
 // the user cannot make root read a file of another user. A link inside the
-// folder works. Each call opens the folder again, so the file system needs
-// no close and works for the whole scan.
+// folder works.
+func fencedFS(dir string) guardedFS {
+	return rootedFS(dir, func() (*os.Root, error) { return os.OpenRoot(dir) })
+}
+
+// anchoredFS returns a guarded file system of the folder rel under the
+// folder anchor, which only root can change. Each call opens anchor, and
+// then each folder of rel in turn, so a user who can write to a folder of
+// rel cannot move the fence with a link.
+func anchoredFS(dir, anchor, rel string) guardedFS {
+	return rootedFS(dir, func() (*os.Root, error) { return openUnder(anchor, rel) })
+}
+
+// errMoved is the error of a folder that is a link, or that a user swaps
+// while vet opens it.
+var errMoved = errors.New("the folder is a link or moved during the open")
+
+// openUnder opens the folder rel under the folder anchor. It refuses a
+// link in rel. A user can swap a folder of rel for a link between the
+// check and the open, so openUnder also checks that the open folder is the
+// folder that it checked.
+func openUnder(anchor, rel string) (*os.Root, error) {
+	r, err := os.OpenRoot(anchor)
+	if err != nil {
+		return nil, err
+	}
+	for part := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		next, err := openPart(r, part)
+		closeQuiet(r)
+		if err != nil {
+			return nil, err
+		}
+		r = next
+	}
+	return r, nil
+}
+
+// openPart opens the folder part of r, which must not be a link.
+func openPart(r *os.Root, part string) (*os.Root, error) {
+	want, err := r.Lstat(part)
+	if err != nil {
+		return nil, err
+	}
+	if !want.IsDir() {
+		return nil, &fs.PathError{Op: "open", Path: part, Err: errMoved}
+	}
+	next, err := r.OpenRoot(part)
+	if err != nil {
+		return nil, err
+	}
+	got, err := next.Stat(".")
+	if err == nil && !os.SameFile(want, got) {
+		err = &fs.PathError{Op: "open", Path: part, Err: errMoved}
+	}
+	if err != nil {
+		closeQuiet(next)
+		return nil, err
+	}
+	return next, nil
+}
+
+// rootedFS returns a guarded file system of the folder dir, which open
+// opens as an os.Root. Each call opens the folder again, so the file
+// system needs no close and works for the whole scan.
 //
 // os.Root refuses a link with an absolute target, also one that stays in
 // the folder. For such a name, vet resolves the links, and opens the real
 // path through os.Root again when it is in the folder. os.Root checks that
 // open, so a link that changes between the two steps cannot leave the
 // folder.
-func fencedFS(dir string) guardedFS {
+func rootedFS(dir string, open func() (*os.Root, error)) guardedFS {
 	inside := func(name string) (string, bool) {
 		target, err := filepath.EvalSymlinks(filepath.Join(dir, filepath.FromSlash(name)))
 		if err != nil {
@@ -58,7 +123,7 @@ func fencedFS(dir string) guardedFS {
 		return relUnder(realPath(dir), target)
 	}
 	withRoot := func(fn func(r *os.Root, name string) error, name string) error {
-		r, err := os.OpenRoot(dir)
+		r, err := open()
 		if err != nil {
 			return err
 		}
@@ -95,16 +160,38 @@ func closeQuiet(c io.Closer) {
 	}
 }
 
+// fence is a folder that vet keeps each read in, and the file system that
+// reads it. The zero fence is no fence.
+type fence struct {
+	dir string
+	fs  guardedFS
+}
+
+// homeFence returns the fence of the home directory of another user.
+func homeFence(home string) fence { return fence{dir: home, fs: fencedFS(home)} }
+
+func (f fence) none() bool { return f.dir == "" }
+
+// holds reports a regular file at the path p, read through the fence.
+func (f fence) holds(p string) bool {
+	rel, ok := relUnder(f.dir, p)
+	if !ok {
+		return false
+	}
+	info, err := f.fs.Stat(filepath.ToSlash(rel))
+	return err == nil && info.Mode().IsRegular()
+}
+
 // rootFS returns the guarded file system of a folder of installed
 // packages, the folder on disk that its names start from, and the name of
 // the folder in it. A fenced folder is read through its fence.
 func rootFS(r packageRoot) (g guardedFS, base, dir string, err error) {
 	base, target := fsRoot(r.path), r.path
 	g = folderFS(base)
-	if r.fence != "" {
-		g, base, target = fencedFS(r.fence), r.fence, realPath(r.path)
+	if !r.fence.none() {
+		g, base, target = r.fence.fs, r.fence.dir, realPath(r.path)
 	}
-	rel, ok := relUnder(realPathIf(r.fence != "", base), target)
+	rel, ok := relUnder(realPathIf(!r.fence.none(), base), target)
 	if !ok {
 		return guardedFS{}, "", "", fmt.Errorf("%s is outside %s", r.path, base)
 	}
@@ -308,31 +395,31 @@ type endpointFS struct {
 	fences []fenceDir
 }
 
-// fenceDir is the fence of one folder, by its name from the volume root.
-// dir is the folder on disk that the fence keeps each read in.
+// fenceDir routes the names under prefix, from the volume root, to fs, a
+// file system in the fence folder.
 type fenceDir struct {
 	prefix string
 	fs     guardedFS
-	dir    string
+	folder fence
 }
 
-// fence adds the fence of the folder dir, unless the folder has one or is
-// not under root.
-func (e *endpointFS) fence(root, dir string) {
-	if dir == "" {
+// addFence adds the fence f for the names of its folder, unless the folder
+// has a fence or is not under root.
+func (e *endpointFS) addFence(root string, f fence) {
+	if f.none() {
 		return
 	}
-	rel, ok := relUnder(root, dir)
+	rel, ok := relUnder(root, f.dir)
 	if !ok {
 		return
 	}
 	prefix := filepath.ToSlash(rel)
-	for _, f := range e.fences {
-		if f.prefix == prefix {
+	for _, d := range e.fences {
+		if d.prefix == prefix {
 			return
 		}
 	}
-	e.fences = append(e.fences, fenceDir{prefix: prefix, fs: fencedFS(dir), dir: dir})
+	e.fences = append(e.fences, fenceDir{prefix: prefix, fs: f.fs, folder: f})
 }
 
 // match returns the fence with the longest prefix of name, and the name in
@@ -372,7 +459,7 @@ func (e endpointFS) reaches(root, p, real string) bool {
 	if !ok {
 		return true
 	}
-	_, ok = relUnder(realPath(f.dir), real)
+	_, ok = relUnder(realPath(f.folder.dir), real)
 	return ok
 }
 
@@ -426,14 +513,14 @@ func (e *endpointFS) bind(root, dir, real string) error {
 		}
 	}
 	for _, f := range e.fences {
-		rel, ok := relUnder(realPath(f.dir), real)
+		rel, ok := relUnder(realPath(f.folder.dir), real)
 		if !ok {
 			continue
 		}
 		if !inRoot {
 			return fmt.Errorf("endpoint: %s is outside %s", dir, root)
 		}
-		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.dir).sub(filepath.ToSlash(rel)), dir: f.dir})
+		e.fences = append(e.fences, fenceDir{prefix: name, fs: f.folder.fs.sub(filepath.ToSlash(rel)), folder: f.folder})
 		return nil
 	}
 	return nil

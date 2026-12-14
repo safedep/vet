@@ -88,6 +88,9 @@ type System struct {
 	// machineRoots lists the machine-wide folders of installed packages.
 	// Nil lists none. The tests of the package set it.
 	machineRoots func() []packageRoot
+	// trusted reports a folder that only root can change. Nil trusts no
+	// folder. The tests of the package set it.
+	trusted func(dir string) bool
 	// Scanners builds the inventory scanners.
 	Scanners func() ([]inventory.Scanner, error)
 	// User returns the account that owns a home directory.
@@ -106,6 +109,7 @@ func DefaultSystem() System {
 		Scanners:     func() ([]inventory.Scanner, error) { return scanners.Build(nil) },
 		User:         homeUser,
 		machineRoots: func() []packageRoot { return systemRoots(runtime.GOOS, os.Getenv) },
+		trusted:      rootOnly,
 	}
 }
 
@@ -355,7 +359,7 @@ func (s *Source) roots(homes []string) []packageRoot {
 		machine = s.sys.machineRoots()
 	}
 	out = dedupe(append(out, machine...))
-	fenceMachineFolders(out, machine)
+	fenceMachineFolders(out, machine, s.sys.trusted)
 	return out
 }
 
@@ -379,11 +383,11 @@ func (s *Source) volume(root string, homes []string, roots []packageRoot) endpoi
 	v := endpointFS{plain: folderFS(root)}
 	for _, h := range s.userHomes(homes) {
 		if !h.current {
-			v.fence(root, h.path)
+			v.addFence(root, homeFence(h.path))
 		}
 	}
 	for _, r := range roots {
-		v.fence(root, r.fence)
+		v.addFence(root, r.fence)
 	}
 	return v
 }
@@ -406,7 +410,7 @@ func npmEntryFiles(roots []packageRoot, root string, volume func(string) string)
 			f = filepath.FromSlash(f)
 			// An entry script of a fenced folder must stay in the fence, as
 			// each read of the folder does.
-			if r.fence == "" || within(f, []string{r.fence}) {
+			if r.fence.none() || r.fence.holds(f) {
 				files = append(files, f)
 			}
 		}
