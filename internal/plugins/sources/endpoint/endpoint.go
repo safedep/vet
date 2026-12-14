@@ -148,7 +148,6 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		return plugin.Artifact{}, err
 	}
 	root := fsRoot(homes[0])
-	vol := s.volume(root, homes)
 	a := plugin.Artifact{
 		Kind: plugin.ArtifactEndpoint, Label: "endpoint " + host, Key: Key(host),
 		Path: root,
@@ -177,6 +176,7 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 		}
 	}
 	roots := s.roots(homes)
+	vol := s.volume(root, homes, roots)
 	if !s.opts.NoMachinePackages {
 		ms, err := machinePackages(ctx, roots)
 		if err != nil {
@@ -333,7 +333,9 @@ func include(root string, files fileUses) (out, controlOnly []string) {
 
 // roots returns the folders of installed packages of the machine: those of
 // each home directory, those that the variables of the process and the
-// commands on PATH name, and with --all-users those of the machine.
+// commands on PATH name, and with --all-users those of the machine. With
+// --all-users, a global npm folder in a machine-wide npm folder gets the
+// fence of the machine-wide folder.
 func (s *Source) roots(homes []string) []packageRoot {
 	var out []packageRoot
 	for _, h := range s.userHomes(homes) {
@@ -341,10 +343,13 @@ func (s *Source) roots(homes []string) []packageRoot {
 	}
 	out = append(out, envRoots(s.sys.OS, s.getenv)...)
 	out = append(out, pathRoots(s.sys.OS, s.getenv("PATH"))...)
+	var machine []packageRoot
 	if s.opts.AllUsers && s.sys.machineRoots != nil {
-		out = append(out, s.sys.machineRoots()...)
+		machine = s.sys.machineRoots()
 	}
-	return dedupe(out)
+	out = dedupe(append(out, machine...))
+	fenceMachineFolders(out, machine)
+	return out
 }
 
 // userHomes marks the home of the user that runs vet among the homes.
@@ -361,18 +366,17 @@ func (s *Source) userHomes(homes []string) []userHome {
 }
 
 // volume returns the file system of the artifact, from the volume root. A
-// file under the home of another user goes through the fence of that home.
-func (s *Source) volume(root string, homes []string) endpointFS {
+// file under the home of another user, or under a fenced folder of
+// installed packages, goes through the fence of that folder.
+func (s *Source) volume(root string, homes []string, roots []packageRoot) endpointFS {
 	v := endpointFS{plain: folderFS(root)}
 	for _, h := range s.userHomes(homes) {
-		if h.current {
-			continue
+		if !h.current {
+			v.fence(root, h.path)
 		}
-		rel, err := filepath.Rel(root, h.path)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			continue
-		}
-		v.fences = append(v.fences, fenceDir{prefix: filepath.ToSlash(rel), fs: fencedFS(h.path), home: h.path})
+	}
+	for _, r := range roots {
+		v.fence(root, r.fence)
 	}
 	return v
 }
@@ -393,8 +397,8 @@ func npmEntryFiles(roots []packageRoot, root string, volume func(string) string)
 		}
 		for _, f := range hiddencode.EntryFiles(filepath.ToSlash(r.path)) {
 			f = filepath.FromSlash(f)
-			// An entry script of another user must stay in the home of the
-			// user, as each read of the folder does.
+			// An entry script of a fenced folder must stay in the fence, as
+			// each read of the folder does.
 			if r.fence == "" || within(f, []string{r.fence}) {
 				files = append(files, f)
 			}

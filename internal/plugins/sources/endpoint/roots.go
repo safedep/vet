@@ -73,9 +73,11 @@ var kindReaders = map[rootKind]kindReader{
 type packageRoot struct {
 	kind rootKind
 	path string
-	// fence is the home directory of another user that holds the folder,
-	// or "". vet reads a fenced folder through os.Root, so no link takes a
-	// read out of the home directory.
+	// fence is the folder that vet keeps each read of the folder in: the
+	// home directory of another user that holds the folder, or with
+	// --all-users a machine-wide npm folder. "" reads with no fence. vet
+	// reads a fenced folder through os.Root, so no link takes a read out of
+	// the fence.
 	fence string
 }
 
@@ -219,6 +221,32 @@ func homeRoots(goos string, h userHome, getenv func(string) string) []packageRoo
 		}
 	}
 	return kept
+}
+
+// fenceMachineFolders fences each global npm folder in a machine-wide npm
+// folder to that machine-wide folder, by its real path. Root does not always
+// own such a folder: on macOS, Homebrew gives /usr/local to a user. The
+// fence keeps a link of that user from making root read a file out of the
+// folder. machine holds the machine-wide folders.
+func fenceMachineFolders(roots, machine []packageRoot) {
+	var folders []string
+	for _, m := range machine {
+		if m.kind == npmGlobal {
+			folders = append(folders, realPath(m.path))
+		}
+	}
+	for i, r := range roots {
+		if r.kind != npmGlobal || r.fence != "" {
+			continue
+		}
+		real := realPath(r.path)
+		for _, f := range folders {
+			if _, ok := relUnder(f, real); ok {
+				roots[i].path, roots[i].fence = real, f
+				break
+			}
+		}
+	}
 }
 
 // within reports a folder whose real path is under the real path of one

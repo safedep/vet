@@ -61,10 +61,16 @@ fence also applies when `--projects` names a folder of the home by a link from o
 that the engine reads and that the fence refuses gives an `extract_failed` diagnostic, and the audit
 reads the other files. An `.npmrc` of another user that the fence refuses gives no prefix and a log
 warning, not a diagnostic. A machine-wide npm folder that the `.npmrc` or a link of another user
-names is not in the home. vet reads it by its real path with no fence, as it reads the
-machine-wide folders. Root does not always own such a folder: on macOS, Homebrew gives `/usr/local` to a user. A user who can write to the folder can make root
-read a file through a link in it. The folders of the user that
-runs vet follow each link. vet reads an `.npmrc` or a `package.json` only
+names is not in the home. vet reads it by its real path. Root does not always own a machine-wide
+npm folder: on macOS, Homebrew gives `/usr/local` to a user. So with `--all-users`, vet reads each
+machine-wide npm folder of the table above, and each global npm folder in one, through the
+machine-wide folder. The fence covers its packages and its npm entry scripts: a link that stays in
+the folder works, and a link out of it gives nothing, also when a user makes the link after vet
+found the file. A package of `npm link` links out of the folder, so it gives no package and a log
+warning, and the audit reads the other packages. An audit without `--all-users` reads a
+machine-wide npm folder that `PATH` names as a folder of the user that runs vet. Known gap: vet
+reads the machine-wide pip and gem folders with no fence. The folders of the user that runs vet
+follow each link. vet reads an `.npmrc` or a `package.json` only
 when it is a regular file of at most 1 MiB, and gives an extractor only a regular file. A folder name with a glob character, such as `a[b]`, is a plain name.
 
 vet does not read the Python and Ruby folders of the OS package manager, such as

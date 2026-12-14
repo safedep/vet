@@ -97,8 +97,7 @@ func closeQuiet(c io.Closer) {
 
 // rootFS returns the guarded file system of a folder of installed
 // packages, the folder on disk that its names start from, and the name of
-// the folder in it. A folder of another user is fenced to the home
-// directory of the user.
+// the folder in it. A fenced folder is read through its fence.
 func rootFS(r packageRoot) (g guardedFS, base, dir string, err error) {
 	base, target := fsRoot(r.path), r.path
 	g = folderFS(base)
@@ -298,21 +297,43 @@ func (l *limitedFile) Seek(offset int64, whence int) (int64, error) {
 }
 
 // endpointFS is the file system of an endpoint artifact, with names from
-// the root of the volume. A file under the home of another user goes
-// through the fence of that home. The engine and the controls read each
-// file of the audit through it, so a file that a user swaps for a link
-// after the source found it gives nothing out of the home. A file of the
-// user that runs vet follows each link, as before.
+// the root of the volume. A file under the home of another user, or under
+// a machine-wide npm folder with --all-users, goes through the fence of
+// that folder. The engine and the controls read each file of the audit
+// through it, so a file that a user swaps for a link after the source
+// found it gives nothing out of the fence. A file of the user that runs vet
+// follows each link, as before.
 type endpointFS struct {
 	plain  guardedFS
 	fences []fenceDir
 }
 
-// fenceDir is the fence of one home, by its name from the volume root.
+// fenceDir is the fence of one folder, by its name from the volume root.
+// dir is the folder on disk that the fence keeps each read in, or "" for a
+// fence that bind adds.
 type fenceDir struct {
 	prefix string
 	fs     guardedFS
-	home   string
+	dir    string
+}
+
+// fence adds the fence of the folder dir, unless the folder has one or is
+// not under root.
+func (e *endpointFS) fence(root, dir string) {
+	if dir == "" {
+		return
+	}
+	rel, ok := relUnder(root, dir)
+	if !ok {
+		return
+	}
+	prefix := filepath.ToSlash(rel)
+	for _, f := range e.fences {
+		if f.prefix == prefix {
+			return
+		}
+	}
+	e.fences = append(e.fences, fenceDir{prefix: prefix, fs: fencedFS(dir), dir: dir})
 }
 
 // pick returns the fence with the longest prefix of name, or the plain
@@ -366,30 +387,31 @@ func cutName(name, prefix string) (string, bool) {
 }
 
 // bind fences the folder real, that the audit reads under the name dir,
-// when real is in the home of another user and dir is not. A --projects
-// folder or a linked folder can be such a name. Without the bind, the
-// engine reads the files under dir through the plain file system, and a
-// link of the user could make root read a file out of the home.
+// when real is in a fenced folder, such as the home of another user, and
+// dir is not. A --projects folder or a linked folder can be such a name.
+// Without the bind, the engine reads the files under dir through the plain
+// file system, and a link of the user could make root read a file out of
+// the fence.
 func (e *endpointFS) bind(root, dir, real string) error {
 	name, inRoot := relUnder(root, dir)
 	name = filepath.ToSlash(name)
 	for _, f := range e.fences {
-		if _, ok := cutName(name, f.prefix); ok && inRoot && f.home != "" {
+		if _, ok := cutName(name, f.prefix); ok && inRoot && f.dir != "" {
 			return nil
 		}
 	}
 	for _, f := range e.fences {
-		if f.home == "" {
+		if f.dir == "" {
 			continue
 		}
-		rel, ok := relUnder(realPath(f.home), real)
+		rel, ok := relUnder(realPath(f.dir), real)
 		if !ok {
 			continue
 		}
 		if !inRoot {
 			return fmt.Errorf("endpoint: %s is outside %s", dir, root)
 		}
-		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.home).sub(filepath.ToSlash(rel))})
+		e.fences = append(e.fences, fenceDir{prefix: name, fs: fencedFS(f.dir).sub(filepath.ToSlash(rel))})
 		return nil
 	}
 	return nil

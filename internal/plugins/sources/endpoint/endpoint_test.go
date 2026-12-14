@@ -174,7 +174,8 @@ func TestAuditCodingAgents(t *testing.T) {
 func TestAuditAllUsers(t *testing.T) {
 	alice, bob := machineHome(t, "alice-skill"), machineHome(t, "bob-skill")
 	sys := fakeSystem(alice, bob)
-	global := t.TempDir()
+	// --all-users reads a machine-wide npm folder by its real path.
+	global := realPath(t.TempDir())
 	write(t, filepath.Join(global, "npm", "package.json"), `{"name": "npm", "version": "10.0.0"}`)
 	sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: global}} }
 
@@ -1063,6 +1064,66 @@ func TestAuditAllUsersFencesAProjectByAnotherName(t *testing.T) {
 	data, err := fs.ReadFile(a.Root, rel(aliasMCP))
 	require.NoError(t, err)
 	assert.Equal(t, "mine", string(data), "a link inside the home works")
+}
+
+// TestAuditAllUsersFencesAMachineFolder reads a machine-wide npm folder
+// through a fence of the folder with --all-users: a link inside the folder
+// works, and a link out of it gives nothing, also when a user makes the
+// link after vet found the file. The PATH of root names the folder too, and
+// the fence holds for that name. The audit of the current user follows each
+// link, as before.
+func TestAuditAllUsersFencesAMachineFolder(t *testing.T) {
+	for _, allUsers := range []bool{true, false} {
+		t.Run(fmt.Sprintf("all users %v", allUsers), func(t *testing.T) {
+			sys, _, _, private := otherUser(t)
+			write(t, filepath.Join(private, "secret.js"), "secret")
+			write(t, filepath.Join(private, "pkg", "package.json"), `{"name": "linked", "version": "1.0.0"}`)
+			prefix := realPath(t.TempDir())
+			write(t, filepath.Join(prefix, "bin", "node"), "ELF")
+			npm := filepath.Join(prefix, "lib", "node_modules")
+			write(t, filepath.Join(npm, ".store", "inside", "package.json"), `{"name": "inside", "version": "1.0.0"}`)
+			write(t, filepath.Join(npm, ".store", "mine.js"), "mine")
+			require.NoError(t, os.Symlink(filepath.Join(npm, ".store", "inside"), filepath.Join(npm, "inside")))
+			require.NoError(t, os.Symlink(filepath.Join(private, "pkg"), filepath.Join(npm, "linked")))
+			cli, entry, out := filepath.Join(npm, "npm", "lib", "cli.js"), filepath.Join(npm, "npm", "bin", "npm-cli.js"), filepath.Join(npm, "npm", "lib", "cli", "entry.js")
+			write(t, cli, "cli")
+			write(t, entry, "entry")
+			require.NoError(t, os.MkdirAll(filepath.Dir(out), 0o700))
+			require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), out))
+			sys.Getenv = envOf(map[string]string{"PATH": filepath.Join(prefix, "bin")})
+			sys.machineRoots = func() []packageRoot { return []packageRoot{{kind: npmGlobal, path: npm}} }
+
+			a := artifactOf(t, New(Options{AllUsers: allUsers}, sys))
+			got := manifestPackages(a, npm)
+			assert.Contains(t, got, "inside", "a link inside the folder works")
+			assert.Equal(t, !allUsers, slices.Contains(got, "linked"), "a package folder that links out of the folder")
+			rel := func(p string) string {
+				r, err := filepath.Rel(a.Path, p)
+				require.NoError(t, err)
+				return filepath.ToSlash(r)
+			}
+			require.Contains(t, a.Include, rel(cli))
+			require.Contains(t, a.Include, rel(entry))
+			assert.Equal(t, !allUsers, slices.Contains(a.Include, rel(out)), "an entry script that links out of the folder")
+
+			// A user swaps the files after the source found them.
+			require.NoError(t, os.Remove(cli))
+			require.NoError(t, os.Symlink(filepath.Join(private, "secret.js"), cli))
+			require.NoError(t, os.Remove(entry))
+			require.NoError(t, os.Symlink(filepath.Join(npm, ".store", "mine.js"), entry))
+
+			data, err := fs.ReadFile(a.Root, rel(cli))
+			if allUsers {
+				assert.Error(t, err, "an entry script that links out of the folder gives nothing")
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, "secret", string(data), "the current user follows each link")
+			}
+			data, err = fs.ReadFile(a.Root, rel(entry))
+			require.NoError(t, err)
+			assert.Equal(t, "mine", string(data), "a link inside the folder works")
+		})
+	}
 }
 
 // TestAuditProjectsSkipsAMachineFolderThatItStartsIn reads a machine

@@ -109,7 +109,7 @@ func TestEndpointFSMatchesNamesByOneRule(t *testing.T) {
 			root := t.TempDir()
 			alice := filepath.Join(root, "Users", "Alice")
 			write(t, filepath.Join(alice, "proj", "a.json"), "{}")
-			e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "Users/Alice", fs: fencedFS(alice), home: alice}}}
+			e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "Users/Alice", fs: fencedFS(alice), dir: alice}}}
 
 			_, rest := e.pick("Users/Alice/proj/a.json")
 			assert.Equal(t, "proj/a.json", rest)
@@ -141,7 +141,7 @@ func TestEndpointFSCapsAPackageJSON(t *testing.T) {
 		write(t, filepath.Join(dir, "node_modules", "x", "package.json"), large)
 		write(t, filepath.Join(dir, "node_modules", "x", "index.js"), large)
 	}
-	e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "alice", fs: fencedFS(alice), home: alice}}}
+	e := endpointFS{plain: folderFS(root), fences: []fenceDir{{prefix: "alice", fs: fencedFS(alice), dir: alice}}}
 	for _, dir := range []string{"", "alice/"} {
 		_, err := e.Open(dir + "node_modules/x/package.json")
 		assert.ErrorContains(t, err, "more than 1048576 bytes", "%s", dir)

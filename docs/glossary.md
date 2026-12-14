@@ -797,6 +797,17 @@ a global npm folder also from the `node` and `npm` commands on `PATH` and from t
 runs no command. `packageRoot` in the code.
 _Avoid_: global packages (when you mean more than npm), system packages
 
+**Fence**:
+The folder that `vet endpoint audit --all-users` keeps each read of a file in. vet runs as root and
+reads the home of each user, so a link of a user could make root read a file of another user. The
+fence of a home keeps each read of a file of another user in that home. The fence of a machine-wide
+npm folder keeps each read of the folder in it. A link that stays in the fence works, and a link out
+of it gives nothing. The files of the user that runs vet have no fence and follow each link.
+`fencedFS` in `internal/plugins/sources/endpoint/fence.go` reads a fence through `os.Root`, and
+`endpointFS` sends each file of the artifact through the fence that holds it. `packageRoot.fence`
+names the fence of a machine package folder.
+_Avoid_: sandbox, jail
+
 **Project folder**:
 A folder that `vet endpoint audit --projects` walks for the repositories of a machine. The audit reads
 the agent and editor configs, build configs, assets and scripts of each one, and follows a linked
