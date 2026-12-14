@@ -1,0 +1,25 @@
+# vet endpoint audit --packages installed reads a package that npm links
+# into node_modules: a workspace and a linked scope give one installed
+# record each, at the install path. A pnpm link to a package that the
+# audit reads at its own path in the store gives no second record.
+[windows] skip 'needs symbolic links'
+cd home/code/app/node_modules
+symlink local -> ../../packages/local
+symlink @acme -> ../../shared/acme
+symlink dep -> .pnpm/dep@1.0.0/node_modules/dep
+cd $WORK
+exec vet endpoint audit --mode plain -o jsonl --projects $HOME/code --packages installed
+stdout '"path":"[^"]*code/app/node_modules/local/package.json","ecosystem":"npm","kind":"installed"'
+stdout '"path":"[^"]*code/app/node_modules/@acme/ui/package.json","ecosystem":"npm","kind":"installed"'
+stdout '"path":"[^"]*code/app/node_modules/.pnpm/dep@1.0.0/node_modules/dep/package.json","ecosystem":"npm","kind":"installed"'
+! stdout '"path":"[^"]*code/app/node_modules/dep/package.json"'
+! stdout '"path":"[^"]*code/packages/local/package.json"'
+
+-- home/code/app/package.json --
+{"name": "app", "version": "1.0.0"}
+-- home/code/app/node_modules/.pnpm/dep@1.0.0/node_modules/dep/package.json --
+{"name": "dep", "version": "1.0.0"}
+-- home/code/packages/local/package.json --
+{"name": "local", "version": "1.0.0"}
+-- home/code/shared/acme/ui/package.json --
+{"name": "@acme/ui", "version": "2.0.0"}
