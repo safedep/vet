@@ -51,6 +51,25 @@ func TestReplaceRecordsTheModuleThatTheCodeImports(t *testing.T) {
 	}, got, "a local replacement is no package")
 }
 
+// A local replacement of example.com/a and a remote replacement of
+// example.com/b by example.com/a v1.0.0 share one name and version. Scalibr
+// keeps one of the two at random. The build of example.com/b downloads
+// example.com/a, so the scan must report it each time.
+func TestReplaceKeepsARemoteTargetThatALocalReplacementShares(t *testing.T) {
+	e, err := New()
+	require.NoError(t, err)
+	for range 100 {
+		ms, errs := scalibr.ExtractFile(context.Background(), scalibr.File{Root: "testdata/replace-shared", Path: "go.mod"}, []filesystem.Extractor{e})
+		require.Empty(t, errs)
+		require.Len(t, ms, 1)
+		got := map[string]string{}
+		for _, p := range ms[0].Packages {
+			got[p.ID.String()] = p.Replaces
+		}
+		require.Equal(t, map[string]string{"go/example.com/a@1.0.0": "example.com/b"}, got)
+	}
+}
+
 func TestVendorReplaceRecordsTheModuleThatTheCodeImports(t *testing.T) {
 	e, err := NewVendor()
 	require.NoError(t, err)

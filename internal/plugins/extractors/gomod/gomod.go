@@ -19,8 +19,10 @@ import (
 	"github.com/google/osv-scalibr/extractor"
 	"github.com/google/osv-scalibr/extractor/filesystem"
 	"github.com/google/osv-scalibr/extractor/filesystem/language/golang/gomod"
+	golangmeta "github.com/google/osv-scalibr/extractor/filesystem/language/golang/metadata"
 	"github.com/google/osv-scalibr/inventory"
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 )
 
 var toolchainRe = regexp.MustCompile(`(?m)^\s*toolchain\s+go\S+`)
@@ -55,7 +57,10 @@ func (e *Extractor) Extract(ctx context.Context, in *filesystem.ScanInput) (inve
 	if err != nil {
 		return inv, err
 	}
-	markReplaced(b, inv.Packages)
+	if f, err := modfile.Parse(in.Path, b, nil); err == nil {
+		restoreRemoteTargets(f, in.Path, inv.Packages)
+		markReplaced(f, inv.Packages)
+	}
 	if toolchainRe.Match(b) {
 		return inv, nil
 	}
@@ -78,14 +83,40 @@ func (r Replaced) Replaces() string { return r.path }
 // IsProtoable marks Replaced as Scalibr metadata.
 func (Replaced) IsProtoable() {}
 
+// restoreRemoteTargets turns a local replacement back into the target of a
+// remote replace directive when the two share a name and a version. Scalibr
+// keeps one package for each name and version after it applies the replace
+// directives, and it picks one at random. vet drops a local replacement, so
+// without this the module that the build downloads could be lost.
+func restoreRemoteTargets(f *modfile.File, path string, pkgs []*extractor.Package) {
+	for _, r := range f.Replace {
+		if r.New.Version == "" || !requires(f, r.Old) {
+			continue
+		}
+		for _, p := range pkgs {
+			m, ok := p.Metadata.(*golangmeta.Metadata)
+			if ok && m.LocalReplacePath != "" && p.Name == r.New.Path && p.Version == strings.TrimPrefix(r.New.Version, "v") {
+				p.Metadata = nil
+				p.Location = extractor.LocationFromPathAndLine(path, r.Syntax.Start.Line)
+			}
+		}
+	}
+}
+
+// requires reports a require directive that a replace of old applies to.
+func requires(f *modfile.File, old module.Version) bool {
+	for _, r := range f.Require {
+		if r.Mod.Path == old.Path && (old.Version == "" || r.Mod.Version == old.Version) {
+			return true
+		}
+	}
+	return false
+}
+
 // markReplaced gives each target of a replace directive, at its line, the
 // path of the module that it replaces. A file that does not parse marks
 // nothing: Scalibr reports its error.
-func markReplaced(data []byte, pkgs []*extractor.Package) {
-	f, err := modfile.Parse("go.mod", data, nil)
-	if err != nil {
-		return
-	}
+func markReplaced(f *modfile.File, pkgs []*extractor.Package) {
 	for _, r := range f.Replace {
 		if r.New.Version == "" {
 			continue
