@@ -89,8 +89,9 @@ func (Replaced) IsProtoable() {}
 // directives, and it picks one at random. vet drops a local replacement, so
 // without this the module that the build downloads could be lost.
 func restoreRemoteTargets(f *modfile.File, path string, pkgs []*extractor.Package) {
-	for _, r := range f.Replace {
-		if r.New.Version == "" || !requires(f, r.Old) {
+	for _, req := range f.Require {
+		r := effectiveReplace(f, req.Mod)
+		if r == nil || r.New.Version == "" {
 			continue
 		}
 		for _, p := range pkgs {
@@ -103,14 +104,21 @@ func restoreRemoteTargets(f *modfile.File, path string, pkgs []*extractor.Packag
 	}
 }
 
-// requires reports a require directive that a replace of old applies to.
-func requires(f *modfile.File, old module.Version) bool {
-	for _, r := range f.Require {
-		if r.Mod.Path == old.Path && (old.Version == "" || r.Mod.Version == old.Version) {
-			return true
+// effectiveReplace returns the replace directive that the go command applies
+// to the module version mod, or nil. A replace for its version wins over a
+// replace for all versions.
+func effectiveReplace(f *modfile.File, mod module.Version) *modfile.Replace {
+	var all *modfile.Replace
+	for _, r := range f.Replace {
+		switch {
+		case r.Old.Path != mod.Path:
+		case r.Old.Version == mod.Version:
+			return r
+		case r.Old.Version == "":
+			all = r
 		}
 	}
-	return false
+	return all
 }
 
 // markReplaced gives each target of a replace directive, at its line, the

@@ -70,6 +70,19 @@ func TestReplaceKeepsARemoteTargetThatALocalReplacementShares(t *testing.T) {
 	}
 }
 
+// A replace for one version wins over a replace for all versions, as in
+// the go command. Here both effective replacements are local, so the
+// remote target of the replace for all versions is no package.
+func TestReplaceForAVersionWinsOverAReplaceForAllVersions(t *testing.T) {
+	e, err := New()
+	require.NoError(t, err)
+	ms, errs := scalibr.ExtractFile(context.Background(), scalibr.File{Root: "testdata/replace-shared-override", Path: "go.mod"}, []filesystem.Extractor{e})
+	require.Empty(t, errs)
+	for _, m := range ms {
+		assert.Empty(t, m.Packages)
+	}
+}
+
 func TestVendorReplaceRecordsTheModuleThatTheCodeImports(t *testing.T) {
 	e, err := NewVendor()
 	require.NoError(t, err)
