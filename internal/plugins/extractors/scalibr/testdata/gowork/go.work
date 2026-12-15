@@ -1,0 +1,5 @@
+go 1.24
+
+use ./app
+
+replace example.com/local => ./local

@@ -110,6 +110,21 @@ func TestSourceExtractors(t *testing.T) {
 	assert.True(t, names["java/archive"])
 }
 
+// A go.work.sum holds the checksums of modules that a workspace may need,
+// not its dependencies. vet reads the dependencies of each module from its
+// go.mod, so a workspace file gives no package.
+func TestGoWorkspaceFilesGiveNoPackage(t *testing.T) {
+	exs, err := SourceExtractors()
+	require.NoError(t, err)
+	for _, file := range []string{"go.work", "go.work.sum"} {
+		t.Run(file, func(t *testing.T) {
+			ms, errs := ExtractFile(context.Background(), File{Root: "testdata/gowork", Path: file}, exs)
+			require.Empty(t, errs)
+			assert.Empty(t, ms)
+		})
+	}
+}
+
 func TestKindOf(t *testing.T) {
 	assert.Equal(t, model.ManifestKindLockfile, kindOf("javascript/packagelockjson"))
 	assert.Equal(t, model.ManifestKindSBOM, kindOf("sbom/spdx"))
