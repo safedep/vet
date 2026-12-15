@@ -83,6 +83,25 @@ func TestReplaceForAVersionWinsOverAReplaceForAllVersions(t *testing.T) {
 	}
 }
 
+// example.com/a has no replace, and the local replacement of example.com/b
+// takes the name and the version of example.com/a. Scalibr keeps one of the
+// two at random. The build downloads example.com/a, so the scan must report
+// it each time, with no replace.
+func TestReplaceKeepsARequiredModuleThatALocalReplacementShares(t *testing.T) {
+	e, err := New()
+	require.NoError(t, err)
+	for range 100 {
+		ms, errs := scalibr.ExtractFile(context.Background(), scalibr.File{Root: "testdata/replace-shared-require", Path: "go.mod"}, []filesystem.Extractor{e})
+		require.Empty(t, errs)
+		require.Len(t, ms, 1)
+		got := map[string]string{}
+		for _, p := range ms[0].Packages {
+			got[p.ID.String()] = p.Replaces
+		}
+		require.Equal(t, map[string]string{"go/example.com/a@1.0.0": ""}, got)
+	}
+}
+
 func TestVendorReplaceRecordsTheModuleThatTheCodeImports(t *testing.T) {
 	e, err := NewVendor()
 	require.NoError(t, err)

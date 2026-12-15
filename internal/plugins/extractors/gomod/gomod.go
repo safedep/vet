@@ -58,7 +58,7 @@ func (e *Extractor) Extract(ctx context.Context, in *filesystem.ScanInput) (inve
 		return inv, err
 	}
 	if f, err := modfile.Parse(in.Path, b, nil); err == nil {
-		restoreRemoteTargets(f, in.Path, inv.Packages)
+		restoreBuildModules(f, in.Path, inv.Packages)
 		markReplaced(f, inv.Packages)
 	}
 	if toolchainRe.Match(b) {
@@ -83,22 +83,29 @@ func (r Replaced) Replaces() string { return r.path }
 // IsProtoable marks Replaced as Scalibr metadata.
 func (Replaced) IsProtoable() {}
 
-// restoreRemoteTargets turns a local replacement back into the target of a
-// remote replace directive when the two share a name and a version. Scalibr
-// keeps one package for each name and version after it applies the replace
+// restoreBuildModules turns a local replacement back into a module that the
+// build downloads when the two share a name and a version. Scalibr keeps one
+// package for each name and version after it applies the replace
 // directives, and it picks one at random. vet drops a local replacement, so
-// without this the module that the build downloads could be lost.
-func restoreRemoteTargets(f *modfile.File, path string, pkgs []*extractor.Package) {
+// without this a required module or the target of a remote replace could be
+// lost. Each required version resolves to the module that the go command
+// uses: the target of its replace, else itself. A local replace resolves to
+// no module.
+func restoreBuildModules(f *modfile.File, path string, pkgs []*extractor.Package) {
 	for _, req := range f.Require {
-		r := effectiveReplace(f, req.Mod)
-		if r == nil || r.New.Version == "" {
-			continue
+		name, version, line := req.Mod.Path, req.Mod.Version, req.Syntax.Start.Line
+		if r := effectiveReplace(f, req.Mod); r != nil {
+			if r.New.Version == "" {
+				continue
+			}
+			name, version, line = r.New.Path, r.New.Version, r.Syntax.Start.Line
 		}
+		version = strings.TrimPrefix(version, "v")
 		for _, p := range pkgs {
 			m, ok := p.Metadata.(*golangmeta.Metadata)
-			if ok && m.LocalReplacePath != "" && p.Name == r.New.Path && p.Version == strings.TrimPrefix(r.New.Version, "v") {
+			if ok && m.LocalReplacePath != "" && p.Name == name && p.Version == version {
 				p.Metadata = nil
-				p.Location = extractor.LocationFromPathAndLine(path, r.Syntax.Start.Line)
+				p.Location = extractor.LocationFromPathAndLine(path, line)
 			}
 		}
 	}
