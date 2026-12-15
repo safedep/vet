@@ -22,7 +22,6 @@ import (
 	cpb "github.com/google/osv-scalibr/binary/proto/config_go_proto"
 	"github.com/google/osv-scalibr/extractor"
 	"github.com/google/osv-scalibr/extractor/filesystem/language/javascript/metadata"
-	"github.com/google/osv-scalibr/extractor/filesystem/language/javascript/packagelockjson"
 	"github.com/google/osv-scalibr/inventory"
 	"github.com/google/osv-scalibr/inventory/location"
 	"github.com/google/osv-scalibr/purl"
@@ -30,6 +29,7 @@ import (
 	"github.com/google/osv-scalibr/testing/testcollector"
 
 	"github.com/safedep/vet/v2/internal/plugins/extractors/internal/graphtest"
+	"github.com/safedep/vet/v2/internal/plugins/extractors/lockfile/packagelockjson"
 )
 
 func TestNPMLockExtractor_Extract_V1(t *testing.T) {

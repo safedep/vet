@@ -3,7 +3,8 @@
 # packages on disk. all reads both, and reports an installed package that the
 # lockfile does not list. Each selection reads the workflows. A default scan
 # names the installed packages that it did not read. A policy tells the two
-# origins apart with package.origin.
+# origins apart with package.origin. A package.json that writes contributors
+# or maintainers as a string does not hide the package.
 cd proj
 exec vet scan . --mode plain -o jsonl
 stdout '"raw_name":"left-pad"'
@@ -17,6 +18,9 @@ exec vet scan . --mode plain -o jsonl --fresh --packages declared
 exec vet scan . --mode plain -o jsonl --fresh --packages installed
 stdout '"raw_name":"minimist"'
 stdout '"raw_name":"python-dateutil"'
+stdout '"raw_name":"parse5-htmlparser2-tree-adapter"'
+stdout '"raw_name":"string-maintainers"'
+! stderr 'extract: '
 stdout '"kind":"installed"'
 ! stdout '"kind":"lockfile"'
 ! stdout '"raw_name":"app"'
@@ -64,6 +68,10 @@ jobs:
 {"name": "left-pad", "version": "1.3.0"}
 -- proj/node_modules/minimist/package.json --
 {"name": "minimist", "version": "1.2.0"}
+-- proj/node_modules/parse5-htmlparser2-tree-adapter/package.json --
+{"name": "parse5-htmlparser2-tree-adapter", "version": "7.1.0", "contributors": "https://github.com/inikulin/parse5/graphs/contributors"}
+-- proj/node_modules/string-maintainers/package.json --
+{"name": "string-maintainers", "version": "1.0.0", "maintainers": "Jane Doe <jane@example.com>"}
 -- proj/node_modules/minimist/test/fixture/package.json --
 {"name": "fixture", "version": "0.0.1"}
 -- proj/.venv/lib/python3.12/site-packages/python_dateutil-2.8.0.dist-info/METADATA --

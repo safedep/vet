@@ -11,18 +11,6 @@
       {
         "id": {
           "ecosystem": "go",
-          "name": "stdlib",
-          "version": "1.17",
-          "raw_name": "stdlib",
-          "raw_version": "1.17",
-          "purl": "pkg:golang/stdlib@1.17"
-        },
-        "direct": false,
-        "line": 3
-      },
-      {
-        "id": {
-          "ecosystem": "go",
           "name": "github.com/BurntSushi/toml",
           "version": "1.0.0",
           "raw_name": "github.com/BurntSushi/toml",

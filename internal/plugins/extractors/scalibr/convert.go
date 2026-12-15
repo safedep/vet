@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/google/osv-scalibr/extractor"
+	golangmeta "github.com/google/osv-scalibr/extractor/filesystem/language/golang/metadata"
 	"github.com/google/osv-scalibr/extractor/filesystem/osv"
 	"github.com/google/osv-scalibr/inventory"
 	"github.com/google/osv-scalibr/purl"
@@ -146,10 +146,11 @@ func mainEcosystem(pkgs []*model.Package) model.Ecosystem {
 
 // localGoReplacement reports a go.mod replace target on the local disk, as
 // in replace example.com/x => ../x. It is code of the project, not a
-// module, and it has no PURL.
+// module. Scalibr keeps the module and records the local path in its
+// metadata.
 func localGoReplacement(sp *extractor.Package) bool {
-	return sp.PURLType == purl.TypeGolang && sp.Version == "" &&
-		(strings.HasPrefix(sp.Name, ".") || strings.HasPrefix(sp.Name, "/") || filepath.IsAbs(sp.Name))
+	m, ok := sp.Metadata.(*golangmeta.Metadata)
+	return ok && m.LocalReplacePath != ""
 }
 
 func toPackage(sp *extractor.Package, kind model.ManifestKind) (*model.Package, error) {

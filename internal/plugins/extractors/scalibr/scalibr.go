@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/google/osv-scalibr/extractor/filesystem"
+	"github.com/google/osv-scalibr/extractor/filesystem/language/golang/gowork"
 	"github.com/google/osv-scalibr/extractor/filesystem/language/javascript/denojson"
 	"github.com/google/osv-scalibr/extractor/filesystem/language/javascript/denotssource"
 	"github.com/google/osv-scalibr/extractor/filesystem/language/javascript/packagejson"
@@ -36,8 +37,11 @@ var sourceGroups = []list.InitMap{
 // project. Scalibr's packagejson reads the package that a package.json
 // describes. vet reads the dependencies of package.json with its own
 // extractor (research report, section 3). A gemspec in a source tree
-// describes the gem that the project builds.
+// describes the gem that the project builds. A go.work and its go.work.sum
+// list the modules and the checksums of a workspace, not its dependencies.
+// vet reads the dependencies of each module from its go.mod.
 var excluded = map[string]bool{
+	gowork.Name:       true,
 	packagejson.Name:  true,
 	denojson.Name:     true,
 	denotssource.Name: true,
