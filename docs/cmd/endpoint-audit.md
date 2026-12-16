@@ -217,9 +217,10 @@ variables and headers, never their values.
   identity exchange, the package lookups, the inventory sync and the tenant policy fetch. vet then
   ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, also when
   the vet managed config locks `cloud.endpoints.api`. So a run uses one host and one credential.
-- A `cloud.endpoint_url` that is not an `https` URL with a host stops vet with exit code 2 and the
-  error `credentials_endpoint_url_invalid`. The error names the file and the key. vet never sends a
-  call to another address in its place.
+- A `cloud.endpoint_url` that is not an `https` URL makes the file not valid. vet then warns, sends
+  no inventory, and uses the user settings for the other calls. A file that loads but whose
+  `cloud.endpoint_url` has no host stops vet with exit code 2 and the error
+  `credentials_endpoint_url_invalid`. The error names the file and the key.
 - With a user cloud file, or with no cloud config, `cloud.endpoints.api` sets the API of the package
   lookups and of the sync, and `SAFEDEP_CLOUD_DATA_ADDR` sets the API of the exchange, as before. A
   shared managed file that is not valid turns the sync off, and the other calls use these settings.

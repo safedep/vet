@@ -713,8 +713,11 @@ dry reads a valid shared managed file. Every call of a run to SafeDep Cloud then
 address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the workload
 identity exchange (`Link.Resolve`), the package lookups and the inventory sync (`Link.APIURL`), and
 the tenant policy fetch. vet ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and
-`SAFEDEP_CLOUD_DATA_ADDR`, so a run uses one host and one credential. A `cloud.endpoint_url` that is
-not an address stops the run with `credentials_endpoint_url_invalid`. `runner.Cloud` holds the link,
+`SAFEDEP_CLOUD_DATA_ADDR`, so a run uses one host and one credential. dry refuses a
+`cloud.endpoint_url` that is not an `https` URL when it loads the file. vet then warns, sends no
+inventory, and uses the user settings for the other calls. A file that loads but whose
+`cloud.endpoint_url` has no host stops the run with `credentials_endpoint_url_invalid`.
+`runner.Cloud` holds the link,
 the credentials and the API URL of a run, and only `runner.OpenCloud` reads `cloud.endpoints.api`
 (`TestOnlyTheCloudOfARunReadsTheAPIURL`). In user mode and with no cloud config, the settings apply as
 before.

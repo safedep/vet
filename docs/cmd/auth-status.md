@@ -32,8 +32,10 @@ When a shared managed file links the machine, every call of a run to SafeDep Clo
 address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the exchange, the
 package lookups, the inventory sync and the tenant policy fetch, in a scan and in `vet doctor`. vet
 then ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, so a run
-uses one host and one credential. A `cloud.endpoint_url` that is not an `https` URL with a host
-exits 2 with the code `credentials_endpoint_url_invalid`, and the error names the file and the key.
+uses one host and one credential. A `cloud.endpoint_url` that is not an `https` URL makes the file
+not valid. vet then warns, sends no inventory, and uses the user settings for the other calls. A
+file that loads but whose `cloud.endpoint_url` has no host exits 2 with the code
+`credentials_endpoint_url_invalid`, and the error names the file and the key.
 See [vet endpoint audit](endpoint-audit.md).
 
 vet prints no secret. The table shows the last 4 characters of the API key. The JSON output shows no
