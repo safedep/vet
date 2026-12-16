@@ -44,6 +44,9 @@ func TestFileSystemRelease(t *testing.T) {
 
 func handlesOn(t *testing.T, dir string) int {
 	t.Helper()
+	// /proc/self/fd gives the resolved path. t.TempDir keeps a link in TMPDIR.
+	dir, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
 	entries, err := os.ReadDir("/proc/self/fd")
 	require.NoError(t, err)
 	n := 0
