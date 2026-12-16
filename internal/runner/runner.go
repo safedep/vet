@@ -48,6 +48,7 @@ import (
 	"github.com/safedep/vet/v2/internal/symbols"
 	"github.com/safedep/vet/v2/internal/tui"
 	"github.com/safedep/vet/v2/internal/tui/banner"
+	"github.com/safedep/vet/v2/internal/tui/escape"
 	"github.com/safedep/vet/v2/internal/tui/output"
 	"github.com/safedep/vet/v2/internal/version"
 	"github.com/safedep/vet/v2/internal/view"
@@ -719,7 +720,7 @@ func syncInventory(ctx context.Context, cfg *config.Config, cl *Cloud, store *st
 	}
 	_, err = cl.Link.Target(cl.Creds)
 	if mismatch, ok := credentials.TenantMismatch(err); ok {
-		tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s. Log in to the tenant of the file to send it.", mismatch)
+		tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s. Log in to the tenant of the file to send it.", escape.Line(mismatch))
 		return nil
 	}
 	if err == nil {
@@ -752,9 +753,9 @@ func syncInventory(ctx context.Context, cfg *config.Config, cl *Cloud, store *st
 func inventoryLinked(link credentials.Link, creds *credentials.Result) bool {
 	if g := link.Gate(toolcontract.UseCaseInventory); g.Off() {
 		if g.Invalid() {
-			tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s", g.Reason())
+			tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s", escape.Line(g.Reason()))
 		} else {
-			tui.Info("vet does not send the inventory to SafeDep Cloud, because %s", g.Reason())
+			tui.Info("vet does not send the inventory to SafeDep Cloud, because %s", escape.Line(g.Reason()))
 		}
 		return false
 	}
