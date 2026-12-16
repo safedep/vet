@@ -1,0 +1,29 @@
+# When the SafeDep plan of the tenant does not include the endpoint
+# inventory, the audit completes with a diagnostic that names the plan, and
+# vet drops the events that wait in the log. After the owner adds the
+# inventory to the plan, the next audit sends each package version again,
+# and does not wait for its baseline day.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+stub fail endpointsync NotEntitled
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --projects $HOME/code --packages declared
+stdout '"code":"inventory_sync_unavailable"'
+stdout 'does not include the endpoint inventory'
+stub calls endpointsync 1
+
+stub fail endpointsync OK
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --projects $HOME/code --packages declared
+! stdout inventory_sync_unavailable
+# The stub took no event of the first audit, so it holds one summary.
+stub events
+stdout -count=1 '"name":"left-pad","package":\{.*"reason":"REASON_NEW"'
+stdout -count=1 '"name":"chalk","package":\{.*"reason":"REASON_NEW"'
+stdout -count=1 VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/code/app/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"chalk": "5.3.0", "left-pad": "1.3.0"}}, "node_modules/chalk": {"version": "5.3.0"}, "node_modules/left-pad": {"version": "1.3.0"}}}

@@ -37,6 +37,7 @@ import (
 	controltowerv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
 	insightsv2 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/insights/v2"
 	malysisv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/malysis/v1"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -68,13 +69,16 @@ type Server struct {
 	closeOnce sync.Once
 	closeErr  error
 
-	mu       sync.Mutex
-	delay    time.Duration
-	fail     map[string]codes.Code
-	calls    map[string]int
-	readOnly bool
-	comments []Comment
-	events   []SyncedEvent
+	mu    sync.Mutex
+	delay time.Duration
+	fail  map[string]codes.Code
+	// notEntitled holds each service that refuses the tenant as SafeDep
+	// Cloud does for a plan without the use case.
+	notEntitled map[string]bool
+	calls       map[string]int
+	readOnly    bool
+	comments    []Comment
+	events      []SyncedEvent
 	// refusePackages is the code of the failed event of each package
 	// sighting, or EVENT_ERROR_CODE_UNSPECIFIED to confirm them.
 	refusePackages controltowerv1.EventErrorCode
@@ -119,7 +123,7 @@ func serve(dir string, tlsConfig *tls.Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		dir: dir, ln: ln, fail: map[string]codes.Code{}, calls: map[string]int{},
+		dir: dir, ln: ln, fail: map[string]codes.Code{}, notEntitled: map[string]bool{}, calls: map[string]int{},
 		idTokens: map[string]bool{}, issued: map[string]string{}, auths: map[string]bool{},
 	}
 	s.grpc = grpc.NewServer(grpc.UnknownServiceHandler(func(any, grpc.ServerStream) error {
@@ -214,11 +218,23 @@ func (s *Server) SetDelay(d time.Duration) {
 func (s *Server) Fail(service string, code codes.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.notEntitled, service)
 	if code == codes.OK {
 		delete(s.fail, service)
 		return
 	}
 	s.fail[service] = code
+}
+
+// FailNotEntitled makes each call of a service fail as SafeDep Cloud
+// answers a tenant whose plan does not include the use case:
+// PermissionDenied with the reason ENTITLEMENT_NOT_AVAILABLE. Fail with
+// codes.OK removes the failure.
+func (s *Server) FailNotEntitled(service string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.fail, service)
+	s.notEntitled[service] = true
 }
 
 // Calls returns the number of calls of a service.
@@ -239,7 +255,7 @@ func (s *Server) count(service string) {
 func (s *Server) begin(ctx context.Context, service string) error {
 	s.mu.Lock()
 	s.calls[service]++
-	delay, code := s.delay, s.fail[service]
+	delay, code, notEntitled := s.delay, s.fail[service], s.notEntitled[service]
 	s.mu.Unlock()
 	if delay > 0 {
 		select {
@@ -248,10 +264,22 @@ func (s *Server) begin(ctx context.Context, service string) error {
 			return ctx.Err()
 		}
 	}
+	if notEntitled {
+		return notEntitledError(service)
+	}
 	if code != codes.OK {
 		return status.Errorf(code, "stub: %s fails", service)
 	}
 	return nil
+}
+
+func notEntitledError(service string) error {
+	st, err := status.New(codes.PermissionDenied, "stub: the plan does not include "+service).
+		WithDetails(&errdetails.ErrorInfo{Reason: "ENTITLEMENT_NOT_AVAILABLE", Domain: "safedep.io"})
+	if err != nil {
+		return status.Errorf(codes.Internal, "stub: %v", err)
+	}
+	return st.Err()
 }
 
 // Addr returns the host and port of the server, for example

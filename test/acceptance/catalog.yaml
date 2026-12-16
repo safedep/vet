@@ -1012,6 +1012,12 @@
   tier: P1
   guarantee: "With no SafeDep cloud config and with credentials, vet endpoint audit sends its inventory to SafeDep Cloud, with the user of each item and the names, not the values, of MCP server variables. Without credentials it prints one hint and sends nothing. When SafeDep Cloud is down, the audit completes with inventory_sync_unavailable, and the next audit sends the events that wait in the log. plugins.cloud-inventory.enabled false turns the sync off."
   labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/not-entitled
+  title: "inventory sync: a plan without the endpoint inventory"
+  category: endpoint
+  tier: P1
+  guarantee: "When the SafeDep plan of the tenant does not include the endpoint inventory, vet endpoint audit completes with inventory_sync_unavailable that names the plan, and vet drops the events that wait in the log. After the owner adds the endpoint inventory to the plan, the next audit sends each package version again as new."
+  labels: [endpoint, cloud, stub]
 - id: endpoint/inventory-sync/workload-identity
   title: "inventory sync: workload identity endpoint"
   category: endpoint

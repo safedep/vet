@@ -123,6 +123,8 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 		d, err := time.ParseDuration(args[1])
 		ts.Check(err)
 		s.SetDelay(d)
+	case args[0] == "fail" && len(args) == 3 && args[2] == "NotEntitled":
+		s.FailNotEntitled(args[1])
 	case args[0] == "fail" && len(args) == 3:
 		code, ok := grpcCode(args[2])
 		if !ok {
@@ -158,7 +160,7 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 	case args[0] == "stop" && len(args) == 1:
 		ts.Check(s.Close())
 	default:
-		ts.Fatalf("usage: stub delay <duration> | fail <service> <code> | calls <service> <n> | refuse packages <code> | readonly | comments | events | auth | stop")
+		ts.Fatalf("usage: stub delay <duration> | fail <service> <code|NotEntitled> | calls <service> <n> | refuse packages <code> | readonly | comments | events | auth | stop")
 	}
 }
 
