@@ -158,6 +158,24 @@ func TestPackagesQuery(t *testing.T) {
 	assert.Equal(t, []string{"a", "flask"}, lacking)
 }
 
+// TestLocalPackagesKeepTheFlagOfEachManifest reads one package that one
+// manifest builds from its own tree and another takes from a registry.
+func TestLocalPackagesKeepTheFlagOfEachManifest(t *testing.T) {
+	ctx := context.Background()
+	scan, _ := newScan(t, openStore(t), "/repo")
+	rack := model.MustPackageVersion(model.EcosystemRubyGems, "rack", "1.0.0")
+	for _, m := range []*model.Manifest{
+		{ID: "path", Path: "engine/Gemfile.lock", Kind: model.ManifestKindLockfile, Packages: []*model.Package{{ID: rack, Local: true}}},
+		{ID: "gem", Path: "Gemfile.lock", Kind: model.ManifestKindLockfile, Packages: []*model.Package{{ID: rack, Resolved: `"local":true`}}},
+	} {
+		require.NoError(t, scan.AddManifest(ctx, "", m))
+	}
+
+	got, err := scan.LocalPackages(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[ManifestPackage]bool{{ManifestID: "path", Key: rack.Key()}: true}, got)
+}
+
 func TestFindingsQueryOrder(t *testing.T) {
 	ctx := context.Background()
 	scan, m := seed(t)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
 )
 
@@ -158,6 +159,7 @@ const (
 	metaOptions = "options"
 	metaTrailer = "trailer"
 	metaFormat  = "format"
+	metaHomes   = "homes"
 )
 
 // Artifact statuses in the scan file.
@@ -252,6 +254,26 @@ func (s *Scan) getMeta(ctx context.Context, key string, v any) (bool, error) {
 		return false, fmt.Errorf("decode %s: %w", key, err)
 	}
 	return true, nil
+}
+
+// EndpointHomes is the volume root of an endpoint audit and the home
+// directories that it read.
+type EndpointHomes struct {
+	Root  string        `json:"root"`
+	Homes []plugin.Home `json:"homes,omitempty"`
+}
+
+// SetEndpointHomes writes the homes of an endpoint audit.
+func (s *Scan) SetEndpointHomes(ctx context.Context, h EndpointHomes) error {
+	return s.setMeta(ctx, metaHomes, h)
+}
+
+// EndpointHomes returns the homes of an endpoint audit, or the zero value
+// for another scan.
+func (s *Scan) EndpointHomes(ctx context.Context) (EndpointHomes, error) {
+	var h EndpointHomes
+	_, err := s.getMeta(ctx, metaHomes, &h)
+	return h, err
 }
 
 // SetHeader writes the report header.

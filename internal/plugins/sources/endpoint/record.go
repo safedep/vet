@@ -95,6 +95,10 @@ func transportOf(t inventory.Transport) string {
 	return ""
 }
 
+// ExtensionsExtractor names the manifest of an IDE or AI extension. The
+// inventory sync sends an extension as an inventory item only.
+const ExtensionsExtractor = "endpoint/extensions"
+
 // extensionManifest returns a one-package manifest for an IDE or AI
 // extension that a marketplace serves, so the enrichers and the malware
 // control check it as a package.
@@ -113,8 +117,8 @@ func extensionManifest(it *inventory.Item) *model.Manifest {
 		return nil
 	}
 	return &model.Manifest{
-		ID: model.ManifestID(it.ConfigPath, "endpoint/extensions"), Path: it.ConfigPath, Ecosystem: eco,
-		Kind: model.ManifestKindEndpoint, Extractor: "endpoint/extensions",
+		ID: model.ManifestID(it.ConfigPath, ExtensionsExtractor), Path: it.ConfigPath, Ecosystem: eco,
+		Kind: model.ManifestKindEndpoint, Extractor: ExtensionsExtractor,
 		Packages: []*model.Package{{ID: id, Direct: true}},
 	}
 }

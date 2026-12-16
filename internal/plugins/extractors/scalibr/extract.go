@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 
@@ -44,8 +45,21 @@ type File struct {
 // ExtractFile runs each extractor that wants a file on disk, and converts
 // each result to a manifest. An extractor error does not stop the others.
 // The errors come back with the manifests.
-func ExtractFile(ctx context.Context, f File, exs []filesystem.Extractor) ([]*model.Manifest, []error) {
+//
+// The file system of Scalibr holds a handle on Root until it closes, and
+// Windows refuses to remove a folder that a handle holds. ExtractFile
+// closes it before it returns, so the caller can remove Root at once, as
+// the delta does with its folder of base files. The file system opens
+// Root again if a manifest reads a file through it later.
+func ExtractFile(ctx context.Context, f File, exs []filesystem.Extractor) (ms []*model.Manifest, errs []error) {
 	fsys := scalibrfs.DirFS(f.Root)
+	defer func() {
+		if c, ok := fsys.(io.Closer); ok {
+			if err := c.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("close %s: %w", f.Root, err))
+			}
+		}
+	}()
 	info, err := fs.Stat(fsys, f.Path)
 	if err != nil {
 		return nil, []error{err}
@@ -122,13 +136,20 @@ func extractOne(ctx context.Context, e filesystem.Extractor, fsys scalibrfs.FS, 
 
 // FileSystem returns the Scalibr file system of an artifact: the directory
 // on disk at path, or root when it is already a Scalibr file system, as an
-// image is.
-func FileSystem(path string, root fs.FS) (scalibrfs.FS, error) {
+// image is. The caller calls release when it is done with the file system.
+// For a directory it closes the handle that Scalibr holds on it, so the
+// artifact can remove the directory, as a clone of a git URL does.
+func FileSystem(path string, root fs.FS) (fsys scalibrfs.FS, release func() error, err error) {
 	if path != "" {
-		return scalibrfs.DirFS(path), nil
+		dir := scalibrfs.DirFS(path)
+		release = func() error { return nil }
+		if c, ok := dir.(io.Closer); ok {
+			release = c.Close
+		}
+		return dir, release, nil
 	}
 	if fsys, ok := root.(scalibrfs.FS); ok {
-		return fsys, nil
+		return fsys, func() error { return nil }, nil
 	}
-	return nil, errors.New("scalibr: the artifact has no file system")
+	return nil, nil, errors.New("scalibr: the artifact has no file system")
 }

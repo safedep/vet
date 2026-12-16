@@ -1,0 +1,31 @@
+# SafeDep Cloud refuses each package sighting. The inventory items and the
+# summary still arrive, and the audit reports the events that SafeDep Cloud
+# did not confirm. vet marks a sighting when it writes it to the sync log,
+# so the next audit does not send the refused version again. Its baseline
+# sends it within 30 days.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+stub refuse packages INVALID_PAYLOAD
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json
+stdout '"code":"inventory_sync_unavailable".*did not confirm 1 of the 4 events'
+stub events
+stdout -count=1 VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY
+stdout -count=1 '"kind":"INVENTORY_ITEM_KIND_MCP_SERVER"'
+! stdout '"kind":"INVENTORY_ITEM_KIND_PACKAGE"'
+
+stub refuse packages UNSPECIFIED
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=2 VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY
+! stdout '"kind":"INVENTORY_ITEM_KIND_PACKAGE"'
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/.npm-global/lib/node_modules/left-pad/package.json --
+{"name": "left-pad", "version": "1.3.0"}
+-- home/.cursor/mcp.json --
+{"mcpServers": {"db": {"command": "node", "args": ["db.js"]}}}

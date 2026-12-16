@@ -79,7 +79,11 @@ func (r *run) extractSourced(ctx context.Context, a plugin.Artifact) error {
 			return err
 		}
 	}
-	if a.Kind != plugin.ArtifactEndpoint && len(a.Inventory) == 0 {
+	if a.Kind == plugin.ArtifactEndpoint {
+		if err := scan.SetEndpointHomes(ctx, state.EndpointHomes{Root: a.Path, Homes: a.Homes}); err != nil {
+			return err
+		}
+	} else if len(a.Inventory) == 0 {
 		return nil
 	}
 	return scan.ReplaceInventory(ctx, a.Inventory)
@@ -97,15 +101,16 @@ func (r *run) extractPURL(ctx context.Context, a plugin.Artifact) error {
 	return r.res.Scan.CommitArtifact(ctx, state.ArtifactRecord{Key: a.Key, Kind: string(a.Kind), Path: a.PURL}, []*model.Manifest{m})
 }
 
-func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) error {
+func (r *run) extractFiles(ctx context.Context, a plugin.Artifact, done *int) (err error) {
 	exs, err := r.o.Extractors(a.Kind)
 	if err != nil {
 		return err
 	}
-	fsys, err := artifactFS(a)
+	fsys, release, err := artifactFS(a)
 	if err != nil {
 		return err
 	}
+	defer func() { err = errors.Join(err, release()) }()
 	var d *delta
 	if r.o.BaseRef != "" {
 		b, err := r.loadBase(ctx, a, exs)
@@ -185,7 +190,7 @@ func controlOnlyExtractors(a plugin.Artifact, exs []plugin.Extractor) map[string
 // from. An endpoint reads each file through its Root, which keeps a file
 // under the home of another user inside that home. The other artifacts on
 // disk read their folder.
-func artifactFS(a plugin.Artifact) (fs.FS, error) {
+func artifactFS(a plugin.Artifact) (fs.FS, func() error, error) {
 	if a.Kind == plugin.ArtifactEndpoint && a.Root != nil {
 		return scalibr.FileSystem("", a.Root)
 	}

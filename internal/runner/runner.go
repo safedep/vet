@@ -483,7 +483,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
 			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
-				if err := syncInventory(ctx, cfg, creds, store, s); err != nil {
+				if err := syncInventory(ctx, cfg, creds, store, s, dirs.Ephemeral); err != nil {
 					return report.Gate{}, err
 				}
 				g, err := evaluator.Finalize(ctx, s)
@@ -707,7 +707,7 @@ const CodeInventorySync = "inventory_sync_unavailable"
 // when the run has credentials, unless plugins.cloud-inventory turns it
 // off. A sync that does not reach SafeDep Cloud is a diagnostic, and its
 // events wait in the log of the state directory.
-func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, store *state.Store, s *state.Scan) error {
+func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, store *state.Store, s *state.Scan, ephemeral bool) error {
 	h := s.Header()
 	if h == nil || h.Scan.Kind != report.ScanKindEndpoint || !builtin.Enabled(cfg, inventory.Name) {
 		return nil
@@ -724,16 +724,11 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	if creds.Refused() {
 		return nil
 	}
-	audit := inventory.Audit{ScanID: h.Scan.ID}
-	for rec, err := range s.Records(ctx) {
-		if err != nil {
-			return err
-		}
-		if rec.Inventory != nil {
-			audit.Items = append(audit.Items, *rec.Inventory)
-		}
+	audit, err := inventory.ReadAudit(ctx, s, h.Scan.ID)
+	if err != nil {
+		return err
 	}
-	if err := sendInventory(ctx, cfg, creds, environment.Detect(), store, opts, audit); err != nil {
+	if err := sendInventory(ctx, cfg, creds, environment.Detect(), store, opts, audit, ephemeral); err != nil {
 		return s.AddDiagnostic(ctx, &report.Diagnostic{
 			Level: report.DiagnosticWarning, Code: CodeInventorySync, Component: inventory.Name,
 			Message: err.Error(),
@@ -743,13 +738,19 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	return nil
 }
 
-func sendInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
-	syncer, err := inventory.Open(opts, cfg.Cloud.Endpoints.API, creds, env, store.StateDir(), version.Version())
+func sendInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit, ephemeral bool) (err error) {
+	syncer, err := inventory.Open(opts, cfg.Cloud.Endpoints.API, creds, env, store.StateDir(), version.Version(), ephemeral)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, syncer.Close()) }()
-	return syncer.Sync(ctx, audit)
+	if err := syncer.Sync(ctx, audit); err != nil {
+		return err
+	}
+	if n := syncer.Waiting(); n > 0 {
+		tui.Info("%d events of the inventory wait in the sync log. vet sends them on the next audit.", n)
+	}
+	return nil
 }
 
 // newEvaluator builds the evaluator of the --fail-on value, the policy

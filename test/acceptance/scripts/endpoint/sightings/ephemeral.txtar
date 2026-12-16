@@ -1,0 +1,18 @@
+# A run with --ephemeral has no sent set, so each run sends each package
+# version as new.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --ephemeral
+! stdout inventory_sync_unavailable
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --ephemeral
+! stdout inventory_sync_unavailable
+stub events
+stdout -count=2 '"name":"left-pad","package":\{.*"reason":"REASON_NEW"'
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/.npm-global/lib/node_modules/left-pad/package.json --
+{"name": "left-pad", "version": "1.3.0"}

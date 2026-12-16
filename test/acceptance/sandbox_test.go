@@ -33,3 +33,17 @@ func TestSandboxPathLeavesOutTheHostFolders(t *testing.T) {
 	assert.Equal(t, filepath.Join(host, "git"), target, "a script runs the git of the host")
 	assert.NoFileExists(t, filepath.Join(tools, "node"))
 }
+
+// TestWithoutFoldersOf guards the PATH of a script on Windows: a folder
+// that holds node or npm stays out, so an endpoint audit reads no global
+// npm of the runner.
+func TestWithoutFoldersOf(t *testing.T) {
+	node, npm, git := t.TempDir(), t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(node, "node.exe"), nil, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(npm, "npm.cmd"), nil, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(git, "git.exe"), nil, 0o755))
+	sep := string(os.PathListSeparator)
+
+	got := withoutFoldersOf(strings.Join([]string{git, node, npm, git}, sep), windowsNodeCommands)
+	assert.Equal(t, git+sep+git, got)
+}
