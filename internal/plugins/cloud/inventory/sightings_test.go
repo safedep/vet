@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/user"
@@ -46,7 +47,11 @@ func manifest(id, path string, kind model.ManifestKind, extractor string) *model
 // entry gives one package in each manifest, with the same fields in each.
 func entry(id model.PackageVersion, p model.Package, manifestIDs ...string) Package {
 	p.ID = id
-	return PackageOf(&report.PackageEntry{PURL: id.PURL(), ManifestIDs: manifestIDs, Package: p})
+	local := map[state.ManifestPackage]bool{}
+	for _, m := range manifestIDs {
+		local[state.ManifestPackage{ManifestID: m, Key: id.Key()}] = p.Local
+	}
+	return PackageOf(&report.PackageEntry{PURL: id.PURL(), ManifestIDs: manifestIDs, Package: p}, local)
 }
 
 func TestLocationOf(t *testing.T) {
@@ -174,6 +179,14 @@ func TestVersions(t *testing.T) {
 			packages:  []Package{entry(leftPad, model.Package{Local: true}, "lock")},
 		},
 		{
+			name:      "a version that one manifest builds and one takes from a registry gives the registry location",
+			manifests: []*model.Manifest{lock, dev},
+			packages: []Package{{ID: leftPad, Uses: []PackageUse{
+				{ManifestID: "lock", Direct: true, Local: true}, {ManifestID: "dev", Direct: true},
+			}}},
+			want: 1, locations: 1,
+		},
+		{
 			name:      "an ecosystem whose names vet keeps on the machine gives none",
 			manifests: []*model.Manifest{lock},
 			packages:  []Package{entry(pkg(t, model.EcosystemHuggingFace, "acme/model", "1"), model.Package{}, "lock")},
@@ -198,6 +211,41 @@ func TestVersions(t *testing.T) {
 			}
 			assert.Equal(t, state.SentVersion{Ecosystem: "ECOSYSTEM_NPM", Name: "left-pad", Version: "1.3.0"}, got[0].id)
 			assert.Len(t, got[0].locations, tc.locations)
+		})
+	}
+}
+
+// TestVersionsReadTheLocalFlagOfEachManifest puts one gem in the PATH
+// section of one Gemfile.lock and in the GEM section of another. It reads
+// them from the scan state as the runner does. The package record keeps
+// the flag of the first manifest, so the sighting must get the flag of
+// each manifest from the state.
+func TestVersionsReadTheLocalFlagOfEachManifest(t *testing.T) {
+	ctx := context.Background()
+	rack := pkg(t, model.EcosystemRubyGems, "rack", "1.0.0")
+	local := manifest("path", "srv/engine/Gemfile.lock", model.ManifestKindLockfile, "ruby/gemfilelock")
+	registry := manifest("gem", "srv/app/Gemfile.lock", model.ManifestKindLockfile, "ruby/gemfilelock")
+	for _, order := range [][]*model.Manifest{{local, registry}, {registry, local}} {
+		t.Run("the "+order[0].ID+" manifest first", func(t *testing.T) {
+			store, err := state.Open(ctx, state.Options{StateDir: t.TempDir()})
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, store.Close()) })
+			scan, _, err := store.CreateScan(ctx, state.NewScan{TargetKey: "/", TargetLabel: "/", Kind: report.ScanKindEndpoint, OptionsHash: "h", VetVersion: "test"})
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, scan.Close()) })
+			for _, m := range order {
+				m := *m
+				m.Packages = []*model.Package{{ID: rack, Direct: true, Local: m.ID == local.ID}}
+				require.NoError(t, scan.AddManifest(ctx, "", &m))
+			}
+
+			a, err := ReadAudit(ctx, scan, "s")
+			require.NoError(t, err)
+			a.Root = root
+			got, _ := versions(a)
+			require.Len(t, got, 1)
+			require.Len(t, got[0].locations, 1)
+			assert.Equal(t, filepath.Join(root, "srv", "app", "Gemfile.lock"), got[0].locations[0].GetManifestPath())
 		})
 	}
 }

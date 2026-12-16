@@ -724,16 +724,9 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	if creds.Refused() {
 		return nil
 	}
-	homes, err := s.EndpointHomes(ctx)
+	audit, err := inventory.ReadAudit(ctx, s, h.Scan.ID)
 	if err != nil {
 		return err
-	}
-	audit := inventory.Audit{ScanID: h.Scan.ID, Root: homes.Root, Homes: homes.Homes}
-	for rec, err := range s.Records(ctx) {
-		if err != nil {
-			return err
-		}
-		audit.Add(rec)
 	}
 	if err := sendInventory(ctx, cfg, creds, environment.Detect(), store, opts, audit, ephemeral); err != nil {
 		return s.AddDiagnostic(ctx, &report.Diagnostic{

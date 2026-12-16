@@ -56,7 +56,7 @@ func packageAudit(t *testing.T, lockfiles map[string][]string) inventory.Audit {
 		}
 	}
 	for _, n := range names {
-		a.Packages = append(a.Packages, inventory.PackageOf(entries[n]))
+		a.Packages = append(a.Packages, inventory.PackageOf(entries[n], nil))
 	}
 	return a
 }

@@ -74,9 +74,10 @@ type sighting struct {
 
 // versions returns each package version of the audit that SafeDep Cloud
 // records as a sighting, in the order of its wire identity, and the number
-// of versions that SafeDep Cloud refuses. A version with no location gives
-// none: an extension stays an inventory item, and a workflow has no
-// location kind.
+// of versions that SafeDep Cloud refuses. A local use gives no location.
+// A version with no location gives none: a version that each manifest
+// builds from its own tree is not a registry package, an extension stays
+// an inventory item, and a workflow has no location kind.
 func versions(a Audit) ([]version, int) {
 	manifests := make(map[string]*model.Manifest, len(a.Manifests))
 	for _, m := range a.Manifests {
@@ -86,7 +87,7 @@ func versions(a Audit) ([]version, int) {
 	byID := map[state.SentVersion]*version{}
 	refused := 0
 	for _, p := range a.Packages {
-		if p.Local || p.ID.RawVersion() == "" {
+		if p.ID.RawVersion() == "" {
 			continue
 		}
 		if !recordable(p.ID) {
@@ -102,7 +103,7 @@ func versions(a Audit) ([]version, int) {
 		var locs []*location
 		for _, u := range p.Uses {
 			m, ok := manifests[u.ManifestID]
-			if !ok {
+			if !ok || u.Local {
 				continue
 			}
 			if l := locationOf(m, &model.Package{Direct: u.Direct, Dev: u.Dev}, a.Root, homes); l != nil {

@@ -310,37 +310,57 @@ type Audit struct {
 // Package is what the syncer keeps of a package record: its identity and
 // how each manifest holds it, with no enrichment.
 type Package struct {
-	ID    model.PackageVersion
-	Local bool
-	Uses  []PackageUse
+	ID   model.PackageVersion
+	Uses []PackageUse
 }
 
-// PackageUse is how one manifest holds a package.
+// PackageUse is how one manifest holds a package. Local marks a manifest
+// that builds the package from its own tree.
 type PackageUse struct {
-	ManifestID  string
-	Direct, Dev bool
+	ManifestID         string
+	Direct, Dev, Local bool
 }
 
-// PackageOf returns what the syncer keeps of a package record.
-func PackageOf(e *report.PackageEntry) Package {
-	p := Package{ID: e.ID, Local: e.Local, Uses: make([]PackageUse, 0, len(e.ManifestIDs))}
+// PackageOf returns what the syncer keeps of a package record. The record
+// keeps the local flag of its first manifest only, so local gives the
+// flag of each manifest.
+func PackageOf(e *report.PackageEntry, local map[state.ManifestPackage]bool) Package {
+	p := Package{ID: e.ID, Uses: make([]PackageUse, 0, len(e.ManifestIDs))}
 	for _, id := range e.ManifestIDs {
 		in := e.In(id)
-		p.Uses = append(p.Uses, PackageUse{ManifestID: id, Direct: in.Direct, Dev: in.Dev})
+		p.Uses = append(p.Uses, PackageUse{
+			ManifestID: id, Direct: in.Direct, Dev: in.Dev,
+			Local: local[state.ManifestPackage{ManifestID: id, Key: e.ID.Key()}],
+		})
 	}
 	return p
 }
 
-// Add adds a record of the scan to the audit.
-func (a *Audit) Add(rec *report.Record) {
-	switch {
-	case rec.Inventory != nil:
-		a.Items = append(a.Items, *rec.Inventory)
-	case rec.Manifest != nil:
-		a.Manifests = append(a.Manifests, rec.Manifest)
-	case rec.Package != nil:
-		a.Packages = append(a.Packages, PackageOf(rec.Package))
+// ReadAudit reads the audit of the scan s from the scan state.
+func ReadAudit(ctx context.Context, s *state.Scan, scanID string) (Audit, error) {
+	homes, err := s.EndpointHomes(ctx)
+	if err != nil {
+		return Audit{}, err
 	}
+	local, err := s.LocalPackages(ctx)
+	if err != nil {
+		return Audit{}, err
+	}
+	a := Audit{ScanID: scanID, Root: homes.Root, Homes: homes.Homes}
+	for rec, err := range s.Records(ctx) {
+		if err != nil {
+			return Audit{}, err
+		}
+		switch {
+		case rec.Inventory != nil:
+			a.Items = append(a.Items, *rec.Inventory)
+		case rec.Manifest != nil:
+			a.Manifests = append(a.Manifests, rec.Manifest)
+		case rec.Package != nil:
+			a.Packages = append(a.Packages, PackageOf(rec.Package, local))
+		}
+	}
+	return a, nil
 }
 
 // Sync writes the events of an audit to the log, then sends the log. The

@@ -64,7 +64,9 @@ _Avoid_: dependency (as a type name), component
 
 **Local package**:
 A workspace, path or editable package. It is not a registry package, and no enricher looks it up.
-`Package.Local`.
+`Package.Local`. One manifest can build a package that another manifest takes from a registry. The
+package record keeps the flag of its first manifest. `state.Scan.LocalPackages` gives the flag of each
+manifest.
 _Avoid_: internal package (see dependency confusion), project package
 
 **Manifest**:
