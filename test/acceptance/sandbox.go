@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -61,17 +62,22 @@ var systemDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 // scriptTools are the host commands that the scripts run, other than vet.
 var scriptTools = []string{"git", "sh", "bash", "docker", "jq"}
 
+// windowsNodeCommands are the commands whose folder on PATH gives vet
+// endpoint audit a global npm folder on Windows.
+var windowsNodeCommands = []string{"node.exe", "npm.cmd"}
+
 // SandboxPath returns the PATH of the scripts: the folder of vet, a folder
 // of links to the host commands that the scripts run, and the system
 // folders. The folder of a host command can hold node or go, so the PATH
 // names the command and not its folder. vet endpoint audit then reads no
 // package folder of the host, such as the global npm of node on PATH. A
 // script that needs one puts it on PATH. Windows keeps the host PATH,
-// because its system folders differ on each runner.
+// because its system folders differ on each runner, less each folder that
+// holds node or npm.
 func SandboxPath(binDir, toolsDir, host string) (string, error) {
 	sep := string(os.PathListSeparator)
 	if runtime.GOOS == "windows" {
-		return binDir + sep + host, nil
+		return binDir + sep + withoutFoldersOf(host, windowsNodeCommands), nil
 	}
 	for _, tool := range scriptTools {
 		p, err := exec.LookPath(tool)
@@ -83,6 +89,21 @@ func SandboxPath(binDir, toolsDir, host string) (string, error) {
 		}
 	}
 	return strings.Join(append([]string{binDir, toolsDir}, systemDirs...), sep), nil
+}
+
+// withoutFoldersOf returns the PATH list less each folder that holds one of
+// the commands.
+func withoutFoldersOf(list string, commands []string) string {
+	var keep []string
+	for _, dir := range filepath.SplitList(list) {
+		if !slices.ContainsFunc(commands, func(c string) bool {
+			info, err := os.Stat(filepath.Join(dir, c))
+			return err == nil && info.Mode().IsRegular()
+		}) {
+			keep = append(keep, dir)
+		}
+	}
+	return strings.Join(keep, string(os.PathListSeparator))
 }
 
 // vetBinary is the path of the vet binary under test.

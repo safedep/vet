@@ -110,6 +110,12 @@ func TestLocationOf(t *testing.T) {
 			path: filepath.Join(root, "home", "alice2", "go", "bin", "x"), kind: controltowerv1pb.VetInventoryEvent_PackageDetail_Location_MANIFEST_KIND_GLOBAL_FOLDER,
 			scope: system, relation: unset, group: noGroup,
 		},
+		{
+			name: "a lockfile by its absolute path with slashes, as the engine gives it on Windows",
+			m:    manifest("m", filepath.ToSlash(filepath.Join(home, "app", "package-lock.json")), model.ManifestKindLockfile, "javascript/packagelockjson"),
+			p:    model.Package{Direct: true}, path: filepath.Join(home, "app", "package-lock.json"),
+			kind: controltowerv1pb.VetInventoryEvent_PackageDetail_Location_MANIFEST_KIND_LOCKFILE, scope: project, user: "alice", relation: direct, group: production,
+		},
 		{name: "an IDE extension", m: manifest("m", filepath.Join(home, ".vscode", "extensions", "extensions.json"), model.ManifestKindEndpoint, endpoint.ExtensionsExtractor), none: true},
 		{name: "a workflow", m: manifest("m", "home/alice/app/.github/workflows/ci.yml", model.ManifestKindWorkflow, "github/actions"), none: true},
 		{name: "an image", m: manifest("m", "img", model.ManifestKindImage, "image"), none: true},

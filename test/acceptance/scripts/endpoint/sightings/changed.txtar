@@ -10,7 +10,7 @@ exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --projects
 
 stub events
 stdout -count=1 '"name":"chalk","package":\{[^}]*"location_count":1,.*"reason":"REASON_NEW"'
-stdout -count=1 '"name":"chalk","package":\{"audit_scope_user":"[^"]+","location_count":2,"locations":\[\{[^}]*"manifest_path":"[^"]*/home/code/app/package-lock.json"[^}]*\},\{[^}]*"manifest_path":"[^"]*/home/code/web/package-lock.json"[^}]*\}\].*"reason":"REASON_CHANGED"'
+stdout -count=1 '"name":"chalk","package":\{"audit_scope_user":"[^"]+","location_count":2,"locations":\[\{[^}]*"manifest_path":"[^"]*[/\\]+home[/\\]+code[/\\]+app[/\\]+package-lock\.json"[^}]*\},\{[^}]*"manifest_path":"[^"]*[/\\]+home[/\\]+code[/\\]+web[/\\]+package-lock\.json"[^}]*\}\].*"reason":"REASON_CHANGED"'
 stdout -count=1 '"name":"left-pad","package"'
 
 -- named.yml --

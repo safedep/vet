@@ -148,9 +148,9 @@ func compareIDs(x, y state.SentVersion) int {
 // disk does not tell whether a project needs it directly or to develop,
 // so only a declared package has a relation and a dependency group.
 func locationOf(m *model.Manifest, p *model.Package, root string, homes []plugin.Home) *location {
-	path := m.Path
+	path := filepath.Clean(filepath.FromSlash(m.Path))
 	if !filepath.IsAbs(path) && root != "" {
-		path = filepath.Join(root, filepath.FromSlash(path))
+		path = filepath.Join(root, path)
 	}
 	b := controltowerv1pb.VetInventoryEvent_PackageDetail_Location_builder{
 		ManifestPath: path, Extractor: m.Extractor,

@@ -9,8 +9,8 @@ exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --projects
 ! stdout inventory_sync_unavailable
 
 stub events
-stdout -count=1 '"name":"left-pad","package":\{"audit_scope_user":"[^"]+","location_count":1,"locations":\[\{"extractor":"endpoint/npm-global","manifest_kind":"MANIFEST_KIND_HOME_FOLDER","manifest_path":"[^"]*/home/.npm-global/lib/node_modules","scope":"INVENTORY_SCOPE_SYSTEM","user":"[^"]+"\}\],"package_version":\{"package":\{"ecosystem":"ECOSYSTEM_NPM","name":"left-pad"\},"version":"1.3.0"\},"reason":"REASON_NEW"\}'
-stdout -count=1 '"name":"chalk","package":\{"audit_scope_user":"[^"]+","location_count":1,"locations":\[\{"dependency_group":"DEPENDENCY_GROUP_PRODUCTION","extractor":"[^"]+","manifest_kind":"MANIFEST_KIND_LOCKFILE","manifest_path":"[^"]*/home/code/app/package-lock.json","relation":"RELATION_DIRECT","scope":"INVENTORY_SCOPE_PROJECT","user":"[^"]+"\}\].*"reason":"REASON_NEW"'
+stdout -count=1 '"name":"left-pad","package":\{"audit_scope_user":"[^"]+","location_count":1,"locations":\[\{"extractor":"endpoint/npm-global","manifest_kind":"MANIFEST_KIND_HOME_FOLDER","manifest_path":"[^"]*[/\\]+home[/\\]+\.npm-global[/\\]+lib[/\\]+node_modules","scope":"INVENTORY_SCOPE_SYSTEM","user":"[^"]+"\}\],"package_version":\{"package":\{"ecosystem":"ECOSYSTEM_NPM","name":"left-pad"\},"version":"1.3.0"\},"reason":"REASON_NEW"\}'
+stdout -count=1 '"name":"chalk","package":\{"audit_scope_user":"[^"]+","location_count":1,"locations":\[\{"dependency_group":"DEPENDENCY_GROUP_PRODUCTION","extractor":"[^"]+","manifest_kind":"MANIFEST_KIND_LOCKFILE","manifest_path":"[^"]*[/\\]+home[/\\]+code[/\\]+app[/\\]+package-lock\.json","relation":"RELATION_DIRECT","scope":"INVENTORY_SCOPE_PROJECT","user":"[^"]+"\}\].*"reason":"REASON_NEW"'
 stdout '"kind":"INVENTORY_ITEM_KIND_IDE_EXTENSION".*"name":"ms-python.python"'
 ! stdout '"name":"ms-python.python","package"'
 stdout '(?s)VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY.*"kind":"INVENTORY_ITEM_KIND_PACKAGE"'
