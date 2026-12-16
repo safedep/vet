@@ -7,10 +7,18 @@ package stub
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -53,6 +61,8 @@ type Server struct {
 	ln   net.Listener
 	http *http.Server
 	grpc *grpc.Server
+	// certPEM is set for a StartTLS server.
+	certPEM []byte
 
 	closeOnce sync.Once
 	closeErr  error
@@ -81,7 +91,25 @@ type Server struct {
 // Start serves the fixtures under dir on a free local port. gRPC and the
 // GitHub API share the port: gRPC over unencrypted HTTP/2, the GitHub API
 // over HTTP/1.1.
-func Start(dir string) (*Server, error) {
+func Start(dir string) (*Server, error) { return serve(dir, nil) }
+
+// StartTLS serves the fixtures as Start does, but over TLS with a new
+// self-signed certificate for 127.0.0.1. CertPEM gives the certificate, so
+// that a client can trust it.
+func StartTLS(dir string) (*Server, error) {
+	cert, certPEM, err := selfSignedCert()
+	if err != nil {
+		return nil, err
+	}
+	s, err := serve(dir, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		return nil, err
+	}
+	s.certPEM = certPEM
+	return s, nil
+}
+
+func serve(dir string, tlsConfig *tls.Config) (*Server, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -102,18 +130,62 @@ func Start(dir string) (*Server, error) {
 
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
-	protocols.SetUnencryptedHTTP2(true)
-	s.http = &http.Server{Handler: s, Protocols: &protocols, ReadHeaderTimeout: 10 * time.Second}
+	if tlsConfig != nil {
+		protocols.SetHTTP2(true)
+	} else {
+		protocols.SetUnencryptedHTTP2(true)
+	}
+	s.http = &http.Server{Handler: s, Protocols: &protocols, TLSConfig: tlsConfig, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		if err := s.http.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if tlsConfig != nil {
+			err = s.http.ServeTLS(ln, "", "")
+		} else {
+			err = s.http.Serve(ln)
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			fmt.Fprintf(os.Stderr, "stub: serve: %v\n", err)
 		}
 	}()
 	return s, nil
 }
 
+// selfSignedCert returns a certificate for 127.0.0.1 that signs itself, and
+// its PEM form.
+func selfSignedCert() (tls.Certificate, []byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "vet acceptance stub"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		IPAddresses:           []net.IP{net.IPv4(127, 0, 0, 1)},
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	return cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
+}
+
 // URL returns the base URL of the server, for example http://127.0.0.1:4711.
-func (s *Server) URL() string { return "http://" + s.ln.Addr().String() }
+func (s *Server) URL() string {
+	if s.certPEM != nil {
+		return "https://" + s.Addr()
+	}
+	return "http://" + s.Addr()
+}
+
+// CertPEM returns the certificate of a StartTLS server, or nil.
+func (s *Server) CertPEM() []byte { return s.certPEM }
 
 // Close stops the server. A stopped server refuses each connection. A
 // second Close does nothing.

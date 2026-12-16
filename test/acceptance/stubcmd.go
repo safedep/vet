@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,14 @@ import (
 )
 
 type stubKey struct{}
+
+// stubs holds the stub servers of one script. tls is nil until the script
+// runs tlsstub start.
+type stubs struct {
+	fixtures string
+	main     *stub.Server
+	tls      *stub.Server
+}
 
 // StartStub starts the stub SafeDep server for one script and points vet
 // at it with the VET_* variables.
@@ -26,7 +35,7 @@ func StartStub(env *testscript.Env, fixtures string) error {
 			env.T().Log("stop the stub server:", err)
 		}
 	})
-	env.Values[stubKey{}] = s
+	env.Values[stubKey{}] = &stubs{fixtures: fixtures, main: s}
 	env.Setenv("VET_CLOUD_ENDPOINTS_API", s.URL())
 	env.Setenv("VET_CLOUD_ENDPOINTS_COMMUNITY", s.URL())
 	env.Setenv("VET_GITHUB_API_URL", s.URL())
@@ -48,9 +57,59 @@ func StartStub(env *testscript.Env, fixtures string) error {
 //	stub auth
 //	stub stop
 func cmdStub(ts *testscript.TestScript, neg bool, args []string) {
-	s, ok := ts.Value(stubKey{}).(*stub.Server)
+	controlStub(ts, scriptStubs(ts).main, neg, args)
+}
+
+// cmdTLSStub starts and controls a second stub server, which serves over
+// TLS:
+//
+//	tlsstub start
+//	tlsstub <subcommand of stub> ...
+//
+// start sets TLS_STUB_URL, TLS_STUB_ADDR, TLS_STUB_ID_TOKEN_URL and
+// TLS_STUB_CERT, the PEM file of the certificate of the server. The VET_*
+// variables keep the first stub. Go trusts the certificate when
+// SSL_CERT_FILE names the file, on Linux only.
+func cmdTLSStub(ts *testscript.TestScript, neg bool, args []string) {
+	if len(args) == 1 && args[0] == "start" && !neg {
+		startTLSStub(ts)
+		return
+	}
+	controlStub(ts, scriptStubs(ts).tls, neg, args)
+}
+
+func startTLSStub(ts *testscript.TestScript) {
+	st := scriptStubs(ts)
+	if st.tls != nil {
+		ts.Fatalf("tlsstub: the server runs")
+	}
+	s, err := stub.StartTLS(st.fixtures)
+	ts.Check(err)
+	ts.Defer(func() {
+		if err := s.Close(); err != nil {
+			ts.Logf("stop the TLS stub server: %v", err)
+		}
+	})
+	cert := ts.MkAbs("tlsstub.pem")
+	ts.Check(os.WriteFile(cert, s.CertPEM(), 0o600))
+	ts.Setenv("TLS_STUB_URL", s.URL())
+	ts.Setenv("TLS_STUB_ADDR", s.Addr())
+	ts.Setenv("TLS_STUB_ID_TOKEN_URL", s.URL()+stub.IDTokenPath)
+	ts.Setenv("TLS_STUB_CERT", cert)
+	st.tls = s
+}
+
+func scriptStubs(ts *testscript.TestScript) *stubs {
+	st, ok := ts.Value(stubKey{}).(*stubs)
 	if !ok {
 		ts.Fatalf("stub: the script has no stub server")
+	}
+	return st
+}
+
+func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []string) {
+	if s == nil {
+		ts.Fatalf("tlsstub: run tlsstub start first")
 	}
 	if len(args) == 0 {
 		ts.Fatalf("usage: stub delay|fail|calls|stop ...")

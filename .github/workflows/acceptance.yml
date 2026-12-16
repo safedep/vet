@@ -73,7 +73,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The tag safedep_testseam lets a script give vet a fake shared managed
+      # file. Only this build has it. A release build never has it.
       - name: Build vet
+        env:
+          GOFLAGS: -tags=safedep_testseam
         run: make quick-vet
 
       - name: Install gotestsum
