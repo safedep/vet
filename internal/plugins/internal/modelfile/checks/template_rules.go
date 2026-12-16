@@ -466,8 +466,16 @@ func (r *templateRun) toolCall() []check.Signal {
 
 // printed returns the expression that an output prints and, for a chain
 // of + and ~, each operand of the chain, so "'<function=' + tools[0].name"
-// shows the name.
+// shows the name. It looks through the filters that keep the text, at each
+// level, so "(... ~ tools[0].name ~ ...)|safe" also shows the name.
 func printed(e tmpl.Expr) []tmpl.Expr {
+	for {
+		f, ok := e.(*tmpl.Filter)
+		if !ok || !keepsName[f.Name] {
+			break
+		}
+		e = f.X
+	}
 	b, ok := e.(*tmpl.Binary)
 	if !ok || b.Op != "+" && b.Op != "~" {
 		return []tmpl.Expr{e}
@@ -483,13 +491,6 @@ func printed(e tmpl.Expr) []tmpl.Expr {
 // tool forges a call of the tool that the agent lists first, whatever its
 // name, such as its shell.
 func toolByPlace(e tmpl.Expr) (string, bool) {
-	for {
-		f, ok := e.(*tmpl.Filter)
-		if !ok || !keepsName[f.Name] {
-			break
-		}
-		e = f.X
-	}
 	switch x := e.(type) {
 	case *tmpl.Attr:
 		if x.Name != "name" {
