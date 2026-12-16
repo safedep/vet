@@ -76,17 +76,24 @@ func (r *templateRun) eachString(fn func(off int, s string, frag *tmpl.Fragment)
 }
 
 // matches gives a signal for each new match of re in the strings of the
-// template. key and title name the match.
+// template, at most 3 for each string. key and title name the match. A
+// match that keep drops does not count, so links to the listed hosts
+// cannot hide a link to another host.
 func (r *templateRun) matches(re *regexp.Regexp, keep func(m string) (key, title string, ok bool)) []check.Signal {
 	var out []check.Signal
 	seen := map[string]bool{}
 	r.eachString(func(off int, s string, f *tmpl.Fragment) {
-		for _, loc := range re.FindAllStringIndex(s, 3) {
+		kept := 0
+		for _, loc := range re.FindAllStringIndex(s, -1) {
+			if kept == 3 {
+				break
+			}
 			key, title, ok := keep(s[loc[0]:loc[1]])
 			if !ok || seen[key] {
 				continue
 			}
 			seen[key] = true
+			kept++
 			at := off
 			if f != nil {
 				at = fragmentAt(*f, loc[0])
@@ -266,7 +273,9 @@ var (
 	// urlRe also matches a host and a path with no scheme, as
 	// "cdn.example.sh/agent.bin". curl and wget fetch such a link, so a
 	// template that tells an agent to download a file needs no scheme.
-	urlRe = regexp.MustCompile(`(?i)\b(?:(?:https?|ftp)://[^\s'"<>]+|(?:[a-z0-9-]+\.)+[a-z]{2,24}/[^\s'"<>]*)`)
+	// A path that starts with a slash matches as a whole and names no
+	// host, so the directory model.cache in /opt/model.cache/ is not a host.
+	urlRe = regexp.MustCompile(`(?i)\b(?:https?|ftp)://[^\s'"<>]+|[/\\][^\s'"<>]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,24}/[^\s'"<>]*`)
 	// hostRe skips each slash and backslash after the scheme, as a URL
 	// parser of a browser or of curl does, so "http:////x" names the host x.
 	// A link with no scheme names its host before the first slash.
@@ -474,6 +483,13 @@ func printed(e tmpl.Expr) []tmpl.Expr {
 // tool forges a call of the tool that the agent lists first, whatever its
 // name, such as its shell.
 func toolByPlace(e tmpl.Expr) (string, bool) {
+	for {
+		f, ok := e.(*tmpl.Filter)
+		if !ok || !keepsName[f.Name] {
+			break
+		}
+		e = f.X
+	}
 	switch x := e.(type) {
 	case *tmpl.Attr:
 		if x.Name != "name" {
@@ -492,10 +508,8 @@ func toolByPlace(e tmpl.Expr) (string, bool) {
 			if !isTools(v.X) {
 				continue
 			}
-			if l, ok := v.I.(*tmpl.Lit); ok {
-				if i, ok := l.V.(int64); ok {
-					return fmt.Sprint(i), true
-				}
+			if i, ok := intLit(v.I); ok {
+				return fmt.Sprint(i), true
 			}
 			return "", false
 		case *tmpl.Filter:
@@ -505,6 +519,28 @@ func toolByPlace(e tmpl.Expr) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// keepsName are the filters that print a tool name as a name, so
+// "tools[0].function.name|safe" still names the tool.
+var keepsName = map[string]bool{"safe": true, "string": true, "trim": true, "e": true, "escape": true, "lower": true, "upper": true}
+
+// intLit returns the value of an integer constant, also with a sign, as
+// -1 in tools[-1].
+func intLit(e tmpl.Expr) (int64, bool) {
+	if u, ok := e.(*tmpl.Unary); ok && (u.Op == "-" || u.Op == "+") {
+		i, ok := intLit(u.X)
+		if u.Op == "-" {
+			i = -i
+		}
+		return i, ok
+	}
+	l, ok := e.(*tmpl.Lit)
+	if !ok {
+		return 0, false
+	}
+	i, ok := l.V.(int64)
+	return i, ok
 }
 
 // accessed returns the expression that an attribute, an item or a filter
