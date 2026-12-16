@@ -34,6 +34,7 @@ import (
 	malysisv1grpc "buf.build/gen/go/safedep/api/grpc/go/safedep/services/malysis/v1/malysisv1grpc"
 	malysismsg "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/malysis/v1"
 	packagev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/package/v1"
+	controltowerv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
 	insightsv2 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/insights/v2"
 	malysisv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/malysis/v1"
 	"google.golang.org/grpc"
@@ -74,6 +75,9 @@ type Server struct {
 	readOnly bool
 	comments []Comment
 	events   []SyncedEvent
+	// refusePackages is the code of the failed event of each package
+	// sighting, or EVENT_ERROR_CODE_UNSPECIFIED to confirm them.
+	refusePackages controltowerv1.EventErrorCode
 	// idTokens are the ID tokens that no exchange used yet. issued maps
 	// each workload credential that the stub did not revoke to its tenant.
 	idTokens map[string]bool

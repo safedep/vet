@@ -51,6 +51,7 @@ func StartStub(env *testscript.Env, fixtures string) error {
 //	stub delay <duration>
 //	stub fail <service> <grpc code>
 //	stub calls <service> <n>
+//	stub refuse packages <event error code>
 //	stub readonly
 //	stub comments
 //	stub events
@@ -135,6 +136,8 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 		if (got == want) == neg {
 			ts.Fatalf("stub: %s has %d calls, want %s%d", args[1], got, map[bool]string{true: "not ", false: ""}[neg], want)
 		}
+	case args[0] == "refuse" && len(args) == 3 && args[1] == "packages":
+		ts.Check(s.RefusePackages(args[2]))
 	case args[0] == "readonly" && len(args) == 1:
 		s.SetReadOnly(true)
 	case args[0] == "comments" && len(args) == 1:
@@ -155,7 +158,7 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 	case args[0] == "stop" && len(args) == 1:
 		ts.Check(s.Close())
 	default:
-		ts.Fatalf("usage: stub delay <duration> | fail <service> <code> | calls <service> <n> | readonly | comments | events | auth | stop")
+		ts.Fatalf("usage: stub delay <duration> | fail <service> <code> | calls <service> <n> | refuse packages <code> | readonly | comments | events | auth | stop")
 	}
 }
 

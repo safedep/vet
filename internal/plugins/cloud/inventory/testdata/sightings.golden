@@ -1,0 +1,48 @@
+[
+  {
+    "eventId": "e-3",
+    "invocationId": "s-1",
+    "timestamp": "2026-11-03T12:00:00Z",
+    "toolName": "vet",
+    "toolVersion": "test",
+    "vetEvent": {
+      "eventType": "VET_INVENTORY_EVENT_TYPE_ITEM_OBSERVED",
+      "itemObserved": {
+        "itemIdentity": "118ef880fcfecb31",
+        "kind": "INVENTORY_ITEM_KIND_PACKAGE",
+        "name": "left-pad",
+        "package": {
+          "auditScopeUser": "alice",
+          "locationCount": 2,
+          "locations": [
+            {
+              "dependencyGroup": "DEPENDENCY_GROUP_PRODUCTION",
+              "extractor": "javascript/packagelockjson",
+              "manifestKind": "MANIFEST_KIND_LOCKFILE",
+              "manifestPath": "/home/alice/app/package-lock.json",
+              "relation": "RELATION_DIRECT",
+              "scope": "INVENTORY_SCOPE_PROJECT",
+              "user": "alice"
+            },
+            {
+              "dependencyGroup": "DEPENDENCY_GROUP_PRODUCTION",
+              "extractor": "javascript/packagelockjson",
+              "manifestKind": "MANIFEST_KIND_LOCKFILE",
+              "manifestPath": "/srv/app/package-lock.json",
+              "relation": "RELATION_DIRECT",
+              "scope": "INVENTORY_SCOPE_PROJECT"
+            }
+          ],
+          "packageVersion": {
+            "package": {
+              "ecosystem": "ECOSYSTEM_NPM",
+              "name": "left-pad"
+            },
+            "version": "1.0.0"
+          },
+          "reason": "REASON_NEW"
+        }
+      }
+    }
+  }
+]

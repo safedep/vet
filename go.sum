@@ -2,10 +2,10 @@ al.essio.dev/pkg/shellescape v1.5.1 h1:86HrALUujYS/h+GtqoB26SBEdkWfmMI6FubjXlsXy
 al.essio.dev/pkg/shellescape v1.5.1/go.mod h1:6sIqp7X2P6mThCQ7twERpZTuigpr6KbZWtls1U8I890=
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1 h1:Slv0uGxx219srASyiaI5C9cDlyG8kNDcXpTSYcuAeE4=
 buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1/go.mod h1:TCt1lluMFnctISJXvkIQ4x3ABrPuUKCWKyjKdkJNBpw=
-buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261203173149-26194e0fad2d.1 h1:aYVHb3On0QqN3sax0VzYDJtN3lvSXz7xwcjhpvHqOFw=
-buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261203173149-26194e0fad2d.1/go.mod h1:WtcoAsDfqehYqMsWSqPmSln+iCETkCJHEag/VkcnMq8=
-buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261203173149-26194e0fad2d.2 h1:OgoUBXftXq3SFph8SxMrkiGwpeCe6hoERicoLZ/f7Bo=
-buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261203173149-26194e0fad2d.2/go.mod h1:LfbopTmazyAppwhYT2vdRDLDH8ZTm4QNbp9yFjGRbHs=
+buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261215180955-971d0f2d4da5.1 h1:sjwXIKqWytjuibuhSSieOczmQqvTym9+0s7eGpI3NvQ=
+buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261215180955-971d0f2d4da5.1/go.mod h1:hFa3r59RmlUg1GQQRKxTpLRX6O8AIz6sUijniquZncM=
+buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261215180955-971d0f2d4da5.2 h1:apAm+F0wcSu9c97YhgpFbxeNLD63kmCTHTD0BLDMwHI=
+buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261215180955-971d0f2d4da5.2/go.mod h1:LfbopTmazyAppwhYT2vdRDLDH8ZTm4QNbp9yFjGRbHs=
 buf.build/go/protovalidate v1.4.0 h1:UjLrYbt5VX7+TMOs2+pG5FhZhIG1mSfK4EIopbb4LcM=
 buf.build/go/protovalidate v1.4.0/go.mod h1:8vJfzNT6NIG2qm3uFsJDXMlRmG+bQJzbcIn1Aa0vPGs=
 cel.dev/cel-go v0.32.0 h1:irvpFKr5EuGPyxeME03ERh0rii1TX+BDAnB9eL3IvNk=

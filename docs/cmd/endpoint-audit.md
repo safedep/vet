@@ -229,6 +229,22 @@ variables and headers, never their values.
 - When the SafeDep plan of the tenant does not include the endpoint inventory, SafeDep Cloud
   refuses the sync. vet drops the events that wait in the log, so that the log does not grow, and
   the report gets an `inventory_sync_unavailable` diagnostic that names the plan.
+- vet also sends each package version that the audit finds as a package sighting: the packages
+  of the machine package folders, and with `--projects` the packages that `--packages` selects.
+  One sighting holds the version, its places on the machine (at most 100, with the total count)
+  and the account that runs the audit. A place is the path of the manifest or the folder, its kind,
+  the extractor, the scope, the user of the home that holds it, and, for a lockfile, a manifest or
+  an SBOM, the relation and the dependency group. An IDE extension stays an inventory item.
+- vet keeps a sent set beside the log, `inventory-sent-<key>.db`. It holds each version that vet
+  wrote to the log for the endpoint and the account, with the digest of its places. An audit sends
+  a version that the sent set does not hold, a version whose places changed, and once each 23 to
+  30 days a version that it still finds, so that SafeDep Cloud keeps it as held. vet sends nothing
+  for a version that left the machine. SafeDep Cloud counts a version as held for 35 days after
+  its latest sighting. A run with no sent set, such as `--ephemeral`, a new machine or a CI
+  runner, sends each version.
+- An audit with `--ephemeral` waits up to 5 minutes for SafeDep Cloud, because vet removes the log
+  at the end of the run. The `inventory_sync_unavailable` diagnostic names the events that vet did
+  not send.
 - vet names the endpoint as every SafeDep tool does, so that the tools of one machine show as one
   endpoint. vet takes the first of these that gives an id:
 

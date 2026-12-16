@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func start(t *testing.T) (*Server, *grpc.ClientConn) {
@@ -151,11 +152,10 @@ func TestEndpointSync(t *testing.T) {
 	s, conn := start(t)
 	c := controltowerv1grpc.NewEndpointServiceClient(conn)
 	ctx := metadata.AppendToOutgoingContext(context.Background(), "x-tenant-id", "acme.safedep.io")
-	ev := controltowerv1.ToolEvent_builder{EventId: "e-1", ToolName: "vet"}.Build()
-	req := controltowerv1.SyncEventsRequest_builder{
-		Endpoint: controltowermsg.EndpointIdentity_builder{Identifier: "ci-runner-1"}.Build(),
-		Events:   []*controltowerv1.ToolEvent{ev},
-	}.Build()
+	req := syncRequest(toolEvent("e-1", controltowermsg.VetInventoryEvent_builder{
+		EventType:   controltowermsg.VetInventoryEventType_VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY,
+		ScanSummary: controltowermsg.VetInventoryEvent_ScanSummary_builder{Completed: true}.Build(),
+	}.Build()))
 
 	res, err := c.SyncEvents(ctx, req)
 	require.NoError(t, err)
@@ -171,6 +171,65 @@ func TestEndpointSync(t *testing.T) {
 	assert.Equal(t, codes.Unavailable, status.Code(err))
 	assert.Len(t, s.Events(), 1, "a failed call records nothing")
 	assert.Equal(t, 2, s.Calls(EndpointSync))
+}
+
+func toolEvent(id string, vet *controltowermsg.VetInventoryEvent) *controltowerv1.ToolEvent {
+	return controltowerv1.ToolEvent_builder{
+		EventId: id, ToolName: "vet", ToolVersion: "test", InvocationId: "s-1",
+		Timestamp: timestamppb.New(time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)), VetEvent: vet,
+	}.Build()
+}
+
+func syncRequest(evs ...*controltowerv1.ToolEvent) *controltowerv1.SyncEventsRequest {
+	return controltowerv1.SyncEventsRequest_builder{
+		Endpoint: controltowermsg.EndpointIdentity_builder{Identifier: "ci-runner-1", MachineId: "m-1"}.Build(),
+		Events:   evs,
+	}.Build()
+}
+
+// TestEndpointSyncChecksTheContract guards the acceptance suite against an
+// event that SafeDep Cloud would refuse: the stub refuses it too.
+func TestEndpointSyncChecksTheContract(t *testing.T) {
+	_, conn := start(t)
+	c := controltowerv1grpc.NewEndpointServiceClient(conn)
+	_, err := c.SyncEvents(context.Background(), syncRequest(controltowerv1.ToolEvent_builder{EventId: "e-1", ToolName: "vet"}.Build()))
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+}
+
+func TestEndpointSyncRefusesPackages(t *testing.T) {
+	s, conn := start(t)
+	c := controltowerv1grpc.NewEndpointServiceClient(conn)
+	pkg := toolEvent("e-pkg", controltowermsg.VetInventoryEvent_builder{
+		EventType: controltowermsg.VetInventoryEventType_VET_INVENTORY_EVENT_TYPE_ITEM_OBSERVED,
+		ItemObserved: controltowermsg.VetInventoryEvent_ItemObserved_builder{
+			Kind: controltowermsg.InventoryItemKind_INVENTORY_ITEM_KIND_PACKAGE, ItemIdentity: "i", Name: "left-pad",
+			Package: controltowermsg.VetInventoryEvent_PackageDetail_builder{
+				PackageVersion: packagev1.PackageVersion_builder{
+					Package: packagev1.Package_builder{Ecosystem: packagev1.Ecosystem_ECOSYSTEM_NPM, Name: "left-pad"}.Build(), Version: "1.3.0",
+				}.Build(),
+				Reason: controltowermsg.VetInventoryEvent_PackageDetail_REASON_NEW, AuditScopeUser: "alice",
+			}.Build(),
+		}.Build(),
+	}.Build())
+	summary := toolEvent("e-sum", controltowermsg.VetInventoryEvent_builder{
+		EventType:   controltowermsg.VetInventoryEventType_VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY,
+		ScanSummary: controltowermsg.VetInventoryEvent_ScanSummary_builder{Completed: true}.Build(),
+	}.Build())
+
+	require.NoError(t, s.RefusePackages("invalid_payload"))
+	res, err := c.SyncEvents(context.Background(), syncRequest(pkg, summary))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"e-sum"}, res.GetConfirmedEventIds())
+	require.Len(t, res.GetFailedEvents(), 1)
+	assert.Equal(t, "e-pkg", res.GetFailedEvents()[0].GetEventId())
+	assert.Equal(t, controltowerv1.EventErrorCode_EVENT_ERROR_CODE_INVALID_PAYLOAD, res.GetFailedEvents()[0].GetErrorCode())
+	assert.Len(t, s.Events(), 1, "the stub records only the events that it confirms")
+
+	require.NoError(t, s.RefusePackages("UNSPECIFIED"))
+	assert.Error(t, s.RefusePackages("NO_SUCH_CODE"))
+	res, err = c.SyncEvents(context.Background(), syncRequest(pkg))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"e-pkg"}, res.GetConfirmedEventIds())
 }
 
 // TestIDTokensDifferInFlight guards the token numbers. The stub counts a

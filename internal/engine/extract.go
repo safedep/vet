@@ -79,7 +79,11 @@ func (r *run) extractSourced(ctx context.Context, a plugin.Artifact) error {
 			return err
 		}
 	}
-	if a.Kind != plugin.ArtifactEndpoint && len(a.Inventory) == 0 {
+	if a.Kind == plugin.ArtifactEndpoint {
+		if err := scan.SetEndpointHomes(ctx, state.EndpointHomes{Root: a.Path, Homes: a.Homes}); err != nil {
+			return err
+		}
+	} else if len(a.Inventory) == 0 {
 		return nil
 	}
 	return scan.ReplaceInventory(ctx, a.Inventory)

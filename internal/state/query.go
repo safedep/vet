@@ -273,6 +273,44 @@ func (s *Scan) Package(ctx context.Context, id model.PackageVersion) (*model.Pac
 	return nil, fmt.Errorf("package %s: %w", id, ErrNotFound)
 }
 
+// ManifestPackage names one package of one manifest.
+type ManifestPackage struct {
+	ManifestID string
+	Key        model.PackageKey
+}
+
+// LocalPackages returns each package that a manifest builds from its own
+// tree. A package record keeps the local flag of its first manifest only,
+// so a reader that needs the flag of each manifest reads it here.
+func (s *Scan) LocalPackages(ctx context.Context) (map[ManifestPackage]bool, error) {
+	// json.Marshal writes the flag as "local":true. The filter skips the
+	// decode of each other row, and the decode drops a false match.
+	rows, err := s.db.QueryContext(ctx, `SELECT manifest_id, pkey, data FROM vet_scan_manifest_packages
+		WHERE instr(data, '"local":true') > 0`)
+	if err != nil {
+		return nil, fmt.Errorf("query local packages: %w", err)
+	}
+	defer closeRows(rows)
+	out := map[ManifestPackage]bool{}
+	for rows.Next() {
+		var mp ManifestPackage
+		var data []byte
+		if err := rows.Scan(&mp.ManifestID, &mp.Key, &data); err != nil {
+			return nil, err
+		}
+		var pd struct {
+			Local bool `json:"local"`
+		}
+		if err := json.Unmarshal(data, &pd); err != nil {
+			return nil, fmt.Errorf("decode package: %w", err)
+		}
+		if pd.Local {
+			out[mp] = true
+		}
+	}
+	return out, rows.Err()
+}
+
 // Dependents yields the packages that depend on the identity in any manifest.
 func (s *Scan) Dependents(ctx context.Context, id model.PackageVersion) iter.Seq2[*model.Package, error] {
 	return func(yield func(*model.Package, error) bool) {

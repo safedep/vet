@@ -86,6 +86,8 @@ func TestAuditOneUser(t *testing.T) {
 
 	assert.Equal(t, plugin.ArtifactEndpoint, a.Kind)
 	assert.Equal(t, "endpoint:build-host", a.Key)
+	assert.Equal(t, []plugin.Home{{Path: home, User: &report.InventoryUser{Name: filepath.Base(home), UID: "501"}}}, a.Homes,
+		"the inventory sync names the user of a package location from the homes")
 
 	kinds := map[report.InventoryKind][]string{}
 	for _, it := range a.Inventory {

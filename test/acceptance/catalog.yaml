@@ -1060,6 +1060,36 @@
   tier: P1
   guarantee: "The shared managed file (/etc/safedep/cloud.yml) turns the inventory sync off with the same keys as the user cloud file, and sets the tenant of the sync. Every call of a run with credentials (the workload identity exchange, the package lookups and the inventory sync) goes to its cloud.endpoint_url, else to api.safedep.io, and cloud.endpoints.api and SAFEDEP_CLOUD_DATA_ADDR do not apply. A run with no credentials sends its package lookups to cloud.endpoints.community. A cloud.endpoint_url that is not an https URL makes the file not valid. The calls then use the user settings, and an endpoint audit warns and sends no inventory. A file that loads but whose cloud.endpoint_url has no host stops the run with credentials_endpoint_url_invalid. The script reads a fake file through the test seam of dry and covers the workload identity exchange, the package lookups, the inventory sync and an http cloud.endpoint_url, on Linux only. The unit tests of internal/credentials, internal/runner and internal/cmd/doctor cover the other cases."
   labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/sightings/first-run
+  title: "package sightings: the first audit"
+  category: endpoint
+  tier: P1
+  guarantee: "With credentials, the first vet endpoint audit sends each package version that it finds as a new package sighting, after the summary: a global npm package of the home and a package of a lockfile under --projects, each with its path, kind, extractor, scope, user and the audit scope user. An IDE extension stays an inventory item and gives no package sighting."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/sightings/no-change
+  title: "package sightings: an audit with no change"
+  category: endpoint
+  tier: P1
+  guarantee: "A second vet endpoint audit with no change sends no package sighting, and still sends the inventory items and the summary. A package that left the machine gives no sighting."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/sightings/changed
+  title: "package sightings: a changed package"
+  category: endpoint
+  tier: P1
+  guarantee: "A package version that the audit finds in one more place gives one changed sighting with each location. The versions with no change send nothing."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/sightings/ephemeral
+  title: "package sightings: --ephemeral"
+  category: endpoint
+  tier: P1
+  guarantee: "vet endpoint audit --ephemeral keeps no sent set, so each run sends each package version as new."
+  labels: [endpoint, cloud, stub, state]
+- id: endpoint/sightings/refused
+  title: "package sightings: refused sightings"
+  category: endpoint
+  tier: P1
+  guarantee: "When SafeDep Cloud refuses each package sighting, the inventory items and the summary still arrive, and the audit reports the events that SafeDep Cloud did not confirm with inventory_sync_unavailable. The next audit does not send the refused versions again."
+  labels: [endpoint, cloud, stub]
 # --- 4.9 Live rows. They call production and run with ACCEPTANCE_LIVE=1 only. ---
 - id: live/malware/known-malicious
   title: "live: known malicious package"

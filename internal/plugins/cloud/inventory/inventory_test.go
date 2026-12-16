@@ -43,31 +43,59 @@ type fakeClient struct {
 	syncErr error
 	// refused is the number of events that SafeDep Cloud does not accept.
 	refused int
-	// emitErr fails each write to the log.
-	emitErr error
-	synced  bool
-	closed  bool
+	// emitErr fails each write to the log, and packageErr each write of a
+	// package sighting.
+	emitErr, packageErr error
+	// onPackage runs before each write of a package sighting.
+	onPackage func()
+	// wait makes Sync wait for the end of its context, and then confirm
+	// waitSent events.
+	wait     bool
+	waitSent int
+	synced   bool
+	closed   bool
+	ids      int
 }
 
 func (f *fakeClient) NewEvent() (*servicev1.ToolEvent, error) {
+	f.ids++
 	// The real client sets the same fields.
 	return servicev1.ToolEvent_builder{
-		EventId: "e", ToolName: "vet", ToolVersion: "test",
+		EventId: fmt.Sprintf("e-%d", f.ids), ToolName: "vet", ToolVersion: "test",
 		Timestamp: timestamppb.New(time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)),
 	}.Build(), nil
 }
 
-func (f *fakeClient) Emit(_ context.Context, ev *servicev1.ToolEvent) error {
+func (f *fakeClient) Emit(ctx context.Context, ev *servicev1.ToolEvent) error {
+	if isPackage(ev) {
+		if f.onPackage != nil {
+			f.onPackage()
+		}
+		if f.packageErr != nil {
+			return f.packageErr
+		}
+	}
 	if f.emitErr != nil {
 		return f.emitErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	f.emitted = append(f.emitted, ev)
 	return nil
 }
 
-func (f *fakeClient) Sync(context.Context) (int, error) {
+func (f *fakeClient) Sync(ctx context.Context) (int, error) {
 	f.synced = true
+	if f.wait {
+		<-ctx.Done()
+		return f.waitSent, ctx.Err()
+	}
 	return len(f.emitted) - f.refused, f.syncErr
+}
+
+func isPackage(ev *servicev1.ToolEvent) bool {
+	return ev.GetVetEvent().GetItemObserved().GetKind() == controltowerv1pb.InventoryItemKind_INVENTORY_ITEM_KIND_PACKAGE
 }
 
 func (f *fakeClient) Close() error {
@@ -306,7 +334,7 @@ func TestOpenSendsThroughTheRealClient(t *testing.T) {
 	cred, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
 	require.NoError(t, err)
 
-	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, apiURL, &credentials.Result{Credentials: cred}, environment.New(), state, "test")
+	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, apiURL, &credentials.Result{Credentials: cred}, environment.New(), state, "test", false)
 	require.NoError(t, err)
 	require.NoError(t, s.Sync(context.Background(), inventory.Audit{ScanID: "s-1", Items: audit.Items[:1]}))
 	// An API key run keeps the log name of an older vet, so the events
@@ -407,7 +435,7 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 			creds := tc.creds(t)
 
 			tc.setID(t, tc.first)
-			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test", false)
 			require.NoError(t, err)
 			require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
 			require.NoError(t, a.Close())
@@ -416,7 +444,7 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 			es.fail = false
 			es.mu.Unlock()
 			tc.setID(t, tc.second)
-			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test", false)
 			require.NoError(t, err)
 			require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
 			require.NoError(t, b.Close())
@@ -490,7 +518,7 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 			t.Setenv(endpointsync.EndpointIDEnvVar, tc.variable)
 			es := &endpointServer{}
 			s, err := inventory.Open(inventory.Options{EndpointID: tc.option}, startEndpointServer(t, es), apiKeyResult(t),
-				environment.New(tc.hosts...), t.TempDir(), "test")
+				environment.New(tc.hosts...), t.TempDir(), "test", false)
 			if tc.wantErr != "" {
 				assert.ErrorContains(t, err, tc.wantErr)
 				return
