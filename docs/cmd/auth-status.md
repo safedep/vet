@@ -28,14 +28,18 @@ With a user cloud file, or with no cloud config, vet sends the exchange to `api.
 when `cloud.endpoints.api` names another service URL. To send it to that service, set
 `SAFEDEP_CLOUD_DATA_ADDR` to its host and port, such as `api.example.com:443`.
 
-When a shared managed file links the machine, every call of a run to SafeDep Cloud goes to one
+When a shared managed file links the machine, every call of a run with credentials goes to one
 address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the exchange, the
 package lookups, the inventory sync and the tenant policy fetch, in a scan and in `vet doctor`. vet
 then ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, so a run
-uses one host and one credential. A `cloud.endpoint_url` that is not an `https` URL makes the file
-not valid. vet then warns, sends no inventory, and uses the user settings for the other calls. A
-file that loads but whose `cloud.endpoint_url` has no host exits 2 with the code
-`credentials_endpoint_url_invalid`, and the error names the file and the key.
+uses one host and one credential. A run with no credentials sends its package lookups to
+`cloud.endpoints.community` with no credential.
+
+A `cloud.endpoint_url` that is not an `https` URL makes the file not valid. The calls then use the
+user settings. An endpoint audit warns about the file and sends no inventory. A file that loads but
+whose `cloud.endpoint_url` has no host stops a scan with exit code 2 and the code
+`credentials_endpoint_url_invalid`. The error names the file and the key. `vet doctor` shows it as a
+failed check and exits 1.
 See [vet endpoint audit](endpoint-audit.md).
 
 vet prints no secret. The table shows the last 4 characters of the API key. The JSON output shows no
@@ -59,5 +63,5 @@ vet --profile work auth status -o json
 | Code | Meaning |
 | --- | --- |
 | 0 | vet showed the credentials, or that there are none. |
-| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, the `cloud.endpoint_url` of the shared managed file is not valid, or a flag is not valid. |
+| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, the `cloud.endpoint_url` of a loaded shared managed file has no host, or a flag is not valid. |
 | 3 | vet could not read the keychain. |

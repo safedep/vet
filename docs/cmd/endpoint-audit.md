@@ -212,14 +212,16 @@ variables and headers, never their values.
   prints one warning that names the file, the tenant of the file and the tenant of the login. Log in
   to the tenant of the file to send the inventory. With no login, the audit prints the hint of an
   anonymous run.
-- When a shared managed file links the machine, every call of the run to SafeDep Cloud goes to one
+- When a shared managed file links the machine, every call of a run with credentials goes to one
   address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the workload
   identity exchange, the package lookups, the inventory sync and the tenant policy fetch. vet then
   ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, also when
-  the vet managed config locks `cloud.endpoints.api`. So a run uses one host and one credential.
-- A `cloud.endpoint_url` that is not an `https` URL makes the file not valid. vet then warns, sends
-  no inventory, and uses the user settings for the other calls. A file that loads but whose
-  `cloud.endpoint_url` has no host stops vet with exit code 2 and the error
+  the vet managed config locks `cloud.endpoints.api`. So a run uses one host and one credential. A
+  run with no credentials sends its package lookups to `cloud.endpoints.community` with no
+  credential.
+- A `cloud.endpoint_url` that is not an `https` URL makes the file not valid. The audit warns about
+  the file, sends no inventory, and uses the user settings for the other calls. A file that loads
+  but whose `cloud.endpoint_url` has no host stops vet with exit code 2 and the error
   `credentials_endpoint_url_invalid`. The error names the file and the key.
 - With a user cloud file, or with no cloud config, `cloud.endpoints.api` sets the API of the package
   lookups and of the sync, and `SAFEDEP_CLOUD_DATA_ADDR` sets the API of the exchange, as before. A
