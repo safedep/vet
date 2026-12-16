@@ -75,3 +75,23 @@ func TestSentSetFileIsPrivate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the sent set names the packages of each user")
 }
+
+func TestSentSetForgetEachScopeOfTheEndpoint(t *testing.T) {
+	ctx := context.Background()
+	at := time.UnixMilli(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).UnixMilli())
+	s := openSentSet(t, t.TempDir())
+	require.NoError(t, s.Mark(ctx, "m-1", "alice", []state.SentRow{row("a", "d", at)}))
+	require.NoError(t, s.Mark(ctx, "m-1", "root", []state.SentRow{row("b", "d", at)}))
+	require.NoError(t, s.Mark(ctx, "m-2", "alice", []state.SentRow{row("c", "d", at)}))
+
+	require.NoError(t, s.Forget(ctx, "m-1"))
+
+	for _, scope := range []string{"alice", "root"} {
+		got, err := s.Load(ctx, "m-1", scope)
+		require.NoError(t, err)
+		assert.Empty(t, got, scope)
+	}
+	got, err := s.Load(ctx, "m-2", "alice")
+	require.NoError(t, err)
+	assert.Len(t, got, 1, "another endpoint keeps its rows")
+}

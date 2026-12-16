@@ -787,7 +787,8 @@ Each package version that the inventory sync wrote to its log for one endpoint a
 with the digest of its locations and the time of the write. vet marks a version at the write to the
 log, not when SafeDep Cloud confirms it. The key is the identity on the wire (ecosystem, raw name and
 raw version), not `model.PackageKey`, so a new identity rule keeps the rows. A row goes after 35 days
-with no send. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
+with no send. An entitlement denial clears each row of the endpoint, because the client then drops
+the events that wait in the log. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
 
 **Install evidence**:
 What shows that a coding agent is on an endpoint, other than its config. A config file can stay

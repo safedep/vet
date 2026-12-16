@@ -126,6 +126,14 @@ func (s *SentSet) Mark(ctx context.Context, endpoint, scope string, rows []SentR
 	return nil
 }
 
+// Forget deletes each row of the endpoint, for each audit scope.
+func (s *SentSet) Forget(ctx context.Context, endpoint string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM vet_inventory_sent WHERE endpoint = ?`, endpoint); err != nil {
+		return fmt.Errorf("clear the sent set: %w", err)
+	}
+	return nil
+}
+
 // Prune deletes each row of each endpoint and audit scope that vet wrote
 // before the time.
 func (s *SentSet) Prune(ctx context.Context, before time.Time) (int64, error) {

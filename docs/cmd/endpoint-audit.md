@@ -228,7 +228,9 @@ variables and headers, never their values.
   shared managed file that is not valid turns the sync off, and the other calls use these settings.
 - When the SafeDep plan of the tenant does not include the endpoint inventory, SafeDep Cloud
   refuses the sync. vet drops the events that wait in the log, so that the log does not grow, and
-  the report gets an `inventory_sync_unavailable` diagnostic that names the plan.
+  the report gets an `inventory_sync_unavailable` diagnostic that names the plan. vet also clears
+  the sent set of the endpoint, so the first audit after the owner adds the endpoint inventory sends
+  each package version again.
 - vet also sends each package version that the audit finds as a package sighting: the packages
   of the machine package folders, and with `--projects` the packages that `--packages` selects.
   One sighting holds the version, its places on the machine (at most 100, with the total count)
