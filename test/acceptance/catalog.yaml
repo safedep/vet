@@ -1048,11 +1048,17 @@
   tier: P1
   guarantee: "When the user cloud file names another tenant than the login, vet endpoint audit completes and prints its report, sends no inventory event, and prints one warning that names the file, the tenant of the file and the tenant of the login. A login for the tenant of the file sends the inventory to that tenant. With no login, vet prints the hint of an anonymous run."
   labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/user-mode-api
+  title: "inventory sync: cloud.endpoints.api in user mode"
+  category: endpoint
+  tier: P1
+  guarantee: "With a user cloud file that names the tenant of the login, cloud.endpoints.api sets the SafeDep API of the package lookups and of the inventory sync, as with no cloud config. Only the shared managed file overrides the key."
+  labels: [endpoint, cloud, stub]
 - id: endpoint/inventory-sync/managed-file
   title: "inventory sync: the shared managed file"
   category: endpoint
   tier: P1
-  guarantee: "The shared managed file (/etc/safedep/cloud.yml) turns the inventory sync off with the same keys as the user cloud file, sets the tenant of the sync, and sets its API address with cloud.endpoint_url. No script covers it, because a script cannot write the file without root. The unit tests of internal/credentials and internal/plugins/cloud/inventory cover it, and TestAcceptance stops on a host that has the file."
+  guarantee: "The shared managed file (/etc/safedep/cloud.yml) turns the inventory sync off with the same keys as the user cloud file, and sets the tenant of the sync. Every call of the run to SafeDep Cloud (the workload identity exchange, the package lookups and the inventory sync) goes to its cloud.endpoint_url, else to api.safedep.io, and cloud.endpoints.api and SAFEDEP_CLOUD_DATA_ADDR do not apply. A cloud.endpoint_url that is not an https URL with a host stops the run with credentials_endpoint_url_invalid. No script covers it, because a script cannot write the file without root. The unit tests of internal/credentials, internal/runner and internal/cmd/doctor cover it, and TestAcceptance stops on a host that has the file."
   labels: [endpoint, cloud]
 # --- 4.9 Live rows. They call production and run with ACCEPTANCE_LIVE=1 only. ---
 - id: live/malware/known-malicious
