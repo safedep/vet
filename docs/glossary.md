@@ -700,6 +700,20 @@ in dry gives the path. A file that vet cannot read, or an unknown `key_storage`,
 `cloud.keychain_file` skips it.
 _Avoid_: cloud config, CLI config
 
+**SafeDep cloud config**:
+The `cloud.yml` of the machine that every SafeDep tool reads through `dry/cloud/managed`: the
+**shared managed file** that IT installs (`/etc/safedep/cloud.yml` on Linux), else the user cloud
+file. It is not the vet managed config. `credentials.Link` holds one snapshot of it for each run.
+The file wins over the login: `Link.Target` gives the tenant and the SafeDep API address that dry
+decides, and a file of another tenant is a tenant mismatch.
+
+**Cloud gate**:
+Whether the SafeDep cloud config lets vet send the data of one use case to SafeDep Cloud: on, off or
+no config. `cloud.enabled`, `tools.vet.cloud` and `use_cases.<id>.enabled` turn it off.
+`credentials.Link.Gate`, which wraps `managed.Snapshot.Gate`. With no config, the vet config decides.
+Today only the inventory sync reads it.
+_Avoid_: cloud switch, kill switch
+
 ## Endpoint
 
 **Endpoint**:
@@ -731,7 +745,7 @@ _Avoid_: asset, tool (as a type name), AI tool (as a type; the report kind is `a
 **Inventory sync**:
 The `cloud-inventory` plugin sends the inventory items of an audit to SafeDep Cloud as
 `VetInventoryEvent` messages, with the `dry/cloud/endpointsync` client. It runs when the run has
-credentials. The client keeps the events in an `inventory-sync-<key>.db` log in the state directory
+credentials and the cloud gate is not off. The client keeps the events in an `inventory-sync-<key>.db` log in the state directory
 until SafeDep Cloud confirms them. Each API URL and tenant has its own log, so a switch of the tenant
 does not send the events of one tenant to another. Under a workload credential, each endpoint also has
 its own log. `internal/plugins/cloud/inventory`.

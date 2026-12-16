@@ -26,7 +26,8 @@ variables from its `tenant-id` and `api-key` inputs. See
 
 vet sends the exchange to `api.safedep.io`, also when `cloud.endpoints.api` names another service
 URL. To send it to that service, set `SAFEDEP_CLOUD_DATA_ADDR` to its host and port, such as
-`api.example.com:443`.
+`api.example.com:443`. On a managed endpoint, vet sends the exchange to the `cloud.endpoint_url` of
+the shared managed file, else to `api.safedep.io`, and does not read `SAFEDEP_CLOUD_DATA_ADDR`.
 
 vet prints no secret. The table shows the last 4 characters of the API key. The JSON output shows no
 part of it.

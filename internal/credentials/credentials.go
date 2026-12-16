@@ -195,6 +195,9 @@ type Options struct {
 	// File is cloud.keychain_file. It replaces the OS keychain and the shared
 	// plaintext key file, and vet then does not read the user cloud file.
 	File string
+	// ExchangeAddr is the host:port of the workload identity exchange, from
+	// Link.ExchangeAddr. Empty keeps the address of dry.
+	ExchangeAddr string
 }
 
 // FromConfig returns the options of the cloud section of the config.
@@ -204,7 +207,7 @@ func FromConfig(profile string, fallback bool, file string) Options {
 
 // keychainOptions returns the dry/cloud options of a profile.
 func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
-	kopts := append([]cloud.KeychainOption{cloud.WithProfile(profile)}, o.KeychainOptions...)
+	kopts := append([]cloud.KeychainOption{cloud.WithProfile(profile), cloud.WithWorkloadExchangeAddr(o.ExchangeAddr)}, o.KeychainOptions...)
 	switch {
 	case o.File != "":
 		kopts = append(kopts, cloud.WithKeychainHandle(newFileKeychain(o.File)))

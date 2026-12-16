@@ -9,12 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/safedep/dry/cloud"
+	"github.com/safedep/dry/cloud/managed"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/app"
 	"github.com/safedep/vet/v2/internal/config"
+	"github.com/safedep/vet/v2/internal/credentials"
 	"github.com/safedep/vet/v2/internal/engine"
 	"github.com/safedep/vet/v2/internal/plugins/builtin"
 	"github.com/safedep/vet/v2/internal/plugins/controls/cooldown"
@@ -464,4 +467,34 @@ func TestCryptoDiagnostics(t *testing.T) {
 	require.Len(t, d, 1)
 	assert.Equal(t, CodeCryptoOff, d[0].Code)
 	assert.Contains(t, d[0].Message, "plugins.crypto.enabled is false")
+}
+
+// TestInventoryLinked guards decision D12: the cloud gate turns the
+// inventory sync off before vet looks at the credentials, and with no cloud
+// config the credentials decide as before.
+func TestInventoryLinked(t *testing.T) {
+	off := false
+	key, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
+	require.NoError(t, err)
+	login := &credentials.Result{Credentials: key}
+	inventoryOff := managed.Snapshot{Mode: managed.LoadedUser, Source: "cloud.yml", Document: managed.Document{
+		Cloud:    managed.Cloud{Tenant: "acme.safedep.io"},
+		UseCases: map[string]managed.UseCase{"inventory": {Enabled: &off}},
+	}}
+	cases := []struct {
+		name  string
+		snap  managed.Snapshot
+		creds *credentials.Result
+		want  bool
+	}{
+		{"no config with a login", managed.Snapshot{Mode: managed.LoadedUnconfigured}, login, true},
+		{"no config and anonymous", managed.Snapshot{Mode: managed.LoadedUnconfigured}, &credentials.Result{}, false},
+		{"gate off with a login", inventoryOff, login, false},
+		{"config not valid", managed.Snapshot{Mode: managed.LoadedInvalidConfig, Source: "cloud.yml"}, login, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, inventoryLinked(credentials.NewLink(tc.snap), tc.creds))
+		})
+	}
 }

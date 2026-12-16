@@ -15,6 +15,7 @@ import (
 
 	"github.com/safedep/dry/environment"
 	"github.com/safedep/dry/localdb"
+	"github.com/safedep/dry/toolcontract"
 	"github.com/safedep/dry/usefulerror"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -356,7 +357,10 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if o.CooldownDays < 0 {
 		return app.UsageError("--cooldown-days must be 1 or more", "Set the number of days, for example --cooldown-days 7.")
 	}
-	creds, err := credentials.Resolve(credentials.FromConfig(cfg.Cloud.Profile, cfg.Cloud.InsecureKeychainFallback, cfg.Cloud.KeychainFile))
+	link := credentials.LoadLink()
+	copts := credentials.FromConfig(cfg.Cloud.Profile, cfg.Cloud.InsecureKeychainFallback, cfg.Cloud.KeychainFile)
+	copts.ExchangeAddr = link.ExchangeAddr()
+	creds, err := credentials.Resolve(copts)
 	if err != nil {
 		return err
 	}
@@ -483,7 +487,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
 			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
-				if err := syncInventory(ctx, cfg, creds, store, s); err != nil {
+				if err := syncInventory(ctx, cfg, link, creds, store, s); err != nil {
 					return report.Gate{}, err
 				}
 				g, err := evaluator.Finalize(ctx, s)
@@ -704,10 +708,10 @@ func actionRefs(cfg *config.Config) (*actionrefs.Enricher, error) {
 const CodeInventorySync = "inventory_sync_unavailable"
 
 // syncInventory sends the inventory of an endpoint audit to SafeDep Cloud
-// when the run has credentials, unless plugins.cloud-inventory turns it
-// off. A sync that does not reach SafeDep Cloud is a diagnostic, and its
-// events wait in the log of the state directory.
-func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, store *state.Store, s *state.Scan) error {
+// when the run has credentials, unless plugins.cloud-inventory or the cloud
+// gate turns it off. A sync that does not reach SafeDep Cloud is a
+// diagnostic, and its events wait in the log of the state directory.
+func syncInventory(ctx context.Context, cfg *config.Config, link credentials.Link, creds *credentials.Result, store *state.Store, s *state.Scan) error {
 	h := s.Header()
 	if h == nil || h.Scan.Kind != report.ScanKindEndpoint || !builtin.Enabled(cfg, inventory.Name) {
 		return nil
@@ -716,12 +720,7 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	if err != nil {
 		return app.UsageError(fmt.Sprintf("plugins.%s.options: %v", inventory.Name, err), "Fix the option in the config file.")
 	}
-	if creds.Anonymous() {
-		tui.Info("vet keeps the inventory in the local report. Run vet auth login to send it to SafeDep Cloud.")
-		return nil
-	}
-	// The diagnostic of the failed exchange already tells the user.
-	if creds.Refused() {
+	if !inventoryLinked(link, creds) {
 		return nil
 	}
 	audit := inventory.Audit{ScanID: h.Scan.ID}
@@ -733,7 +732,15 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 			audit.Items = append(audit.Items, *rec.Inventory)
 		}
 	}
-	if err := sendInventory(ctx, cfg, creds, environment.Detect(), store, opts, audit); err != nil {
+	target, err := link.Target(creds)
+	if mismatch, ok := credentials.TenantMismatch(err); ok {
+		tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s. Log in to the tenant of the file to send it.", mismatch)
+		return nil
+	}
+	if err == nil {
+		err = sendInventory(ctx, inventory.API{URL: cfg.Cloud.Endpoints.API, Target: target}, creds, environment.Detect(), store, opts, audit)
+	}
+	if err != nil {
 		return s.AddDiagnostic(ctx, &report.Diagnostic{
 			Level: report.DiagnosticWarning, Code: CodeInventorySync, Component: inventory.Name,
 			Message: err.Error(),
@@ -743,8 +750,30 @@ func syncInventory(ctx context.Context, cfg *config.Config, creds *credentials.R
 	return nil
 }
 
-func sendInventory(ctx context.Context, cfg *config.Config, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
-	syncer, err := inventory.Open(opts, cfg.Cloud.Endpoints.API, creds, env, store.StateDir(), version.Version())
+// inventoryLinked reports whether the inventory sync can run: the cloud
+// gate is not off, and the run has credentials that SafeDep Cloud did not
+// refuse. Otherwise it prints why vet keeps the inventory in the local
+// report. The gate turns off only the inventory sync. The package lookups
+// and the tenant policy stay on (decision D12).
+func inventoryLinked(link credentials.Link, creds *credentials.Result) bool {
+	if g := link.Gate(toolcontract.UseCaseInventory); g.Off() {
+		if g.Invalid() {
+			tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s", g.Reason())
+		} else {
+			tui.Info("vet does not send the inventory to SafeDep Cloud, because %s", g.Reason())
+		}
+		return false
+	}
+	if creds.Anonymous() {
+		tui.Info("vet keeps the inventory in the local report. Run vet auth login to send it to SafeDep Cloud.")
+		return false
+	}
+	// The diagnostic of the failed exchange already tells the user.
+	return !creds.Refused()
+}
+
+func sendInventory(ctx context.Context, api inventory.API, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
+	syncer, err := inventory.Open(opts, api, creds, env, store.StateDir(), version.Version())
 	if err != nil {
 		return err
 	}

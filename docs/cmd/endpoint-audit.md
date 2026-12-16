@@ -191,6 +191,34 @@ item names the user whose home directory holds it. An MCP server record holds th
 variables and headers, never their values.
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
+- The SafeDep cloud config of the machine can also turn the sync off. dry reads it, as for every
+  SafeDep tool: the shared managed file that IT installs (`/etc/safedep/cloud.yml` on Linux), else
+  the user cloud file. Each of these keys turns the sync off, also with
+  `plugins.cloud-inventory.enabled: true`:
+
+  | Key | Effect |
+  | --- | --- |
+  | `cloud.enabled: false` | Turns off the cloud link of every SafeDep tool. |
+  | `tools.vet.cloud: false` | Turns off the cloud link of vet. |
+  | `use_cases.inventory.enabled: false` | Turns off the inventory sync of every SafeDep tool. |
+
+  vet then prints one line that names the file and the key, and sends no inventory event. A key
+  in a user cloud file with no `cloud.tenant` also counts. A cloud config that is not valid turns
+  the sync off too, and the line quotes the error. With no cloud config, the sync works as before.
+  The key turns off only the inventory sync. The package lookups and the tenant policy fetch stay on.
+- The cloud config file wins over the login. When the file names a `cloud.tenant` that is not the
+  tenant of the login, the audit completes and prints its report. vet sends no inventory event, and
+  prints one warning that names the file, the tenant of the file and the tenant of the login. Log in
+  to the tenant of the file to send the inventory. With no login, the audit prints the hint of an
+  anonymous run.
+- The shared managed file can set the SafeDep API of the sync with `cloud.endpoint_url`. vet then
+  sends the inventory there, and not to `cloud.endpoints.api`, also when the vet managed config
+  locks `cloud.endpoints.api`. vet also sends the workload identity exchange there. The package
+  lookups and the tenant policy fetch still use `cloud.endpoints.api`. On a managed endpoint vet
+  does not read `SAFEDEP_CLOUD_DATA_ADDR` for the sync or the exchange.
+- When the SafeDep plan of the tenant does not include the endpoint inventory, SafeDep Cloud
+  refuses the sync. vet drops the events that wait in the log, so that the log does not grow, and
+  the report gets an `inventory_sync_unavailable` diagnostic that names the plan.
 - vet names the endpoint as every SafeDep tool does, so that the tools of one machine show as one
   endpoint. vet takes the first of these that gives an id:
 

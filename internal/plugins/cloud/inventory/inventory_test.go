@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	servicev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
 	"buf.build/go/protovalidate"
 	"github.com/safedep/dry/cloud"
+	"github.com/safedep/dry/cloud/cloudtarget"
 	"github.com/safedep/dry/cloud/endpointidentity"
 	"github.com/safedep/dry/cloud/endpointsync"
 	"github.com/safedep/dry/environment"
@@ -294,7 +296,7 @@ func TestOpenSendsThroughTheRealClient(t *testing.T) {
 	cred, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
 	require.NoError(t, err)
 
-	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, apiURL, &credentials.Result{Credentials: cred}, environment.New(), state, "test")
+	s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, inventory.API{URL: apiURL}, &credentials.Result{Credentials: cred}, environment.New(), state, "test")
 	require.NoError(t, err)
 	require.NoError(t, s.Sync(context.Background(), inventory.Audit{ScanID: "s-1", Items: audit.Items[:1]}))
 	// An API key run keeps the log name of an older vet, so the events
@@ -324,6 +326,48 @@ func TestOpenSendsThroughTheRealClient(t *testing.T) {
 	}
 	assert.NotEqual(t, inventory.LogFile(apiURL, "acme.safedep.io", "m"), inventory.LogFile(apiURL, "other.safedep.io", "m"),
 		"each tenant has its own log")
+}
+
+// TestOpenSendsToTheAddressOfTheSharedManagedFile guards decision D23: vet
+// dials the cloud.endpoint_url of the shared managed file, and not
+// cloud.endpoints.api, and keeps a log for that API. An address of another
+// source leaves cloud.endpoints.api in use.
+func TestOpenSendsToTheAddressOfTheSharedManagedFile(t *testing.T) {
+	t.Setenv("INSECURE_GRPC_CLIENT_USE_INSECURE_TRANSPORT", "true")
+	cred, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
+	require.NoError(t, err)
+	creds := &credentials.Result{Credentials: cred}
+	cases := []struct {
+		name    string
+		source  cloudtarget.Source
+		managed bool
+	}{
+		{"shared managed file", cloudtarget.SourceManagedFile, true},
+		{"default address", cloudtarget.SourceDefault, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			viaURL, viaAddr := &endpointServer{}, &endpointServer{}
+			apiURL := startEndpointServer(t, viaURL)
+			addr := strings.TrimPrefix(startEndpointServer(t, viaAddr), "http://")
+			state := t.TempDir()
+			api := inventory.API{URL: apiURL, Target: cloudtarget.Target{
+				Tenant: "acme.safedep.io", DataPlaneAddr: addr, DataPlaneAddrSource: tc.source,
+			}}
+			s, err := inventory.Open(inventory.Options{EndpointID: "ci-runner-1"}, api, creds, environment.New(), state, "test")
+			require.NoError(t, err)
+			require.NoError(t, s.Sync(context.Background(), inventory.Audit{ScanID: "s-1", Items: audit.Items[:1]}))
+			require.NoError(t, s.Close())
+
+			want, other, logURL := viaURL, viaAddr, apiURL
+			if tc.managed {
+				want, other, logURL = viaAddr, viaURL, "https://"+addr
+			}
+			assert.Len(t, want.events, 2, "the item and the summary")
+			assert.Empty(t, other.events)
+			assert.FileExists(t, filepath.Join(state, inventory.LogFile(logURL, "acme.safedep.io", "")))
+		})
+	}
 }
 
 // TestLogNameOfOtherCredentials guards the events that an older vet left
@@ -395,7 +439,7 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 			creds := tc.creds(t)
 
 			tc.setID(t, tc.first)
-			a, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			a, err := inventory.Open(inventory.Options{}, inventory.API{URL: apiURL}, creds, environment.New(), state, "test")
 			require.NoError(t, err)
 			require.Error(t, a.Sync(context.Background(), inventory.Audit{ScanID: "scan-a", Items: audit.Items[:1]}))
 			require.NoError(t, a.Close())
@@ -404,7 +448,7 @@ func TestWaitingEventsKeepTheirEndpoint(t *testing.T) {
 			es.fail = false
 			es.mu.Unlock()
 			tc.setID(t, tc.second)
-			b, err := inventory.Open(inventory.Options{}, apiURL, creds, environment.New(), state, "test")
+			b, err := inventory.Open(inventory.Options{}, inventory.API{URL: apiURL}, creds, environment.New(), state, "test")
 			require.NoError(t, err)
 			require.NoError(t, b.Sync(context.Background(), inventory.Audit{ScanID: "scan-b", Items: audit.Items[:1]}))
 			require.NoError(t, b.Close())
@@ -477,7 +521,7 @@ func TestOpenResolvesTheEndpointID(t *testing.T) {
 			}
 			t.Setenv(endpointsync.EndpointIDEnvVar, tc.variable)
 			es := &endpointServer{}
-			s, err := inventory.Open(inventory.Options{EndpointID: tc.option}, startEndpointServer(t, es), apiKeyResult(t),
+			s, err := inventory.Open(inventory.Options{EndpointID: tc.option}, inventory.API{URL: startEndpointServer(t, es)}, apiKeyResult(t),
 				environment.New(tc.hosts...), t.TempDir(), "test")
 			if tc.wantErr != "" {
 				assert.ErrorContains(t, err, tc.wantErr)

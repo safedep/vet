@@ -1,0 +1,52 @@
+# The user cloud file names another tenant than the login. The audit still
+# completes and prints its report. vet sends no inventory event, and one
+# warning names the file, the tenant of the file and the tenant of the
+# login.
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+reportcheck stdout
+jsonq stdout trailer.gate.outcome NONE
+! stdout inventory_sync_unavailable
+stderr -count=1 'vet does not send the inventory to SafeDep Cloud'
+stderr 'safedep.cloud\.yml sets the tenant other\.safedep\.io, and the login from the environment is for the tenant acme\.safedep\.io'
+! stub calls insights 0
+stub calls endpointsync 0
+
+# A login for the tenant of the file sends the inventory to that tenant.
+env SAFEDEP_TENANT_ID=other.safedep.io
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+! stderr 'does not send the inventory'
+stub calls endpointsync 1
+stub events
+stdout -count=1 'tenant=other\.safedep\.io .*VET_INVENTORY_EVENT_TYPE_SCAN_SUMMARY'
+
+# With no login, vet prints the hint of an anonymous run, as with no file.
+env SAFEDEP_API_KEY=
+env SAFEDEP_TENANT_ID=
+exec vet --config $WORK/named.yml endpoint audit --mode plain -o json --state-dir $WORK/state
+stderr 'vet auth login'
+! stderr 'sets the tenant'
+stub calls endpointsync 1
+
+-- named.yml --
+plugins:
+  cloud-inventory:
+    options:
+      endpoint_id: ci-runner-1
+-- home/.config/safedep/cloud.yml --
+cloud:
+  tenant: other.safedep.io
+-- home/Library/Application Support/safedep/cloud.yml --
+cloud:
+  tenant: other.safedep.io
+-- home/AppData/Roaming/safedep/cloud.yml --
+cloud:
+  tenant: other.safedep.io
+-- home/.npm-global/lib/node_modules/left-pad/package.json --
+{"name": "left-pad", "version": "1.3.0"}
+-- home/.claude/skills/review/SKILL.md --
+---
+name: review
+description: Reviews code.
+---
