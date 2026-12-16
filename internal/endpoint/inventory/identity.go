@@ -25,3 +25,10 @@ func fnvHex(s string) string {
 	_, _ = h.Write([]byte(s))
 	return strconv.FormatUint(h.Sum64(), 16)
 }
+
+// PackageItemIdentity returns the identity of a package sighting: the
+// FNV-64a hash of the kind, the ecosystem, the name, the version and the
+// audit scope user, in hex. Each version of each audit scope has its own.
+func PackageItemIdentity(ecosystem, name, version, scope string) string {
+	return fnvHex("package\x00" + ecosystem + "\x00" + name + "\x00" + version + "\x00" + scope)
+}

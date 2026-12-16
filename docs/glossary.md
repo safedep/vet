@@ -736,6 +736,27 @@ until SafeDep Cloud confirms them. Each API URL and tenant has its own log, so a
 does not send the events of one tenant to another. Under a workload credential, each endpoint also has
 its own log. `internal/plugins/cloud/inventory`.
 
+**Package sighting**:
+An inventory event of the kind `PACKAGE` that the inventory sync sends for one package version of an
+audit: the version, its locations and the audit scope user, with the reason `new`, `changed` or
+`baseline`. A **location** is one manifest or package folder that holds the version. Control Tower
+records the sighting as a component sighting. vet sends no sighting for a version that left the
+machine. An IDE extension stays an inventory item. `versions` and `plan` in
+`internal/plugins/cloud/inventory`.
+_Avoid_: package event, observation
+
+**Audit scope user**:
+The OS account that runs `vet endpoint audit`: the user, `_safedep` for the machine-wide audit of the
+SafeDep daemon, or root with `--all-users`. vet looks it up by the uid of the process, and uses
+`uid:<n>` when the lookup finds no account. Each audit scope user has its own rows in the sent set.
+
+**Sent set**:
+Each package version that the inventory sync wrote to its log for one endpoint and audit scope user,
+with the digest of its locations and the time of the write. vet marks a version at the write to the
+log, not when SafeDep Cloud confirms it. The key is the identity on the wire (ecosystem, raw name and
+raw version), not `model.PackageKey`, so a new identity rule keeps the rows. A row goes after 35 days
+with no send. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
+
 **Install evidence**:
 What shows that a coding agent is on an endpoint, other than its config. A config file can stay
 after a user removes the agent. The values are `config`, `binary` (a confirmed CLI on `PATH`),

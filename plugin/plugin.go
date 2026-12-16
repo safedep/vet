@@ -69,6 +69,10 @@ type Artifact struct {
 	// packages, such as the MCP servers and the agent skills of an
 	// endpoint (decisions P5).
 	Inventory []report.InventoryItem
+	// Homes holds the home directories that an endpoint audit read, with
+	// their users. The inventory sync names the user of a package location
+	// from them.
+	Homes []Home
 	// Diagnostics holds what the source could not read, such as the
 	// package files of an endpoint over the cap. The report shows them with
 	// the diagnostics of the scan.
@@ -77,6 +81,12 @@ type Artifact struct {
 	// is nil when there is nothing to free. The engine calls it after the
 	// extraction.
 	Close func() error
+}
+
+// Home is a home directory that an endpoint audit read, and its user.
+type Home struct {
+	Path string                `json:"path"`
+	User *report.InventoryUser `json:"user,omitempty"`
 }
 
 // Source enumerates the artifacts to scan: a directory, a repository, an

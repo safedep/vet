@@ -4,7 +4,9 @@ import (
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
 	packagev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/package/v1"
 	"github.com/safedep/dry/log"
+	"google.golang.org/protobuf/proto"
 
+	endpointinventory "github.com/safedep/vet/v2/internal/endpoint/inventory"
 	"github.com/safedep/vet/v2/internal/plugins/internal/egress"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
@@ -18,12 +20,13 @@ type event struct {
 
 // events maps an audit to its events: one for each item, then the summary.
 // A record of a scan that is not an endpoint scan has no type, so the
-// syncer does not send it.
+// syncer does not send it. packages is the number of package versions that
+// the audit found, which the summary counts.
 //
 // vet sends no error event. A scanner that fails writes a log line, not a
 // diagnostic, and the other diagnostics of a scan, such as an enricher
 // warning, are not errors of the inventory.
-func events(a Audit) []event {
+func events(a Audit, packages int) []event {
 	out := make([]event, 0, len(a.Items)+1)
 	counts := map[string]uint32{}
 	for i := range a.Items {
@@ -39,6 +42,9 @@ func events(a Audit) []event {
 			ItemObserved: itemOf(it, kind),
 		}.Build(), user: it.User})
 	}
+	if packages > 0 {
+		counts[controltowerv1pb.InventoryItemKind_INVENTORY_ITEM_KIND_PACKAGE.String()] = uint32(packages)
+	}
 	var total uint32
 	for _, n := range counts {
 		total += n
@@ -50,6 +56,40 @@ func events(a Audit) []event {
 		}.Build(),
 	}.Build()})
 	return out
+}
+
+// maxLocationBytes caps the locations of one sighting, so that a batch of
+// 100 events stays under the 4 MiB message limit of SafeDep Cloud. The
+// location count keeps the total.
+const maxLocationBytes = 32 << 10
+
+// maxLocations is the most locations that one sighting holds.
+const maxLocations = 100
+
+// sightingEvent maps a sighting of the audit scope user to its event.
+func sightingEvent(s sighting, scope string) *controltowerv1pb.VetInventoryEvent {
+	var locs []*location
+	size := 0
+	for _, l := range s.locations[:min(len(s.locations), maxLocations)] {
+		size += proto.Size(l)
+		if size > maxLocationBytes {
+			break
+		}
+		locs = append(locs, l)
+	}
+	pkg := s.wire.GetPackage()
+	return controltowerv1pb.VetInventoryEvent_builder{
+		EventType: controltowerv1pb.VetInventoryEventType_VET_INVENTORY_EVENT_TYPE_ITEM_OBSERVED,
+		ItemObserved: controltowerv1pb.VetInventoryEvent_ItemObserved_builder{
+			Kind:         controltowerv1pb.InventoryItemKind_INVENTORY_ITEM_KIND_PACKAGE,
+			ItemIdentity: endpointinventory.PackageItemIdentity(s.id.Ecosystem, pkg.GetName(), s.wire.GetVersion(), scope),
+			Name:         pkg.GetName(),
+			Package: controltowerv1pb.VetInventoryEvent_PackageDetail_builder{
+				PackageVersion: s.wire, Reason: s.reason, Locations: locs,
+				LocationCount: uint32(len(s.locations)), AuditScopeUser: scope,
+			}.Build(),
+		}.Build(),
+	}.Build()
 }
 
 var kinds = map[report.InventoryType]controltowerv1pb.InventoryItemKind{

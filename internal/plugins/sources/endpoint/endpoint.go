@@ -166,9 +166,10 @@ func (s *Source) artifact(ctx context.Context) (plugin.Artifact, error) {
 			return plugin.Artifact{}, err
 		}
 		var user *report.InventoryUser
-		if len(items) > 0 {
+		if s.sys.User != nil {
 			user = s.sys.User(home)
 		}
+		a.Homes = append(a.Homes, plugin.Home{Path: home, User: user})
 		for _, it := range items {
 			a.Inventory = append(a.Inventory, toRecord(it, user))
 			if p := configFile(it); p != "" {
