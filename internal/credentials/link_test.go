@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,8 +11,11 @@ import (
 	"github.com/safedep/dry/cloud/cloudtarget"
 	"github.com/safedep/dry/cloud/managed"
 	"github.com/safedep/dry/toolcontract"
+	"github.com/safedep/dry/usefulerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/safedep/vet/v2/test/acceptance/stub"
 )
 
 const (
@@ -174,7 +178,7 @@ func TestGateOfAUserCloudFileWithNoTenant(t *testing.T) {
 	}
 }
 
-// TestTarget guards decisions D10 and D23: the cloud config file wins over
+// TestTarget guards the target of a login: the cloud config file wins over
 // the login, a file of another tenant is a mismatch that names the file and
 // both tenants, and only the shared managed file sets the API address.
 func TestTarget(t *testing.T) {
@@ -250,7 +254,108 @@ func TestTarget(t *testing.T) {
 			assert.Equal(t, tc.tenant, target.Tenant)
 			assert.Equal(t, tc.addr, target.DataPlaneAddr)
 			assert.Equal(t, tc.source, target.DataPlaneAddrSource)
-			assert.Equal(t, tc.addr, link.ExchangeAddr(), "the exchange goes to the host of the data plane")
+		})
+	}
+}
+
+func managedSnap(endpointURL string) managed.Snapshot {
+	return managed.Snapshot{
+		Mode: managed.LoadedManaged, Source: managedFile,
+		Document: managed.Document{Cloud: managed.Cloud{Tenant: "acme.safedep.io", EndpointURL: endpointURL}},
+	}
+}
+
+// TestAPIURL guards the SafeDep API of the package lookups and the
+// inventory sync. In managed mode the run uses the address of dry, and
+// cloud.endpoints.api does not apply. In the other modes nothing changes.
+func TestAPIURL(t *testing.T) {
+	t.Setenv("SAFEDEP_CLOUD_DATA_ADDR", "user.example:443")
+	const configured = "https://configured.example"
+	cases := []struct {
+		name string
+		snap managed.Snapshot
+		want string
+	}{
+		{"no config", managed.Snapshot{Mode: managed.LoadedUnconfigured}, configured},
+		{"user cloud file", managed.Snapshot{Mode: managed.LoadedUser, Source: userFile, Document: managed.Document{Cloud: managed.Cloud{Tenant: "acme.safedep.io"}}}, configured},
+		{"config not valid", managed.Snapshot{Mode: managed.LoadedInvalidConfig, Source: managedFile, Err: errors.New("not valid")}, configured},
+		{"shared managed file with an API", managedSnap("https://api.acme.example:8443/v1"), "https://api.acme.example:8443"},
+		{"shared managed file with the default port", managedSnap("https://api.acme.example"), "https://api.acme.example"},
+		{"shared managed file names the default API", managedSnap("https://api.safedep.io/"), "https://api.safedep.io"},
+		{"shared managed file with no API", managedSnap(""), "https://api.safedep.io"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := NewLink(tc.snap).APIURL(configured)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// TestResolveSendsTheExchangeToTheAddressOfTheLink guards the identity
+// token of a CI job. On a managed endpoint the exchange goes to the
+// cloud.endpoint_url of the shared managed file, and SAFEDEP_CLOUD_DATA_ADDR
+// does not apply. In the other modes the variable applies as before.
+func TestResolveSendsTheExchangeToTheAddressOfTheLink(t *testing.T) {
+	cases := []struct {
+		name    string
+		snap    func(managedAddr string) managed.Snapshot
+		managed bool
+	}{
+		{"no config", func(string) managed.Snapshot { return managed.Snapshot{Mode: managed.LoadedUnconfigured} }, false},
+		{"user cloud file", func(string) managed.Snapshot {
+			return managed.Snapshot{Mode: managed.LoadedUser, Source: userFile, Document: managed.Document{Cloud: managed.Cloud{Tenant: "acme.safedep.io"}}}
+		}, false},
+		{"shared managed file", func(addr string) managed.Snapshot { return managedSnap("https://" + addr) }, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			viaFile, viaUser := startStub(t), startStub(t)
+			viaFile.SetWorkloadEnv(t, "acme.safedep.io")
+			t.Setenv("SAFEDEP_CLOUD_DATA_ADDR", viaUser.Addr())
+
+			res, err := NewLink(tc.snap(viaFile.Addr())).Resolve(Options{})
+			require.NoError(t, err)
+			_, ok := res.Workload()
+			require.True(t, ok)
+			err = res.Exchange(context.Background())
+
+			// The user stub refuses the ID token that the other stub issued.
+			want, other := viaUser, viaFile
+			if tc.managed {
+				want, other = viaFile, viaUser
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+			assert.Equal(t, 1, want.Calls(stub.Exchange))
+			assert.Zero(t, other.Calls(stub.Exchange))
+		})
+	}
+}
+
+// TestEndpointURLNotValidFailsClosed guards a cloud.endpoint_url that dry
+// cannot turn into an address. vet stops with an error that names the file
+// and the key, and never falls back to an address that the user sets.
+func TestEndpointURLNotValidFailsClosed(t *testing.T) {
+	link := NewLink(managedSnap("https://:8443"))
+	key, err := cloud.NewAPIKeyCredential("sk_test", "acme.safedep.io")
+	require.NoError(t, err)
+	calls := map[string]func() error{
+		"Resolve": func() error { _, err := link.Resolve(Options{Resolver: fixedResolver{creds: key}}); return err },
+		"APIURL":  func() error { _, err := link.APIURL("https://configured.example"); return err },
+		"Target":  func() error { _, err := link.Target(&Result{Credentials: key}); return err },
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			err := call()
+			require.Error(t, err)
+			ue, ok := usefulerror.AsUsefulError(err)
+			require.True(t, ok)
+			assert.Equal(t, CodeEndpointURL, ue.Code())
+			assert.Contains(t, ue.HumanError(), managedFile+": cloud.endpoint_url")
+			assert.NotContains(t, ue.HumanError(), "8443", "the error never quotes the URL")
 		})
 	}
 }

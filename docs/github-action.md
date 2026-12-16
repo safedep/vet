@@ -310,7 +310,8 @@ SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoi
 `SAFEDEP_ENDPOINT_ID` then.
 
 vet sends the exchange to `api.safedep.io`, also when the config key `cloud.endpoints.api` names
-another service URL. See [vet auth status](cmd/auth-status.md) for the variable that moves the
+another service URL. On a runner with a shared managed file, the exchange goes to its
+`cloud.endpoint_url`. See [vet auth status](cmd/auth-status.md) for the variable that moves the
 exchange.
 
 ## How the action picks vet

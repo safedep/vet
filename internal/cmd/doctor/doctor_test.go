@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/safedep/dry/cloud"
+	"github.com/safedep/dry/cloud/managed"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/safedep/vet/v2/internal/github"
 	"github.com/safedep/vet/v2/internal/tui/checklist"
 	"github.com/safedep/vet/v2/report"
+	"github.com/safedep/vet/v2/test/acceptance/stub"
 )
 
 func TestSizeMessage(t *testing.T) {
@@ -136,11 +138,84 @@ func TestCredentialCheckGivesTheFixOfTheError(t *testing.T) {
 				// broken file does not set it.
 				cfg.Cloud.KeychainFile = filepath.Join(t.TempDir(), "keychain.json")
 			}
-			res, c := credentialCheck(cfg)
-			assert.Nil(t, res)
+			cl, c := credentialCheck(cfg, credentials.LoadLink())
+			assert.Nil(t, cl)
 			assert.Equal(t, Fail, c.Status)
 			assert.Equal(t, tc.wantFix, c.Fix)
 			assert.Contains(t, c.Message, tc.wantText)
 		})
 	}
+}
+
+// TestCredentialCheckStopsOnAnEndpointURLThatIsNotValid guards a
+// cloud.endpoint_url of the shared managed file that dry cannot read. The
+// check fails and names the file and the key. vet sends nothing to the
+// address of the user.
+func TestCredentialCheckStopsOnAnEndpointURLThatIsNotValid(t *testing.T) {
+	link := credentials.NewLink(managed.Snapshot{Mode: managed.LoadedManaged, Source: "/etc/safedep/cloud.yml", Document: managed.Document{
+		Cloud: managed.Cloud{Tenant: "acme.safedep.io", EndpointURL: "https://:8443"},
+	}})
+	cl, c := credentialCheck(&config.Config{}, link)
+	assert.Nil(t, cl)
+	assert.Equal(t, Fail, c.Status)
+	assert.Contains(t, c.Message, "/etc/safedep/cloud.yml: cloud.endpoint_url")
+	assert.Equal(t, credentials.HelpEndpointURL, c.Fix)
+}
+
+// TestCloudChecksUseTheAddressOfTheLink guards vet doctor on a managed
+// endpoint. The workload identity exchange and the probes of the package
+// lookups go to the cloud.endpoint_url of the shared managed file, as in a
+// scan. SAFEDEP_CLOUD_DATA_ADDR and cloud.endpoints.api apply only in the
+// other modes.
+func TestCloudChecksUseTheAddressOfTheLink(t *testing.T) {
+	cases := []struct {
+		name    string
+		snap    func(managedAddr string) managed.Snapshot
+		managed bool
+	}{
+		{"no config", func(string) managed.Snapshot { return managed.Snapshot{Mode: managed.LoadedUnconfigured} }, false},
+		{"shared managed file", func(addr string) managed.Snapshot {
+			return managed.Snapshot{Mode: managed.LoadedManaged, Source: "/etc/safedep/cloud.yml", Document: managed.Document{
+				Cloud: managed.Cloud{Tenant: "acme.safedep.io", EndpointURL: "https://" + addr},
+			}}
+		}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			viaFile, viaUser := startStub(t), startStub(t)
+			if tc.managed {
+				viaFile.SetWorkloadEnv(t, "acme.safedep.io")
+			} else {
+				viaUser.SetWorkloadEnv(t, "acme.safedep.io")
+			}
+			t.Setenv("SAFEDEP_CLOUD_DATA_ADDR", viaUser.Addr())
+			cfg := config.Default()
+			cfg.Cloud.Endpoints.API, cfg.Cloud.Endpoints.Community = viaUser.URL(), viaUser.URL()
+
+			checks := cloudChecks(context.Background(), &cfg, credentials.NewLink(tc.snap(viaFile.Addr())))
+			require.GreaterOrEqual(t, len(checks), 2)
+			assert.Equal(t, "credentials.exchange", checks[1].ID)
+			assert.Equal(t, Pass, checks[1].Status, checks[1].Message)
+
+			want, other := viaUser, viaFile
+			if tc.managed {
+				want, other = viaFile, viaUser
+			}
+			assert.Equal(t, 1, want.Calls(stub.Exchange))
+			assert.Zero(t, other.Calls(stub.Exchange))
+			if tc.managed {
+				assert.Zero(t, viaUser.Calls(stub.Insights), "cloud.endpoints.api does not apply on a managed endpoint")
+			} else {
+				assert.Equal(t, 1, viaUser.Calls(stub.Insights))
+			}
+		})
+	}
+}
+
+func startStub(t *testing.T) *stub.Server {
+	t.Helper()
+	s, err := stub.Start(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Close()) })
+	return s
 }

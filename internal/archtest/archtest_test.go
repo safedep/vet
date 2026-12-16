@@ -378,6 +378,42 @@ func sourcesOutside(t *testing.T, allowed []string) map[string]string {
 	return out
 }
 
+// apiURLReader is the one file that reads cloud.endpoints.api. It asks the
+// link of the machine, which drops the key on a managed endpoint.
+const apiURLReader = "internal/runner/cloud.go"
+
+// TestOnlyTheCloudOfARunReadsTheAPIURL fails on code that reads
+// cloud.endpoints.api outside runner.OpenCloud. On a managed endpoint each
+// call of a run goes to the address of the shared managed file, so a caller
+// that reads the key itself could send the credential of the run to a host
+// that the user sets.
+func TestOnlyTheCloudOfARunReadsTheAPIURL(t *testing.T) {
+	root := repoRoot(t)
+	_, err := os.Stat(filepath.Join(root, apiURLReader))
+	require.NoError(t, err, "the reader of cloud.endpoints.api moved: update apiURLReader")
+	for path, src := range sourcesOutside(t, []string{module + "/internal/config"}) {
+		rel, err := filepath.Rel(root, path)
+		require.NoError(t, err)
+		rel = filepath.ToSlash(rel)
+		if rel == apiURLReader {
+			continue
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+		require.NoError(t, err)
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "API" {
+				return true
+			}
+			if inner, ok := sel.X.(*ast.SelectorExpr); ok && inner.Sel.Name == "Endpoints" {
+				assert.Fail(t, "only runner.OpenCloud reads cloud.endpoints.api", "%s:%d. Use the APIURL of runner.Cloud.", rel, fset.Position(sel.Pos()).Line)
+			}
+			return true
+		})
+	}
+}
+
 // TestTUIIsSelfContained keeps internal/tui free to move to dry/tui
 // (decisions D15). It imports no vet package outside itself, and no other
 // vet package imports dry/tui.

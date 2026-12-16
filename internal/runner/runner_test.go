@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/plugin/plugintest"
 	"github.com/safedep/vet/v2/report"
+	"github.com/safedep/vet/v2/test/acceptance/stub"
 )
 
 func TestLockableKeys(t *testing.T) {
@@ -432,25 +434,36 @@ func TestSkippedEnrichers(t *testing.T) {
 	}
 }
 
+// TestNeedsSafeDep guards the workload identity exchange. A scan that
+// makes no call to SafeDep Cloud must not send the identity token of the
+// job. That includes an endpoint audit whose sync the cloud gate turns off.
 func TestNeedsSafeDep(t *testing.T) {
 	off := false
 	both := map[string]config.PluginConfig{"insights": {Enabled: &off}, "malysis": {Enabled: &off}}
+	noConfig := managed.Snapshot{Mode: managed.LoadedUnconfigured}
+	inventoryOff := managed.Snapshot{Mode: managed.LoadedManaged, Source: "/etc/safedep/cloud.yml", Document: managed.Document{
+		Cloud:    managed.Cloud{Tenant: "acme.safedep.io"},
+		UseCases: map[string]managed.UseCase{"inventory": {Enabled: &off}},
+	}}
 	cases := []struct {
 		name    string
 		plugins map[string]config.PluginConfig
 		kind    report.ScanKind
+		snap    managed.Snapshot
 		want    bool
 	}{
-		{"the defaults", nil, report.ScanKindScan, true},
-		{"both enrichers off", both, report.ScanKindScan, false},
-		{"only malysis off", map[string]config.PluginConfig{"malysis": {Enabled: &off}}, report.ScanKindScan, true},
-		{"an endpoint audit sends the inventory", both, report.ScanKindEndpoint, true},
+		{"the defaults", nil, report.ScanKindScan, noConfig, true},
+		{"both enrichers off", both, report.ScanKindScan, noConfig, false},
+		{"only malysis off", map[string]config.PluginConfig{"malysis": {Enabled: &off}}, report.ScanKindScan, noConfig, true},
+		{"an endpoint audit sends the inventory", both, report.ScanKindEndpoint, noConfig, true},
+		{"the cloud gate turns the sync off", both, report.ScanKindEndpoint, inventoryOff, false},
+		{"the cloud gate leaves the lookups on", nil, report.ScanKindEndpoint, inventoryOff, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Default()
 			cfg.Plugins = tc.plugins
-			assert.Equal(t, tc.want, needsSafeDep(&cfg, tc.kind))
+			assert.Equal(t, tc.want, needsSafeDep(&cfg, tc.kind, credentials.NewLink(tc.snap)))
 		})
 	}
 }
@@ -469,8 +482,8 @@ func TestCryptoDiagnostics(t *testing.T) {
 	assert.Contains(t, d[0].Message, "plugins.crypto.enabled is false")
 }
 
-// TestInventoryLinked guards decision D12: the cloud gate turns the
-// inventory sync off before vet looks at the credentials, and with no cloud
+// TestInventoryLinked guards the cloud gate of the inventory sync: the gate
+// turns the sync off before vet looks at the credentials, and with no cloud
 // config the credentials decide as before.
 func TestInventoryLinked(t *testing.T) {
 	off := false
@@ -490,11 +503,69 @@ func TestInventoryLinked(t *testing.T) {
 		{"no config with a login", managed.Snapshot{Mode: managed.LoadedUnconfigured}, login, true},
 		{"no config and anonymous", managed.Snapshot{Mode: managed.LoadedUnconfigured}, &credentials.Result{}, false},
 		{"gate off with a login", inventoryOff, login, false},
-		{"config not valid", managed.Snapshot{Mode: managed.LoadedInvalidConfig, Source: "cloud.yml"}, login, false},
+		{"config not valid", managed.Snapshot{Mode: managed.LoadedInvalidConfig, Source: "cloud.yml", Err: errors.New("cloud.yml: line 1: not valid")}, login, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, inventoryLinked(credentials.NewLink(tc.snap), tc.creds))
 		})
 	}
+}
+
+// TestOpenCloud guards the one host and the one credential of a run. On a
+// managed endpoint the workload identity exchange and the package lookups
+// go to the cloud.endpoint_url of the shared managed file, and
+// cloud.endpoints.api and SAFEDEP_CLOUD_DATA_ADDR do not apply. In the
+// other modes they apply as before.
+func TestOpenCloud(t *testing.T) {
+	cases := []struct {
+		name    string
+		snap    func(managedAddr string) managed.Snapshot
+		managed bool
+	}{
+		{"no config", func(string) managed.Snapshot { return managed.Snapshot{Mode: managed.LoadedUnconfigured} }, false},
+		{"user cloud file", func(string) managed.Snapshot {
+			return managed.Snapshot{Mode: managed.LoadedUser, Source: "cloud.yml", Document: managed.Document{Cloud: managed.Cloud{Tenant: "acme.safedep.io"}}}
+		}, false},
+		{"shared managed file", func(addr string) managed.Snapshot {
+			return managed.Snapshot{Mode: managed.LoadedManaged, Source: "/etc/safedep/cloud.yml", Document: managed.Document{
+				Cloud: managed.Cloud{Tenant: "acme.safedep.io", EndpointURL: "https://" + addr},
+			}}
+		}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			viaFile, viaUser := startStub(t), startStub(t)
+			viaFile.SetWorkloadEnv(t, "acme.safedep.io")
+			t.Setenv("SAFEDEP_CLOUD_DATA_ADDR", viaUser.Addr())
+			cfg := config.Default()
+			cfg.Cloud.Endpoints.API = viaUser.URL()
+
+			cl, err := OpenCloud(&cfg, credentials.NewLink(tc.snap(viaFile.Addr())))
+			require.NoError(t, err)
+			t.Cleanup(func() { RevokeWorkload(context.Background(), cl.Creds) })
+			err = cl.Creds.Exchange(context.Background())
+
+			// The user stub refuses the ID token that the other stub issued.
+			want, other, api := viaUser, viaFile, viaUser.URL()
+			if tc.managed {
+				want, other, api = viaFile, viaUser, "https://"+viaFile.Addr()
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+			assert.Equal(t, 1, want.Calls(stub.Exchange))
+			assert.Zero(t, other.Calls(stub.Exchange))
+			assert.Equal(t, api, cl.APIURL)
+			assert.Equal(t, api, cl.Enrichers(&cfg).APIURL, "the package lookups use the API of the run")
+		})
+	}
+}
+
+func startStub(t *testing.T) *stub.Server {
+	t.Helper()
+	s, err := stub.Start(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Close()) })
+	return s
 }

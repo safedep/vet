@@ -24,10 +24,17 @@ exchanges the ID token of the job for a workload credential. The vet GitHub Acti
 variables from its `tenant-id` and `api-key` inputs. See
 [the vet GitHub Action](../github-action.md#safedep-cloud).
 
-vet sends the exchange to `api.safedep.io`, also when `cloud.endpoints.api` names another service
-URL. To send it to that service, set `SAFEDEP_CLOUD_DATA_ADDR` to its host and port, such as
-`api.example.com:443`. On a managed endpoint, vet sends the exchange to the `cloud.endpoint_url` of
-the shared managed file, else to `api.safedep.io`, and does not read `SAFEDEP_CLOUD_DATA_ADDR`.
+With a user cloud file, or with no cloud config, vet sends the exchange to `api.safedep.io`, also
+when `cloud.endpoints.api` names another service URL. To send it to that service, set
+`SAFEDEP_CLOUD_DATA_ADDR` to its host and port, such as `api.example.com:443`.
+
+When a shared managed file links the machine, every call of a run to SafeDep Cloud goes to one
+address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the exchange, the
+package lookups, the inventory sync and the tenant policy fetch, in a scan and in `vet doctor`. vet
+then ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, so a run
+uses one host and one credential. A `cloud.endpoint_url` that is not an `https` URL with a host
+exits 2 with the code `credentials_endpoint_url_invalid`, and the error names the file and the key.
+See [vet endpoint audit](endpoint-audit.md).
 
 vet prints no secret. The table shows the last 4 characters of the API key. The JSON output shows no
 part of it.
@@ -50,5 +57,5 @@ vet --profile work auth status -o json
 | Code | Meaning |
 | --- | --- |
 | 0 | vet showed the credentials, or that there are none. |
-| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, or a flag is not valid. |
+| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, the `cloud.endpoint_url` of the shared managed file is not valid, or a flag is not valid. |
 | 3 | vet could not read the keychain. |

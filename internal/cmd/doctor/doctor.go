@@ -124,18 +124,25 @@ func run(ctx context.Context, a *app.App, f state.Flags, fix bool) []Check {
 	checks = append(checks, installChecks(rt.Config)...)
 	checks = append(checks, stateChecks(ctx, rt, fix)...)
 	checks = append(checks, symbolDataCheck(ctx, a, f))
-	creds, credCheck := credentialCheck(rt.Config)
-	checks = append(checks, credCheck)
-	if creds != nil {
-		if c, ok := exchangeCheck(ctx, creds); ok {
-			checks = append(checks, c)
-		}
-		// After a failed exchange the probes only repeat its error.
-		if !creds.Refused() {
-			checks = append(checks, endpointChecks(ctx, rt.Config, creds)...)
-		}
-		runner.RevokeWorkload(ctx, creds)
+	return append(checks, cloudChecks(ctx, rt.Config, credentials.LoadLink())...)
+}
+
+// cloudChecks checks the credentials, the workload identity exchange and the
+// SafeDep endpoints with the link of the machine, as a scan calls them.
+func cloudChecks(ctx context.Context, cfg *config.Config, link credentials.Link) []Check {
+	cl, credCheck := credentialCheck(cfg, link)
+	checks := []Check{credCheck}
+	if cl == nil {
+		return checks
 	}
+	if c, ok := exchangeCheck(ctx, cl.Creds); ok {
+		checks = append(checks, c)
+	}
+	// After a failed exchange the probes only repeat its error.
+	if !cl.Creds.Refused() {
+		checks = append(checks, endpointChecks(ctx, cfg, cl)...)
+	}
+	runner.RevokeWorkload(ctx, cl.Creds)
 	return checks
 }
 
@@ -311,8 +318,8 @@ func githubTokenCheck(ctx context.Context, tp github.TokenProvider) Check {
 	return Check{ID: "github.token", Status: Warn, Message: "vet could not read the GitHub token: " + err.Error()}
 }
 
-func credentialCheck(cfg *config.Config) (*credentials.Result, Check) {
-	res, err := credentials.Resolve(credentials.FromConfig(cfg.Cloud.Profile, cfg.Cloud.InsecureKeychainFallback, cfg.Cloud.KeychainFile))
+func credentialCheck(cfg *config.Config, link credentials.Link) (*runner.Cloud, Check) {
+	cl, err := runner.OpenCloud(cfg, link)
 	if err != nil {
 		c := Check{ID: "credentials", Status: Fail, Message: err.Error(), Fix: credentials.HelpIncomplete}
 		if ue, ok := usefulerror.AsUsefulError(err); ok {
@@ -320,6 +327,7 @@ func credentialCheck(cfg *config.Config) (*credentials.Result, Check) {
 		}
 		return nil, c
 	}
+	res := cl.Creds
 	c := Check{ID: "credentials", Status: Pass}
 	switch {
 	case res.Anonymous():
@@ -332,7 +340,7 @@ func credentialCheck(cfg *config.Config) (*credentials.Result, Check) {
 	if res.Warning != "" {
 		c.Status, c.Message = Warn, res.Warning
 	}
-	return res, c
+	return cl, c
 }
 
 // exchangeCheck runs the workload identity exchange of a run that has a
@@ -352,17 +360,16 @@ func exchangeCheck(ctx context.Context, creds *credentials.Result) (Check, bool)
 	return Check{ID: "credentials.exchange", Status: Pass, Message: "SafeDep Cloud gave a workload credential of tenant " + creds.TenantDomain()}, true
 }
 
-func endpointChecks(ctx context.Context, cfg *config.Config, creds *credentials.Result) []Check {
+func endpointChecks(ctx context.Context, cfg *config.Config, cl *runner.Cloud) []Check {
 	var off []Check
 	for _, name := range []string{insights.Name, malysis.Name} {
 		if !builtin.Enabled(cfg, name) {
 			off = append(off, Check{ID: "endpoint." + name, Status: Pass, Message: fmt.Sprintf("%s is off: plugins.%s.enabled is false, so vet does not call it", name, name)})
 		}
 	}
-	set, err := enrichers.Build(enrichers.Options{
-		APIURL: cfg.Cloud.Endpoints.API, CommunityURL: cfg.Cloud.Endpoints.Community, Credentials: creds, Workers: 1,
-		NoInsights: !builtin.Enabled(cfg, insights.Name), NoMalysis: !builtin.Enabled(cfg, malysis.Name),
-	})
+	o := cl.Enrichers(cfg)
+	o.Workers = 1
+	set, err := enrichers.Build(o)
 	if err != nil {
 		return []Check{{ID: "endpoint", Status: Fail, Message: err.Error()}}
 	}

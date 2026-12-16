@@ -286,11 +286,12 @@ func skippedWarning(preset string, skipped []string, e *policy.Evaluator) string
 }
 
 // needsSafeDep reports a scan that calls SafeDep Cloud: a SafeDep
-// enricher, the tenant policy, or the inventory sync of an endpoint audit.
-// A scan that needs none makes no workload identity exchange.
-func needsSafeDep(cfg *config.Config, kind report.ScanKind) bool {
+// enricher, the tenant policy, or the inventory sync of an endpoint audit
+// that the cloud gate does not turn off. A scan that needs none makes no
+// workload identity exchange.
+func needsSafeDep(cfg *config.Config, kind report.ScanKind, link credentials.Link) bool {
 	return builtin.Enabled(cfg, insights.Name) || builtin.Enabled(cfg, malysis.Name) || builtin.Enabled(cfg, tenantpolicy.Name) ||
-		(kind == report.ScanKindEndpoint && builtin.Enabled(cfg, inventory.Name))
+		(kind == report.ScanKindEndpoint && builtin.Enabled(cfg, inventory.Name) && !link.Gate(toolcontract.UseCaseInventory).Off())
 }
 
 // CodeCryptoNoCode is the diagnostic code of a crypto profile in a scan
@@ -357,13 +358,11 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if o.CooldownDays < 0 {
 		return app.UsageError("--cooldown-days must be 1 or more", "Set the number of days, for example --cooldown-days 7.")
 	}
-	link := credentials.LoadLink()
-	copts := credentials.FromConfig(cfg.Cloud.Profile, cfg.Cloud.InsecureKeychainFallback, cfg.Cloud.KeychainFile)
-	copts.ExchangeAddr = link.ExchangeAddr()
-	creds, err := credentials.Resolve(copts)
+	cl, err := OpenCloud(cfg, credentials.LoadLink())
 	if err != nil {
 		return err
 	}
+	creds := cl.Creds
 	if creds.Warning != "" {
 		tui.Warning("%s", creds.Warning)
 	}
@@ -435,19 +434,14 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			return app.UsageError("cache.ttl: "+err.Error(), "Set a duration such as 24h or 7d.")
 		}
 		var credDiags []*report.Diagnostic
-		if needsSafeDep(cfg, o.Kind) {
+		if needsSafeDep(cfg, o.Kind, cl.Link) {
 			if credDiags, err = exchangeDiagnostics(ctx, creds); err != nil {
 				return err
 			}
 		}
-		set, err := enrichers.Build(enrichers.Options{
-			APIURL: cfg.Cloud.Endpoints.API, CommunityURL: cfg.Cloud.Endpoints.Community,
-			Credentials: creds, Workers: cfg.Scan.Concurrency, TTL: ttl,
-			CodeUsage:  codeOpts,
-			ActionRefs: refs,
-			NoInsights: !builtin.Enabled(cfg, insights.Name),
-			NoMalysis:  !builtin.Enabled(cfg, malysis.Name),
-		})
+		enrich := cl.Enrichers(cfg)
+		enrich.Workers, enrich.TTL, enrich.CodeUsage, enrich.ActionRefs = cfg.Scan.Concurrency, ttl, codeOpts, refs
+		set, err := enrichers.Build(enrich)
 		if err != nil {
 			return err
 		}
@@ -459,7 +453,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 		}
 		exclude := append(append([]string{}, cfg.Scan.Exclude...), o.Exclude...)
 		hash, err := state.OptionsHash(hashed{
-			BaseRef: o.BaseRef, Exclude: exclude, API: cfg.Cloud.Endpoints.API, Anonymous: creds.Anonymous(),
+			BaseRef: o.BaseRef, Exclude: exclude, API: cl.APIURL, Anonymous: creds.Anonymous(),
 			Tenant: creds.TenantDomain(), Enrichers: enricherIDs(set), Packages: string(packages), TrustActionsLock: trustLock, Reach: code.reach.Level, Budget: code.budget,
 			Entrypoints: code.config.Entrypoints, EntrypointsOnly: code.config.EntrypointsOnly,
 			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin,
@@ -487,7 +481,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
 			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,
 			Finalize: func(ctx context.Context, s *state.Scan) (report.Gate, error) {
-				if err := syncInventory(ctx, cfg, link, creds, store, s); err != nil {
+				if err := syncInventory(ctx, cfg, cl, store, s); err != nil {
 					return report.Gate{}, err
 				}
 				g, err := evaluator.Finalize(ctx, s)
@@ -711,7 +705,7 @@ const CodeInventorySync = "inventory_sync_unavailable"
 // when the run has credentials, unless plugins.cloud-inventory or the cloud
 // gate turns it off. A sync that does not reach SafeDep Cloud is a
 // diagnostic, and its events wait in the log of the state directory.
-func syncInventory(ctx context.Context, cfg *config.Config, link credentials.Link, creds *credentials.Result, store *state.Store, s *state.Scan) error {
+func syncInventory(ctx context.Context, cfg *config.Config, cl *Cloud, store *state.Store, s *state.Scan) error {
 	h := s.Header()
 	if h == nil || h.Scan.Kind != report.ScanKindEndpoint || !builtin.Enabled(cfg, inventory.Name) {
 		return nil
@@ -720,25 +714,25 @@ func syncInventory(ctx context.Context, cfg *config.Config, link credentials.Lin
 	if err != nil {
 		return app.UsageError(fmt.Sprintf("plugins.%s.options: %v", inventory.Name, err), "Fix the option in the config file.")
 	}
-	if !inventoryLinked(link, creds) {
+	if !inventoryLinked(cl.Link, cl.Creds) {
 		return nil
 	}
-	audit := inventory.Audit{ScanID: h.Scan.ID}
-	for rec, err := range s.Records(ctx) {
-		if err != nil {
-			return err
-		}
-		if rec.Inventory != nil {
-			audit.Items = append(audit.Items, *rec.Inventory)
-		}
-	}
-	target, err := link.Target(creds)
+	_, err = cl.Link.Target(cl.Creds)
 	if mismatch, ok := credentials.TenantMismatch(err); ok {
 		tui.Warning("vet does not send the inventory to SafeDep Cloud, because %s. Log in to the tenant of the file to send it.", mismatch)
 		return nil
 	}
 	if err == nil {
-		err = sendInventory(ctx, inventory.API{URL: cfg.Cloud.Endpoints.API, Target: target}, creds, environment.Detect(), store, opts, audit)
+		audit := inventory.Audit{ScanID: h.Scan.ID}
+		for rec, rerr := range s.Records(ctx) {
+			if rerr != nil {
+				return rerr
+			}
+			if rec.Inventory != nil {
+				audit.Items = append(audit.Items, *rec.Inventory)
+			}
+		}
+		err = sendInventory(ctx, cl, environment.Detect(), store, opts, audit)
 	}
 	if err != nil {
 		return s.AddDiagnostic(ctx, &report.Diagnostic{
@@ -754,7 +748,7 @@ func syncInventory(ctx context.Context, cfg *config.Config, link credentials.Lin
 // gate is not off, and the run has credentials that SafeDep Cloud did not
 // refuse. Otherwise it prints why vet keeps the inventory in the local
 // report. The gate turns off only the inventory sync. The package lookups
-// and the tenant policy stay on (decision D12).
+// and the tenant policy stay on.
 func inventoryLinked(link credentials.Link, creds *credentials.Result) bool {
 	if g := link.Gate(toolcontract.UseCaseInventory); g.Off() {
 		if g.Invalid() {
@@ -772,8 +766,8 @@ func inventoryLinked(link credentials.Link, creds *credentials.Result) bool {
 	return !creds.Refused()
 }
 
-func sendInventory(ctx context.Context, api inventory.API, creds *credentials.Result, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
-	syncer, err := inventory.Open(opts, api, creds, env, store.StateDir(), version.Version())
+func sendInventory(ctx context.Context, cl *Cloud, env *environment.Environment, store *state.Store, opts inventory.Options, audit inventory.Audit) (err error) {
+	syncer, err := inventory.Open(opts, cl.APIURL, cl.Creds, env, store.StateDir(), version.Version())
 	if err != nil {
 		return err
 	}

@@ -206,16 +206,23 @@ variables and headers, never their values.
   in a user cloud file with no `cloud.tenant` also counts. A cloud config that is not valid turns
   the sync off too, and the line quotes the error. With no cloud config, the sync works as before.
   The key turns off only the inventory sync. The package lookups and the tenant policy fetch stay on.
+  When the run needs no other call to SafeDep Cloud, vet makes no workload identity exchange.
 - The cloud config file wins over the login. When the file names a `cloud.tenant` that is not the
   tenant of the login, the audit completes and prints its report. vet sends no inventory event, and
   prints one warning that names the file, the tenant of the file and the tenant of the login. Log in
   to the tenant of the file to send the inventory. With no login, the audit prints the hint of an
   anonymous run.
-- The shared managed file can set the SafeDep API of the sync with `cloud.endpoint_url`. vet then
-  sends the inventory there, and not to `cloud.endpoints.api`, also when the vet managed config
-  locks `cloud.endpoints.api`. vet also sends the workload identity exchange there. The package
-  lookups and the tenant policy fetch still use `cloud.endpoints.api`. On a managed endpoint vet
-  does not read `SAFEDEP_CLOUD_DATA_ADDR` for the sync or the exchange.
+- When a shared managed file links the machine, every call of the run to SafeDep Cloud goes to one
+  address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the workload
+  identity exchange, the package lookups, the inventory sync and the tenant policy fetch. vet then
+  ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, also when
+  the vet managed config locks `cloud.endpoints.api`. So a run uses one host and one credential.
+- A `cloud.endpoint_url` that is not an `https` URL with a host stops vet with exit code 2 and the
+  error `credentials_endpoint_url_invalid`. The error names the file and the key. vet never sends a
+  call to another address in its place.
+- With a user cloud file, or with no cloud config, `cloud.endpoints.api` sets the API of the package
+  lookups and of the sync, and `SAFEDEP_CLOUD_DATA_ADDR` sets the API of the exchange, as before. A
+  shared managed file that is not valid turns the sync off, and the other calls use these settings.
 - When the SafeDep plan of the tenant does not include the endpoint inventory, SafeDep Cloud
   refuses the sync. vet drops the events that wait in the log, so that the log does not grow, and
   the report gets an `inventory_sync_unavailable` diagnostic that names the plan.

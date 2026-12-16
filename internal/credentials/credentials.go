@@ -195,9 +195,10 @@ type Options struct {
 	// File is cloud.keychain_file. It replaces the OS keychain and the shared
 	// plaintext key file, and vet then does not read the user cloud file.
 	File string
-	// ExchangeAddr is the host:port of the workload identity exchange, from
-	// Link.ExchangeAddr. Empty keeps the address of dry.
-	ExchangeAddr string
+
+	// exchangeAddr is the host:port of the workload identity exchange. Only
+	// Link.Resolve sets it.
+	exchangeAddr string
 }
 
 // FromConfig returns the options of the cloud section of the config.
@@ -207,7 +208,7 @@ func FromConfig(profile string, fallback bool, file string) Options {
 
 // keychainOptions returns the dry/cloud options of a profile.
 func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
-	kopts := append([]cloud.KeychainOption{cloud.WithProfile(profile), cloud.WithWorkloadExchangeAddr(o.ExchangeAddr)}, o.KeychainOptions...)
+	kopts := append([]cloud.KeychainOption{cloud.WithProfile(profile), cloud.WithWorkloadExchangeAddr(o.exchangeAddr)}, o.KeychainOptions...)
 	switch {
 	case o.File != "":
 		kopts = append(kopts, cloud.WithKeychainHandle(newFileKeychain(o.File)))
@@ -217,7 +218,12 @@ func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
 	return kopts
 }
 
-// Resolve reads the API key credentials from the environment, then from the
+// Resolve resolves the credentials with the cloud config of the machine
+// (LoadLink). A run that also reads the cloud gate or the target calls
+// Link.Resolve, so that all of them read one snapshot.
+func Resolve(opts Options) (*Result, error) { return LoadLink().Resolve(opts) }
+
+// resolve reads the API key credentials from the environment, then from the
 // keychain profile. SAFEDEP_TENANT_ID with no SAFEDEP_API_KEY in a CI job
 // with a workload identity selects the workload identity exchange. No
 // credentials is not an error: the run is anonymous.
@@ -225,7 +231,7 @@ func (o Options) keychainOptions(profile string) []cloud.KeychainOption {
 // cloud.key_storage in the user cloud file says where the keychain profile
 // is: in the OS keychain, or in the shared plaintext key file. A user cloud
 // file that vet cannot read is an error.
-func Resolve(opts Options) (*Result, error) {
+func resolve(opts Options) (*Result, error) {
 	profile := cloud.ResolveProfile(opts.Profile)
 	res := &Result{Profile: profile}
 

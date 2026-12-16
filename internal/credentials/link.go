@@ -3,19 +3,38 @@ package credentials
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/safedep/dry/cloud"
 	"github.com/safedep/dry/cloud/cloudtarget"
 	"github.com/safedep/dry/cloud/managed"
+	"github.com/safedep/dry/usefulerror"
 )
 
 // toolName names vet in the cloud config, as in tools.vet.cloud.
 const toolName = "vet"
 
+// CodeEndpointURL is the error code of a cloud.endpoint_url in the shared
+// managed file that dry cannot turn into an address. The command exits
+// with code 2.
+const CodeEndpointURL = "credentials_endpoint_url_invalid"
+
+// HelpEndpointURL tells the user how to fix the cloud.endpoint_url of the
+// shared managed file.
+const HelpEndpointURL = "Ask the administrator of the machine to set cloud.endpoint_url in the shared managed file " +
+	"to an https URL with a host, or to remove the key. Without the key, vet uses https://api.safedep.io"
+
 // Link is the SafeDep cloud config of the machine for one run: the shared
 // managed file or the user cloud file, as dry reads it. The cloud gate, the
-// workload identity exchange and the target of the run read one snapshot,
+// address of the SafeDep API and the target of the run read one snapshot,
 // so that they see the same files.
+//
+// In managed mode every call of the run to SafeDep Cloud goes to the
+// address that dry gives: the cloud.endpoint_url of the shared managed
+// file, else api.safedep.io:443. That is the workload identity exchange
+// (Resolve), and the package lookups and the inventory sync (APIURL). vet
+// then ignores cloud.endpoints.api and the environment, so a run uses one
+// host and one credential.
 type Link struct {
 	snap    managed.Snapshot
 	addr    string
@@ -31,15 +50,45 @@ func NewLink(snap managed.Snapshot) Link {
 	return Link{snap: snap, addr: addr, addrErr: err}
 }
 
-// ExchangeAddr returns the SafeDep API address for the workload identity
-// exchange. dry puts the exchange on the host of the data plane, so that the
-// identity token of the job never goes to a host that the user sets on a
-// managed endpoint. It is empty when the cloud config gives no valid address.
-func (l Link) ExchangeAddr() string {
+// Resolve resolves the credentials of the run. The workload identity
+// exchange goes to the address that dry gives, so the identity token of a
+// job never goes to a host that a user sets on a managed endpoint. A
+// cloud.endpoint_url that dry cannot read stops the run.
+func (l Link) Resolve(o Options) (*Result, error) {
 	if l.addrErr != nil {
-		return ""
+		return nil, l.endpointURLError()
 	}
-	return l.addr
+	o.exchangeAddr = l.addr
+	return resolve(o)
+}
+
+// APIURL returns the URL of the SafeDep API for the cloud calls of the run.
+// configured is cloud.endpoints.api. It applies only when no shared managed
+// file links the machine.
+func (l Link) APIURL(configured string) (string, error) {
+	if l.snap.Mode != managed.LoadedManaged {
+		return configured, nil
+	}
+	if l.addrErr != nil {
+		return "", l.endpointURLError()
+	}
+	// The default port gives the URL of the default config, so that the
+	// inventory sync keeps the log of an older vet.
+	return "https://" + strings.TrimSuffix(l.addr, ":443"), nil
+}
+
+// endpointURLError names the file and the key. vet never falls back to an
+// address that the user sets, because the run would send the credential of
+// the managed tenant there.
+func (l Link) endpointURLError() error {
+	detail := strings.TrimPrefix(l.addrErr.Error(), "cloudtarget: ")
+	msg := "vet cannot call SafeDep Cloud, because the shared managed file is not valid: " + detail
+	return usefulerror.NewUsefulError().
+		Wrap(l.addrErr).
+		WithCode(CodeEndpointURL).
+		WithHumanError(msg).
+		WithHelp(HelpEndpointURL).
+		WithMsg(msg)
 }
 
 // Gate returns the cloud gate of vet for a use case of the cloud config,
@@ -55,7 +104,7 @@ func (l Link) Gate(useCase string) Gate {
 // with that login. An anonymous run has no target.
 func (l Link) Target(r *Result) (cloudtarget.Target, error) {
 	if l.addrErr != nil {
-		return cloudtarget.Target{}, l.addrErr
+		return cloudtarget.Target{}, l.endpointURLError()
 	}
 	return cloudtarget.Resolve(l.snap, r.Credentials)
 }

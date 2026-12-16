@@ -694,7 +694,8 @@ _Avoid_: credential store, keyring, login file
 **User cloud file**:
 The file that the SafeDep tools of one user share: `safedep/cloud.yml` in the user config directory
 (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on Windows). vet reads
-its `cloud.key_storage`, and through dry its `cloud.endpoint_id`, and never writes it. `cloud.UserCloudFilePath`
+its `cloud.key_storage`, and through dry its `cloud.endpoint_id`, its `cloud.tenant` and the keys of
+the cloud gate. vet never writes it. `cloud.UserCloudFilePath`
 in dry gives the path. A file that vet cannot read, or an unknown `key_storage`, is the error
 `credentials_user_cloud_file_invalid`, which names the path and quotes no line of the file.
 `cloud.keychain_file` skips it.
@@ -706,6 +707,17 @@ The `cloud.yml` of the machine that every SafeDep tool reads through `dry/cloud/
 file. It is not the vet managed config. `credentials.Link` holds one snapshot of it for each run.
 The file wins over the login: `Link.Target` gives the tenant and the SafeDep API address that dry
 decides, and a file of another tenant is a tenant mismatch.
+
+**Managed mode**:
+dry reads a valid shared managed file. Every call of a run to SafeDep Cloud then goes to one
+address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the workload
+identity exchange (`Link.Resolve`), the package lookups and the inventory sync (`Link.APIURL`), and
+the tenant policy fetch. vet ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and
+`SAFEDEP_CLOUD_DATA_ADDR`, so a run uses one host and one credential. A `cloud.endpoint_url` that is
+not an address stops the run with `credentials_endpoint_url_invalid`. `runner.Cloud` holds the link,
+the credentials and the API URL of a run, and only `runner.OpenCloud` reads `cloud.endpoints.api`
+(`TestOnlyTheCloudOfARunReadsTheAPIURL`). In user mode and with no cloud config, the settings apply as
+before.
 
 **Cloud gate**:
 Whether the SafeDep cloud config lets vet send the data of one use case to SafeDep Cloud: on, off or

@@ -17,12 +17,9 @@ import (
 
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
 	servicev1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
-	"github.com/safedep/dry/cloud"
-	"github.com/safedep/dry/cloud/cloudtarget"
 	"github.com/safedep/dry/cloud/endpointsync"
 	"github.com/safedep/dry/environment"
 	"github.com/safedep/dry/log"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -65,9 +62,6 @@ const oldLogFile = "inventory-sync.wal"
 
 // toolName names vet in the events and in the endpointsync client.
 const toolName = "vet"
-
-// dialName names the connection of the sync.
-const dialName = "vet-endpointsync"
 
 // drainTimeout bounds the wait for SafeDep Cloud at the end of an audit.
 const drainTimeout = 30 * time.Second
@@ -112,57 +106,15 @@ type Syncer struct {
 // New returns a syncer that sends its events with client.
 func New(client Client) *Syncer { return &Syncer{client: client, close: client.Close} }
 
-// API is the SafeDep Cloud API of the sync.
-type API struct {
-	// URL is cloud.endpoints.api.
-	URL string
-	// Target is the tenant and the API address that the cloud config gives
-	// the login (credentials.Link.Target).
-	Target cloudtarget.Target
-}
-
-// managed reports whether the shared managed file sets the API address
-// with cloud.endpoint_url. vet then sends there, and not to URL
-// (decision D23).
-func (a API) managed() bool {
-	return a.Target.DataPlaneAddrSource == cloudtarget.SourceManagedFile
-}
-
-// logURL is the API part of the name of the log. An address with the
-// default port gives the URL of the default config, so a shared managed
-// file that names the default API keeps the log of an older vet.
-func (a API) logURL() string {
-	if !a.managed() {
-		return a.URL
-	}
-	return "https://" + strings.TrimSuffix(a.Target.DataPlaneAddr, ":443")
-}
-
-// dial connects to the API of the sync.
-func (a API) dial(creds *credentials.Result) (*grpc.ClientConn, func() error, error) {
-	if a.managed() {
-		c, err := cloud.NewDataPlaneClientWithOptions(dialName, creds.Credentials, cloud.WithDataPlaneAddr(a.Target.DataPlaneAddr))
-		if err != nil {
-			return nil, nil, err
-		}
-		return c.Connection(), c.Close, nil
-	}
-	ep, err := grpcdial.Cloud(a.URL, creds)
+// Open connects to the SafeDep Cloud API at apiURL with the credentials of
+// the run and opens the event log in stateDir. env is the environment that
+// the run detected once. It gives the endpoint id of a CI job or a
+// Kubernetes workload.
+func Open(o Options, apiURL string, creds *credentials.Result, env *environment.Environment, stateDir, version string) (*Syncer, error) {
+	ep, err := grpcdial.Cloud(apiURL, creds)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	conn, err := grpcdial.Dial(dialName, ep)
-	if err != nil {
-		return nil, nil, err
-	}
-	return conn, conn.Close, nil
-}
-
-// Open connects to the SafeDep Cloud API with the credentials of the run
-// and opens the event log in stateDir. env is the environment that the run
-// detected once. It gives the endpoint id of a CI job or a Kubernetes
-// workload.
-func Open(o Options, api API, creds *credentials.Result, env *environment.Environment, stateDir, version string) (*Syncer, error) {
 	endpointID, ownLog, err := endpointIDOf(o, creds, env)
 	if err != nil {
 		return nil, err
@@ -176,7 +128,7 @@ func Open(o Options, api API, creds *credentials.Result, env *environment.Enviro
 	if err := os.Remove(filepath.Join(stateDir, oldLogFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Warnf("inventory sync: remove %s: %v", oldLogFile, err)
 	}
-	conn, closeConn, err := api.dial(creds)
+	conn, err := grpcdial.Dial("vet-endpointsync", ep)
 	if err != nil {
 		return nil, err
 	}
@@ -184,16 +136,16 @@ func Open(o Options, api API, creds *credentials.Result, env *environment.Enviro
 	if ownLog {
 		endpointMachineID = id.GetMachineId()
 	}
-	logPath := filepath.Join(stateDir, LogFile(api.logURL(), creds.TenantDomain(), endpointMachineID))
+	logPath := filepath.Join(stateDir, LogFile(apiURL, creds.TenantDomain(), endpointMachineID))
 	if err := privateFile(logPath); err != nil {
-		return nil, errors.Join(fmt.Errorf("vet could not open the inventory sync log: %w", err), closeConn())
+		return nil, errors.Join(fmt.Errorf("vet could not open the inventory sync log: %w", err), conn.Close())
 	}
 	client, err := endpointsync.NewSyncClient(toolName, version, endpointsync.NewGrpcTransport(conn), resolved{id},
 		endpointsync.WithWALPath(logPath))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("vet could not open the inventory sync log: %w", err), closeConn())
+		return nil, errors.Join(fmt.Errorf("vet could not open the inventory sync log: %w", err), conn.Close())
 	}
-	return &Syncer{client: client, close: func() error { return errors.Join(client.Close(), closeConn()) }}, nil
+	return &Syncer{client: client, close: func() error { return errors.Join(client.Close(), conn.Close()) }}, nil
 }
 
 // endpointIDOf returns the endpoint id of the sync, and whether the id
