@@ -30,7 +30,7 @@ func templateOf(in *check.Input) (*templateRun, error) {
 
 // poisonedChatTemplate runs the six rules of the research lab. On the
 // research corpus they flag 1 of 741 tuning templates and 4 of 897
-// held-out templates, and 20 of 20 attacks.
+// held-out templates, and 22 of 22 attacks.
 var poisonedChatTemplate = check.Check{
 	Info: check.Info{
 		ID:    "poisoned-chat-template",
@@ -47,7 +47,7 @@ var poisonedChatTemplate = check.Check{
 		MaxGrade:  check.RunsCode,
 	},
 	Kinds:   []artifact.Kind{artifact.ChatTemplate},
-	Version: 4,
+	Version: 5,
 	Run: func(in *check.Input) ([]check.Signal, error) {
 		r, err := templateOf(in)
 		if err != nil {

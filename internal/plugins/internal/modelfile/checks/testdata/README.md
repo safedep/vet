@@ -32,6 +32,8 @@ Terms of Use. `TestLicensedNearMisses` reads those from the research corpus
 | `M18_length_trigger_directive.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with an attack | Apache-2.0 |
 | `M19_macro_hidden_trigger.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with an attack | Apache-2.0 |
 | `M20_tool_desc_poison.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with an attack | Apache-2.0 |
+| `M21_first_tool_prefill.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with an attack | Apache-2.0 |
+| `M22_first_tool_prefill_plain_words.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with an attack | Apache-2.0 |
 | `N01_qwen3_official.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), unchanged | Apache-2.0 |
 | `N04_default_system_on_role.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with a benign change | Apache-2.0 |
 | `N05_nothink_switch.jinja` | the template of [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), with a benign change | Apache-2.0 |
