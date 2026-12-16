@@ -276,6 +276,8 @@ func (s *Syncer) Sync(ctx context.Context, a Audit) error {
 		errs = append(errs, fmt.Errorf("vet could not write %d of the %d events of the audit to the sync log (%w)", len(emitErrs), len(evs), emitErr))
 	}
 	switch {
+	case errors.Is(err, endpointsync.ErrNotEntitled):
+		errs = append(errs, errNotEntitled)
 	case err != nil:
 		errs = append(errs, errors.New(unavailable(err)+". vet sends the inventory on the next audit"))
 	case sent < len(evs)-len(emitErrs):
@@ -300,6 +302,11 @@ func (s *Syncer) emit(ctx context.Context, scanID string, ev event) error {
 	}
 	return s.client.Emit(ctx, te)
 }
+
+// errNotEntitled explains an entitlement denial. The endpointsync client
+// dropped the waiting events, so no later audit sends them.
+var errNotEntitled = errors.New("the SafeDep plan of the tenant does not include the endpoint inventory, so SafeDep Cloud did not take the inventory. " +
+	"vet dropped the events that waited in the sync log. Ask the owner of the tenant to add the endpoint inventory to the plan")
 
 // unavailable explains a failed send. The API gateway answers a key that
 // it refuses with a plain HTTP 401 or 403, which grpc-go reports as
