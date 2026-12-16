@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,9 +44,9 @@ func manifest(id, path string, kind model.ManifestKind, extractor string) *model
 }
 
 // entry gives one package in each manifest, with the same fields in each.
-func entry(id model.PackageVersion, p model.Package, manifestIDs ...string) *report.PackageEntry {
+func entry(id model.PackageVersion, p model.Package, manifestIDs ...string) Package {
 	p.ID = id
-	return &report.PackageEntry{PURL: id.PURL(), ManifestIDs: manifestIDs, Package: p}
+	return PackageOf(&report.PackageEntry{PURL: id.PURL(), ManifestIDs: manifestIDs, Package: p})
 }
 
 func TestLocationOf(t *testing.T) {
@@ -141,50 +142,50 @@ func TestVersions(t *testing.T) {
 	cases := []struct {
 		name      string
 		manifests []*model.Manifest
-		packages  []*report.PackageEntry
+		packages  []Package
 		want      int
 		locations int
 	}{
 		{
 			name:      "one version in the homes of two users gives one version with both locations",
 			manifests: []*model.Manifest{lock, dev, global},
-			packages:  []*report.PackageEntry{entry(leftPad, model.Package{Direct: true}, "lock", "dev", "global")},
+			packages:  []Package{entry(leftPad, model.Package{Direct: true}, "lock", "dev", "global")},
 			want:      1, locations: 3,
 		},
 		{
 			name:      "a version that only an extension manifest holds gives none",
 			manifests: []*model.Manifest{ext},
-			packages:  []*report.PackageEntry{entry(pkg(t, model.EcosystemVSCode, "ms-python.python", "2023.20.0"), model.Package{Direct: true}, "ext")},
+			packages:  []Package{entry(pkg(t, model.EcosystemVSCode, "ms-python.python", "2023.20.0"), model.Package{Direct: true}, "ext")},
 		},
 		{
 			name:      "a package with no version gives none",
 			manifests: []*model.Manifest{lock},
-			packages:  []*report.PackageEntry{entry(pkg(t, model.EcosystemNpm, "left-pad", ""), model.Package{}, "lock")},
+			packages:  []Package{entry(pkg(t, model.EcosystemNpm, "left-pad", ""), model.Package{}, "lock")},
 		},
 		{
 			name:      "a local package gives none",
 			manifests: []*model.Manifest{lock},
-			packages:  []*report.PackageEntry{entry(leftPad, model.Package{Local: true}, "lock")},
+			packages:  []Package{entry(leftPad, model.Package{Local: true}, "lock")},
 		},
 		{
 			name:      "an ecosystem whose names vet keeps on the machine gives none",
 			manifests: []*model.Manifest{lock},
-			packages:  []*report.PackageEntry{entry(pkg(t, model.EcosystemHuggingFace, "acme/model", "1"), model.Package{}, "lock")},
+			packages:  []Package{entry(pkg(t, model.EcosystemHuggingFace, "acme/model", "1"), model.Package{}, "lock")},
 		},
 		{
 			name:      "a version longer than SafeDep Cloud records gives none",
 			manifests: []*model.Manifest{lock},
-			packages:  []*report.PackageEntry{entry(pkg(t, model.EcosystemNpm, "left-pad", "1.0.0-"+strings.Repeat("a", 100)), model.Package{}, "lock")},
+			packages:  []Package{entry(pkg(t, model.EcosystemNpm, "left-pad", "1.0.0-"+strings.Repeat("a", 100)), model.Package{}, "lock")},
 		},
 		{
 			name:      "a manifest that the audit does not hold gives no location",
 			manifests: []*model.Manifest{},
-			packages:  []*report.PackageEntry{entry(leftPad, model.Package{}, "lock")},
+			packages:  []Package{entry(leftPad, model.Package{}, "lock")},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := versions(Audit{Manifests: tc.manifests, Packages: tc.packages, Root: root, Homes: homes})
+			got, _ := versions(Audit{Manifests: tc.manifests, Packages: tc.packages, Root: root, Homes: homes})
 			require.Len(t, got, tc.want)
 			if tc.want == 0 {
 				return
@@ -200,9 +201,9 @@ func TestVersions(t *testing.T) {
 // PackageKey, which holds the rule version.
 func TestVersionsKeyByTheWire(t *testing.T) {
 	id := pkg(t, model.EcosystemPyPI, "Django_Rest", "3.0")
-	got := versions(Audit{
+	got, _ := versions(Audit{
 		Manifests: []*model.Manifest{manifest("m", "srv/requirements.txt", model.ManifestKindManifest, "python/requirements")},
-		Packages:  []*report.PackageEntry{entry(id, model.Package{Direct: true}, "m")},
+		Packages:  []Package{entry(id, model.Package{Direct: true}, "m")},
 		Root:      root,
 	})
 	require.Len(t, got, 1)
@@ -305,6 +306,70 @@ func TestAccountOf(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, accountOf(tc.lookup, 1001))
+		})
+	}
+}
+
+// TestDigestIsPinned fails when the form of the digest changes. A new form
+// makes each endpoint send each version again as changed.
+func TestDigestIsPinned(t *testing.T) {
+	loc := controltowerv1pb.VetInventoryEvent_PackageDetail_Location_builder{
+		ManifestPath: "/srv/app/package-lock.json", ManifestKind: controltowerv1pb.VetInventoryEvent_PackageDetail_Location_MANIFEST_KIND_LOCKFILE,
+		Extractor: "javascript/packagelockjson", Scope: controltowerv1pb.InventoryScope_INVENTORY_SCOPE_PROJECT, User: "alice",
+		Relation:        controltowerv1pb.VetInventoryEvent_PackageDetail_Location_RELATION_DIRECT,
+		DependencyGroup: controltowerv1pb.VetInventoryEvent_PackageDetail_Location_DEPENDENCY_GROUP_PRODUCTION,
+	}.Build()
+	assert.Equal(t, "a0ce4caf19bb199853155a1449451d4eca5e886781d6191d1cb888316df586ae", digest([]*location{loc}))
+}
+
+// TestPlanSeesEachLocation guards the digest against a cut at the 100
+// locations of the event: a change past them is still a change.
+func TestPlanSeesEachLocation(t *testing.T) {
+	var locs []*location
+	for i := range 101 {
+		locs = append(locs, locationOf(manifest("m", fmt.Sprintf("srv/app%03d/package-lock.json", i), model.ManifestKindLockfile, "javascript/packagelockjson"),
+			&model.Package{}, root, nil))
+	}
+	id := state.SentVersion{Ecosystem: "ECOSYSTEM_NPM", Name: "a", Version: "1"}
+	now := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	sent := map[state.SentVersion]state.Sent{id: {Digest: digest(locs), SentAt: now}}
+	moved := slices.Clone(locs)
+	moved[100] = locationOf(manifest("m", "srv/other/package-lock.json", model.ManifestKindLockfile, "javascript/packagelockjson"), &model.Package{}, root, nil)
+
+	got := plan([]version{{id: id, locations: moved}}, sent, "m-1", now)
+	require.Len(t, got, 1)
+	assert.Equal(t, reasonChanged, got[0].reason)
+}
+
+// TestVersionsSkipsWhatSafeDepCloudRefuses guards the batch: SafeDep Cloud
+// refuses a whole batch for a name or a version that its store cannot
+// hold, such as a NUL from the lockfile of a cloned repository.
+func TestVersionsSkipsWhatSafeDepCloudRefuses(t *testing.T) {
+	lock := manifest("lock", "srv/package-lock.json", model.ManifestKindLockfile, "javascript/packagelockjson")
+	cases := []struct {
+		name, pkg, version string
+		refused            bool
+	}{
+		{name: "a plain name", pkg: "left-pad", version: "1.3.0"},
+		{name: "a NUL in the name", pkg: "left\x00pad", version: "1.3.0", refused: true},
+		{name: "a line feed in the name", pkg: "left\npad", version: "1.3.0", refused: true},
+		{name: "a DEL in the name", pkg: "left\x7fpad", version: "1.3.0", refused: true},
+		{name: "a tab in the version", pkg: "left-pad", version: "1.3.0\t", refused: true},
+		{name: "a NUL in the version", pkg: "left-pad", version: "1\x003", refused: true},
+		{name: "a long version", pkg: "left-pad", version: "1.0.0-" + strings.Repeat("a", 100), refused: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			id, err := model.NewPackageVersion(model.EcosystemNpm, tc.pkg, tc.version)
+			require.NoError(t, err)
+			got, refused := versions(Audit{Manifests: []*model.Manifest{lock}, Packages: []Package{entry(id, model.Package{}, "lock")}, Root: root})
+			if tc.refused {
+				assert.Empty(t, got)
+				assert.Equal(t, 1, refused, "the skip warning counts the version")
+				return
+			}
+			assert.Len(t, got, 1)
+			assert.Zero(t, refused)
 		})
 	}
 }

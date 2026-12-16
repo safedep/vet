@@ -300,11 +300,35 @@ type Audit struct {
 	// Manifests and Packages are the manifests and the packages of the
 	// audit. Each package names its manifests.
 	Manifests []*model.Manifest
-	Packages  []*report.PackageEntry
+	Packages  []Package
 	// Root is the volume root of the audit, which a relative manifest path
 	// starts from. Homes are the home directories that it read.
 	Root  string
 	Homes []plugin.Home
+}
+
+// Package is what the syncer keeps of a package record: its identity and
+// how each manifest holds it, with no enrichment.
+type Package struct {
+	ID    model.PackageVersion
+	Local bool
+	Uses  []PackageUse
+}
+
+// PackageUse is how one manifest holds a package.
+type PackageUse struct {
+	ManifestID  string
+	Direct, Dev bool
+}
+
+// PackageOf returns what the syncer keeps of a package record.
+func PackageOf(e *report.PackageEntry) Package {
+	p := Package{ID: e.ID, Local: e.Local, Uses: make([]PackageUse, 0, len(e.ManifestIDs))}
+	for _, id := range e.ManifestIDs {
+		in := e.In(id)
+		p.Uses = append(p.Uses, PackageUse{ManifestID: id, Direct: in.Direct, Dev: in.Dev})
+	}
+	return p
 }
 
 // Add adds a record of the scan to the audit.
@@ -315,7 +339,7 @@ func (a *Audit) Add(rec *report.Record) {
 	case rec.Manifest != nil:
 		a.Manifests = append(a.Manifests, rec.Manifest)
 	case rec.Package != nil:
-		a.Packages = append(a.Packages, rec.Package)
+		a.Packages = append(a.Packages, PackageOf(rec.Package))
 	}
 }
 
@@ -323,10 +347,14 @@ func (a *Audit) Add(rec *report.Record) {
 // log gets the item events, the summary and then the package sightings.
 // After an error of the send, the events wait in the log for the next run.
 func (s *Syncer) Sync(ctx context.Context, a Audit) error {
-	found := versions(a)
-	w := &writer{s: s, scanID: a.ScanID}
-	for _, ev := range events(a, len(found)) {
-		w.write(ctx, ev, nil)
+	found, refused := versions(a)
+	w := &writer{s: s, scanID: a.ScanID, invalid: refused}
+	items := events(a, len(found))
+	for i, ev := range items {
+		if _, err := w.write(ctx, ev, nil); err != nil {
+			w.failed += len(items) - i - 1
+			break
+		}
 	}
 	w.sightings(ctx, plan(found, s.loadSent(ctx), s.endpoint, s.now()))
 	if w.invalid > 0 {
@@ -339,13 +367,17 @@ func (s *Syncer) Sync(ctx context.Context, a Audit) error {
 	sent, err := s.client.Sync(drain)
 	s.waiting = 0
 	var errs []error
-	if emitErr := errors.Join(w.errs...); emitErr != nil {
-		errs = append(errs, fmt.Errorf("vet could not write %d of the %d events of the audit to the sync log (%w)", len(w.errs), w.written+len(w.errs), emitErr))
+	if w.failed > 0 {
+		errs = append(errs, fmt.Errorf("vet could not write %d of the %d events of the audit to the sync log (%w)", w.failed, w.written+w.failed, w.firstErr))
 	}
 	switch {
-	case err != nil && s.ephemeral && drain.Err() != nil && ctx.Err() == nil:
-		errs = append(errs, fmt.Errorf("vet did not send %d of the %d events of the audit to SafeDep Cloud in %s. The state directory of this run is temporary, so vet does not send them later",
-			max(w.written-sent, 0), w.written, s.drain))
+	case err != nil && s.ephemeral && ctx.Err() == nil:
+		cause := unavailable(err)
+		if errors.Is(drain.Err(), context.DeadlineExceeded) {
+			cause = "vet waited " + s.drain.String() + " for SafeDep Cloud"
+		}
+		errs = append(errs, fmt.Errorf("vet did not send %d of the %d events of the audit to SafeDep Cloud. %s. The state directory of this run is temporary, so vet does not send them later",
+			max(w.written-sent, 0), w.written, cause))
 	case err != nil && sent > 0 && errors.Is(drain.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
 		s.waiting = max(w.written-sent, 0)
 	case err != nil:
@@ -384,15 +416,19 @@ type writer struct {
 	scanID  string
 	written int
 	invalid int
-	errs    []error
+	// failed counts the events that vet did not write after an error of
+	// the log, and firstErr is the first such error.
+	failed   int
+	firstErr error
 }
 
-// write writes one event. It reports whether the log took the event.
-func (w *writer) write(ctx context.Context, ev event, sg *sighting) bool {
+// write writes one event. It reports whether the log took the event, and
+// the error of the log.
+func (w *writer) write(ctx context.Context, ev event, sg *sighting) (bool, error) {
 	te, err := w.s.client.NewEvent()
 	if err != nil {
-		w.errs = append(w.errs, err)
-		return false
+		w.fail(err)
+		return false, err
 	}
 	te.SetVetEvent(ev.vet)
 	te.SetInvocationId(w.scanID)
@@ -406,19 +442,28 @@ func (w *writer) write(ctx context.Context, ev event, sg *sighting) bool {
 		if sg != nil {
 			log.Debugf("inventory sync: %s %s@%s: %v", sg.id.Ecosystem, sg.id.Name, sg.id.Version, err)
 		}
-		return false
+		return false, nil
 	}
 	if err := w.s.client.Emit(ctx, te); err != nil {
-		w.errs = append(w.errs, err)
-		return false
+		w.fail(err)
+		return false, err
 	}
 	w.written++
-	return true
+	return true, nil
+}
+
+func (w *writer) fail(err error) {
+	w.failed++
+	if w.firstErr == nil {
+		w.firstErr = err
+	}
 }
 
 // sightings writes the sightings and marks each one that the log took in
 // the sent set. vet marks them in parts, and once more after a stop of the
-// audit, so a stop sends at most markEvery sightings again.
+// audit, so a stop sends at most markEvery sightings again. An error of
+// the log, such as a full log or a full disk, stops the writes: the next
+// sightings would fail the same way.
 func (w *writer) sightings(ctx context.Context, sgs []sighting) {
 	var rows []state.SentRow
 	now := w.s.now()
@@ -427,7 +472,12 @@ func (w *writer) sightings(ctx context.Context, sgs []sighting) {
 			break
 		}
 		sg := &sgs[i]
-		if !w.write(ctx, event{vet: sightingEvent(*sg, w.s.scope)}, sg) {
+		ok, err := w.write(ctx, event{vet: sightingEvent(*sg, w.s.scope)}, sg)
+		if err != nil {
+			w.failed += len(sgs) - i - 1
+			break
+		}
+		if !ok {
 			continue
 		}
 		rows = append(rows, state.SentRow{SentVersion: sg.id, Sent: state.Sent{Digest: sg.digest, SentAt: now}})

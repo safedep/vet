@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func packageAudit(t *testing.T, lockfiles map[string][]string) inventory.Audit {
 		}
 	}
 	for _, n := range names {
-		a.Packages = append(a.Packages, entries[n])
+		a.Packages = append(a.Packages, inventory.PackageOf(entries[n]))
 	}
 	return a
 }
@@ -234,6 +235,10 @@ func TestDrain(t *testing.T) {
 		{name: "the time ends and nothing went", client: &fakeClient{wait: true}, wantErr: "next audit"},
 		{name: "a temporary state directory", client: &fakeClient{wait: true, waitSent: 1}, ephemeral: true, wantErr: "did not send 2 of the 3 events"},
 		{name: "a refused credential after a part went", client: &fakeClient{syncErr: errors.New("refused"), refused: 2}, wantErr: "refused"},
+		{
+			name: "a temporary state directory and SafeDep Cloud away", client: &fakeClient{syncErr: errors.New("connection refused"), refused: 3}, ephemeral: true,
+			wantErr: "did not send 3 of the 3 events of the audit to SafeDep Cloud. vet could not send the inventory to SafeDep Cloud (connection refused). The state directory of this run is temporary",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -243,6 +248,9 @@ func TestDrain(t *testing.T) {
 				assert.ErrorContains(t, err, tc.wantErr)
 			} else {
 				assert.NoError(t, err)
+			}
+			if tc.ephemeral {
+				assert.NotContains(t, err.Error(), "next audit", "vet removes the log of a run with a temporary state directory")
 			}
 			assert.Equal(t, tc.wantWaiting, s.Waiting())
 		})
@@ -312,4 +320,75 @@ func TestTwoSyncersOnOneStateDirectory(t *testing.T) {
 	for _, name := range []string{"a", "b", "c"} {
 		assert.Positive(t, counts[name], "each version reaches SafeDep Cloud, and two drains of one log can send copies")
 	}
+}
+
+// TestFullLogStopsTheSightings guards the diagnostic of a full log or a
+// full disk: vet stops at the first error and reports one count, not one
+// error for each sighting.
+func TestFullLogStopsTheSightings(t *testing.T) {
+	r := newSightingRun(t)
+	tries := 0
+	c := &fakeClient{packageErr: endpointsync.ErrWALFull, onPackage: func() { tries++ }}
+	err := r.syncer(c).Sync(context.Background(), packageAudit(t, map[string][]string{"srv/package-lock.json": {"a", "b", "c"}}))
+	require.Error(t, err)
+	assert.Equal(t, 1, tries, "vet stops at the first error of the log")
+	assert.Contains(t, err.Error(), "could not write 3 of the 5 events")
+	assert.Equal(t, 1, strings.Count(err.Error(), endpointsync.ErrWALFull.Error()), "the message holds the error once")
+}
+
+// TestFailedMark guards the inventory when vet cannot write the sent set:
+// the audit still sends, and the next audit sends each version again.
+func TestFailedMark(t *testing.T) {
+	r := newSightingRun(t)
+	require.NoError(t, r.set.Close())
+	a := packageAudit(t, map[string][]string{"srv/package-lock.json": {"left-pad"}})
+	assert.Equal(t, map[string]string{"left-pad": "REASON_NEW"}, r.sync(a))
+	assert.Equal(t, map[string]string{"left-pad": "REASON_NEW"}, r.sync(a), "nothing marked the version")
+}
+
+// TestMarkInParts guards a stop of a large first audit: vet marks the
+// sightings in the sent set each 500 writes, before the end of the audit.
+func TestMarkInParts(t *testing.T) {
+	r := newSightingRun(t)
+	var names []string
+	for i := range 501 {
+		names = append(names, fmt.Sprintf("p%03d", i))
+	}
+	marked := -1
+	n := 0
+	c := &fakeClient{onPackage: func() {
+		n++
+		if n == 501 {
+			sent, err := r.set.Load(context.Background(), "m-1", "alice")
+			require.NoError(t, err)
+			marked = len(sent)
+		}
+	}}
+	require.NoError(t, r.syncer(c).Sync(context.Background(), packageAudit(t, map[string][]string{"srv/package-lock.json": names})))
+	assert.Equal(t, 500, marked, "the first 500 sightings are marked before the last write")
+}
+
+// TestSyncPrunesTheSentSet guards the 35 days that SafeDep Cloud holds a
+// version: a version that no audit sends for longer leaves the sent set,
+// and a later find sends it as new.
+func TestSyncPrunesTheSentSet(t *testing.T) {
+	r := newSightingRun(t)
+	start := r.now
+	r.sync(packageAudit(t, map[string][]string{"srv/package-lock.json": {"left-pad", "chalk"}}))
+	only := packageAudit(t, map[string][]string{"srv/package-lock.json": {"chalk"}})
+	held := func() bool {
+		sent, err := r.set.Load(context.Background(), "m-1", "alice")
+		require.NoError(t, err)
+		_, ok := sent[state.SentVersion{Ecosystem: "ECOSYSTEM_NPM", Name: "left-pad", Version: "1.0.0"}]
+		return ok
+	}
+
+	r.now = start.Add(35 * 24 * time.Hour)
+	r.sync(only)
+	assert.True(t, held(), "a row of exactly 35 days stays")
+
+	r.now = start.Add(35*24*time.Hour + time.Minute)
+	r.sync(only)
+	assert.False(t, held(), "a row of more than 35 days goes")
+	assert.Equal(t, map[string]string{"left-pad": "REASON_NEW"}, r.sync(packageAudit(t, map[string][]string{"srv/package-lock.json": {"left-pad", "chalk"}})))
 }

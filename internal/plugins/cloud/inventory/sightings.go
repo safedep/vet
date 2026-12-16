@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
@@ -72,33 +73,39 @@ type sighting struct {
 }
 
 // versions returns each package version of the audit that SafeDep Cloud
-// records as a sighting, in the order of its wire identity. A version
-// with no location gives none: an extension stays an inventory item, and
-// a workflow has no location kind.
-func versions(a Audit) []version {
+// records as a sighting, in the order of its wire identity, and the number
+// of versions that SafeDep Cloud refuses. A version with no location gives
+// none: an extension stays an inventory item, and a workflow has no
+// location kind.
+func versions(a Audit) ([]version, int) {
 	manifests := make(map[string]*model.Manifest, len(a.Manifests))
 	for _, m := range a.Manifests {
 		manifests[m.ID] = m
 	}
 	homes := sortedHomes(a.Homes)
 	byID := map[state.SentVersion]*version{}
-	for _, e := range a.Packages {
-		if !e.Checkable() || utf8.RuneCountInString(e.ID.RawVersion()) > maxVersionChars {
+	refused := 0
+	for _, p := range a.Packages {
+		if p.Local || p.ID.RawVersion() == "" {
 			continue
 		}
-		wire, err := egress.Wire(e.ID)
+		if !recordable(p.ID) {
+			log.Debugf("inventory sync: SafeDep Cloud does not record the name or the version of %q", p.ID.PURL())
+			refused++
+			continue
+		}
+		wire, err := egress.Wire(p.ID)
 		if err != nil {
-			log.Debugf("inventory sync: %s: %v", e.PURL, err)
+			log.Debugf("inventory sync: %s: %v", p.ID.PURL(), err)
 			continue
 		}
 		var locs []*location
-		for _, id := range e.ManifestIDs {
-			m, ok := manifests[id]
+		for _, u := range p.Uses {
+			m, ok := manifests[u.ManifestID]
 			if !ok {
 				continue
 			}
-			p := e.In(id)
-			if l := locationOf(m, &p, a.Root, homes); l != nil {
+			if l := locationOf(m, &model.Package{Direct: u.Direct, Dev: u.Dev}, a.Root, homes); l != nil {
 				locs = append(locs, l)
 			}
 		}
@@ -120,7 +127,16 @@ func versions(a Audit) []version {
 		out = append(out, *v)
 	}
 	slices.SortFunc(out, func(x, y version) int { return compareIDs(x.id, y.id) })
-	return out
+	return out, refused
+}
+
+// recordable reports a name and a version that SafeDep Cloud records: a
+// version of at most maxVersionChars, and no control character, such as
+// a NUL that a lockfile of a cloned repository can hold. The store of
+// SafeDep Cloud refuses a NUL, and it would refuse the whole batch.
+func recordable(id model.PackageVersion) bool {
+	return utf8.RuneCountInString(id.RawVersion()) <= maxVersionChars &&
+		!strings.ContainsFunc(id.RawName(), unicode.IsControl) && !strings.ContainsFunc(id.RawVersion(), unicode.IsControl)
 }
 
 func compareIDs(x, y state.SentVersion) int {
@@ -208,20 +224,25 @@ func sortLocations(locs []*location) []*location {
 	return slices.CompactFunc(locs, func(x, y *location) bool { return proto.Equal(x, y) })
 }
 
-// digest returns the SHA-256 of the sorted locations.
+// digest returns the SHA-256 of the sorted locations. It hashes the
+// fields in a fixed order, each with its length, and not the proto bytes:
+// a new release of protobuf or of the contract must not change the digest
+// and send each version of each endpoint again.
 func digest(locs []*location) string {
 	h := sha256.New()
-	opts := proto.MarshalOptions{Deterministic: true}
-	for _, l := range locs {
-		b, err := opts.Marshal(l)
-		if err != nil {
-			// A location holds only strings and enums, so the marshal does
-			// not fail. The path keeps the digest stable if it does.
-			b = []byte(l.GetManifestPath())
-		}
+	field := func(s string) {
 		// hash.Hash.Write never returns an error.
-		_, _ = h.Write(binary.AppendUvarint(nil, uint64(len(b))))
-		_, _ = h.Write(b)
+		_, _ = h.Write(binary.AppendUvarint(nil, uint64(len(s))))
+		_, _ = h.Write([]byte(s))
+	}
+	for _, l := range locs {
+		field(l.GetManifestPath())
+		field(l.GetManifestKind().String())
+		field(l.GetExtractor())
+		field(l.GetScope().String())
+		field(l.GetUser())
+		field(l.GetRelation().String())
+		field(l.GetDependencyGroup().String())
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
