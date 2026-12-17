@@ -24,23 +24,22 @@ exchanges the ID token of the job for a workload credential. The vet GitHub Acti
 variables from its `tenant-id` and `api-key` inputs. See
 [the vet GitHub Action](../github-action.md#safedep-cloud).
 
-With a user cloud file, or with no cloud config, vet sends the exchange to `api.safedep.io`, also
-when `cloud.endpoints.api` names another service URL. To send it to that service, set
-`SAFEDEP_CLOUD_DATA_ADDR` to its host and port, such as `api.example.com:443`.
+Without a shared managed file, vet sends the exchange to `api.safedep.io`, even when
+`cloud.endpoints.api` points to another server. To send it to that server, set
+`SAFEDEP_CLOUD_DATA_ADDR` to its host and port, for example `api.example.com:443`.
 
-When a shared managed file links the machine, every call of a run with credentials goes to one
-address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the exchange, the
-package lookups, the inventory sync and the tenant policy fetch, in a scan and in `vet doctor`. vet
-then ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, so a run
-uses one host and one credential. A run with no credentials sends its package lookups to
-`cloud.endpoints.community` with no credential.
+If IT installed a shared managed file (`/etc/safedep/cloud.yml` on Linux), vet sends all
+authenticated calls to one address: `cloud.endpoint_url` from that file, or `api.safedep.io:443` if
+the key is not set. This covers the exchange, package lookups, the inventory sync and the tenant
+policy, in scans and in `vet doctor`. vet ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API`
+and `SAFEDEP_CLOUD_DATA_ADDR` in this case, so a run uses one host and one credential. Runs without
+credentials still send package lookups to `cloud.endpoints.community`.
 
-A `cloud.endpoint_url` that is not an `https` URL makes the file not valid. The calls then use the
-user settings. An endpoint audit warns about the file and sends no inventory. A file that loads but
-whose `cloud.endpoint_url` has no host stops a scan with exit code 2 and the code
-`credentials_endpoint_url_invalid`. The error names the file and the key. `vet doctor` shows it as a
-failed check and exits 1.
-See [vet endpoint audit](endpoint-audit.md).
+If `cloud.endpoint_url` is not an `https` URL, the managed file is invalid. vet then uses the user
+settings, and `vet endpoint audit` warns about the file and sends no inventory. If the URL has no
+host, a scan stops with exit code 2 and the error `credentials_endpoint_url_invalid`, which names the
+file and the key. `vet doctor` reports it as a failed check and exits with 1. See
+[vet endpoint audit](endpoint-audit.md).
 
 vet prints no secret. The table shows the last 4 characters of the API key. The JSON output shows no
 part of it.
@@ -63,5 +62,5 @@ vet --profile work auth status -o json
 | Code | Meaning |
 | --- | --- |
 | 0 | vet showed the credentials, or that there are none. |
-| 2 | The credentials are half set, the user cloud file or the plaintext key file is not valid, the `cloud.endpoint_url` of a loaded shared managed file has no host, or a flag is not valid. |
+| 2 | Only part of the credentials is set, the user cloud file or the plaintext key file is invalid, `cloud.endpoint_url` in the shared managed file has no host, or a flag is invalid. |
 | 3 | vet could not read the keychain. |

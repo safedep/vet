@@ -696,40 +696,37 @@ _Avoid_: credential store, keyring, login file
 **User cloud file**:
 The file that the SafeDep tools of one user share: `safedep/cloud.yml` in the user config directory
 (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on Windows). vet reads
-its `cloud.key_storage`, and through dry its `cloud.endpoint_id`, its `cloud.tenant` and the keys of
-the cloud gate. vet never writes it. `cloud.UserCloudFilePath`
+its `cloud.key_storage`. Through dry, it also reads `cloud.endpoint_id`, `cloud.tenant` and the
+cloud gate keys. vet never writes it. `cloud.UserCloudFilePath`
 in dry gives the path. A file that vet cannot read, or an unknown `key_storage`, is the error
 `credentials_user_cloud_file_invalid`, which names the path and quotes no line of the file.
 `cloud.keychain_file` skips it.
 _Avoid_: cloud config, CLI config
 
 **SafeDep cloud config**:
-The `cloud.yml` of the machine that every SafeDep tool reads through `dry/cloud/managed`: the
-**shared managed file** that IT installs (`/etc/safedep/cloud.yml` on Linux), else the user cloud
-file. It is not the vet managed config. `credentials.Link` holds one snapshot of it for each run.
-The file wins over the login: `Link.Target` gives the tenant and the SafeDep API address that dry
-decides, and a file of another tenant is a tenant mismatch.
+The `cloud.yml` that every SafeDep tool reads through `dry/cloud/managed`. It is the **shared managed
+file** that IT installs (`/etc/safedep/cloud.yml` on Linux) if one exists, and the user cloud file
+otherwise. It is not the vet managed config. `credentials.Link` loads it once for each run. Its
+`cloud.tenant` takes priority over the login. `Link.Target` returns the tenant and the API address
+that dry picks. A different tenant in the file is a tenant mismatch.
 
 **Managed mode**:
-dry reads a valid shared managed file. Every call of a run with credentials then goes to one
-address: the `cloud.endpoint_url` of the file, else `api.safedep.io:443`. That is the workload
-identity exchange (`Link.Resolve`), the package lookups and the inventory sync (`Link.APIURL`), and
-the tenant policy fetch. vet ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and
-`SAFEDEP_CLOUD_DATA_ADDR`, so a run uses one host and one credential. A run with no credentials
-sends its package lookups to `cloud.endpoints.community`. dry refuses a `cloud.endpoint_url` that is
-not an `https` URL when it loads the file. The calls then use the user settings, and the inventory
-gate warns and turns the sync off. A file that loads but whose `cloud.endpoint_url` has no host
-stops the run with `credentials_endpoint_url_invalid`.
-`runner.Cloud` holds the link,
-the credentials and the API URL of a run, and only `runner.OpenCloud` reads `cloud.endpoints.api`
-(`TestOnlyTheCloudOfARunReadsTheAPIURL`). In user mode and with no cloud config, the settings apply as
-before.
+dry loaded a valid shared managed file. vet then sends all authenticated calls to one address:
+`cloud.endpoint_url` from the file, or `api.safedep.io:443` if it is not set. This covers the
+workload identity exchange (`Link.Resolve`), package lookups and the inventory sync (`Link.APIURL`),
+and the tenant policy. vet ignores `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and
+`SAFEDEP_CLOUD_DATA_ADDR`, so a run uses one host and one credential. Runs without credentials still
+send package lookups to `cloud.endpoints.community`. dry rejects a file whose `cloud.endpoint_url` is
+not an `https` URL. vet then uses the user settings, and the inventory sync warns and stays off. If
+the URL has no host, the run stops with `credentials_endpoint_url_invalid`. `runner.Cloud` holds the
+link, the credentials and the API URL of a run. Only `runner.OpenCloud` reads `cloud.endpoints.api`
+(`TestOnlyTheCloudOfARunReadsTheAPIURL`). Without managed mode, the settings work as before.
 
 **Cloud gate**:
-Whether the SafeDep cloud config lets vet send the data of one use case to SafeDep Cloud: on, off or
-no config. `cloud.enabled`, `tools.vet.cloud` and `use_cases.<id>.enabled` turn it off.
-`credentials.Link.Gate`, which wraps `managed.Snapshot.Gate`. With no config, the vet config decides.
-Today only the inventory sync reads it.
+Whether the SafeDep cloud config lets vet send the data of one use case to SafeDep Cloud. The value is
+on, off or no config. `cloud.enabled`, `tools.vet.cloud` and `use_cases.<id>.enabled` can turn it
+off. With no config, the vet config decides. Only the inventory sync uses it today.
+`credentials.Link.Gate`, which wraps `managed.Snapshot.Gate`.
 _Avoid_: cloud switch, kill switch
 
 ## Endpoint
@@ -763,8 +760,8 @@ _Avoid_: asset, tool (as a type name), AI tool (as a type; the report kind is `a
 **Inventory sync**:
 The `cloud-inventory` plugin sends the inventory items of an audit to SafeDep Cloud as
 `VetInventoryEvent` messages, with the `dry/cloud/endpointsync` client. It runs when the run has
-credentials and the cloud gate is not off. The client keeps the events in an `inventory-sync-<key>.db` log in the state directory
-until SafeDep Cloud confirms them. Each API URL and tenant has its own log, so a switch of the tenant
+credentials and the cloud gate is not off. The client keeps the events in an
+`inventory-sync-<key>.db` log in the state directory until SafeDep Cloud confirms them. Each API URL and tenant has its own log, so a switch of the tenant
 does not send the events of one tenant to another. Under a workload credential, each endpoint also has
 its own log. `internal/plugins/cloud/inventory`.
 
@@ -787,8 +784,8 @@ Each package version that the inventory sync wrote to its log for one endpoint a
 with the digest of its locations and the time of the write. vet marks a version at the write to the
 log, not when SafeDep Cloud confirms it. The key is the identity on the wire (ecosystem, raw name and
 raw version), not `model.PackageKey`, so a new identity rule keeps the rows. A row goes after 35 days
-with no send. An entitlement denial clears each row of the endpoint, because the client then drops
-the events that wait in the log. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
+with no send. When SafeDep Cloud refuses the sync because of the plan, vet deletes all rows of the
+endpoint, because the client also deletes the events that wait in the log. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
 
 **Install evidence**:
 What shows that a coding agent is on an endpoint, other than its config. A config file can stay
