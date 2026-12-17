@@ -23,6 +23,7 @@ func Commands() map[string]func(ts *testscript.TestScript, neg bool, args []stri
 		"jsonq":       cmdJSONQ,
 		"reportcheck": cmdReportCheck,
 		"stub":        cmdStub,
+		"tlsstub":     cmdTLSStub,
 		"sleep":       cmdSleep,
 		"schemacheck": cmdSchemaCheck,
 		"mode":        cmdMode,

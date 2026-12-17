@@ -1010,7 +1010,13 @@
   title: "endpoint audit: inventory sync to SafeDep Cloud"
   category: endpoint
   tier: P1
-  guarantee: "With credentials, vet endpoint audit sends its inventory to SafeDep Cloud, with the user of each item and the names, not the values, of MCP server variables. Without credentials it prints one hint and sends nothing. When SafeDep Cloud is down, the audit completes with inventory_sync_unavailable, and the next audit sends the events that wait in the log. plugins.cloud-inventory.enabled false turns the sync off."
+  guarantee: "With no SafeDep cloud config and with credentials, vet endpoint audit sends its inventory to SafeDep Cloud, with the user of each item and the names, not the values, of MCP server variables. Without credentials it prints one hint and sends nothing. When SafeDep Cloud is down, the audit completes with inventory_sync_unavailable, and the next audit sends the events that wait in the log. plugins.cloud-inventory.enabled false turns the sync off."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/not-entitled
+  title: "inventory sync: a plan without the endpoint inventory"
+  category: endpoint
+  tier: P1
+  guarantee: "When the SafeDep plan of the tenant does not include the endpoint inventory, vet endpoint audit completes with inventory_sync_unavailable that names the plan, and vet drops the events that wait in the log. After the owner adds the endpoint inventory to the plan, the next audit sends each package version again as new."
   labels: [endpoint, cloud, stub]
 - id: endpoint/inventory-sync/workload-identity
   title: "inventory sync: workload identity endpoint"
@@ -1029,6 +1035,36 @@
   category: endpoint
   tier: P1
   guarantee: "vet endpoint audit sends the inventory with the key of the keychain profile. With cloud.key_storage: file in the user cloud file, vet reads the key from the shared plaintext key file and prints no part of it. A key file that does not parse exits 2 with credentials_key_file_invalid. With key_storage: keychain and no OS keychain, vet never reads the plaintext file. A user cloud file that vet cannot read exits 2 with credentials_user_cloud_file_invalid and names the file."
+  labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/cloud-config-off
+  title: "inventory sync: the cloud config turns vet off"
+  category: endpoint
+  tier: P1
+  guarantee: "A user cloud file with a tenant and cloud.enabled: false, or with tools.vet.cloud: false, turns the inventory sync off, also with plugins.cloud-inventory.enabled: true. vet endpoint audit completes, still looks up the packages, sends no inventory event, and prints one line that names the file and the key."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/use-case-off
+  title: "inventory sync: the inventory use case is off"
+  category: endpoint
+  tier: P1
+  guarantee: "use_cases.inventory.enabled: false in the cloud config turns the inventory sync off. vet endpoint audit completes, still looks up the packages, sends no inventory event, and prints one line that names the file and the key."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/tenant-mismatch
+  title: "inventory sync: the cloud config names another tenant"
+  category: endpoint
+  tier: P1
+  guarantee: "When the user cloud file names another tenant than the login, vet endpoint audit completes and prints its report, sends no inventory event, and prints one warning that names the file, the tenant of the file and the tenant of the login. A login for the tenant of the file sends the inventory to that tenant. With no login, vet prints the hint of an anonymous run."
+  labels: [endpoint, cloud, stub, credentials]
+- id: endpoint/inventory-sync/user-mode-api
+  title: "inventory sync: cloud.endpoints.api in user mode"
+  category: endpoint
+  tier: P1
+  guarantee: "With a user cloud file that names the tenant of the login, cloud.endpoints.api sets the SafeDep API of the package lookups and of the inventory sync, as with no cloud config. Only the shared managed file overrides the key."
+  labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/managed-file
+  title: "inventory sync: the shared managed file"
+  category: endpoint
+  tier: P1
+  guarantee: "The shared managed file (/etc/safedep/cloud.yml) turns the inventory sync off with the same keys as the user cloud file, and sets the tenant of the sync. Every call of a run with credentials (the workload identity exchange, the package lookups and the inventory sync) goes to its cloud.endpoint_url, else to api.safedep.io, and cloud.endpoints.api and SAFEDEP_CLOUD_DATA_ADDR do not apply. A run with no credentials sends its package lookups to cloud.endpoints.community. A cloud.endpoint_url that is not an https URL makes the file not valid. The calls then use the user settings, and an endpoint audit warns and sends no inventory. A file that loads but whose cloud.endpoint_url has no host stops the run with credentials_endpoint_url_invalid. The script reads a fake file through the test seam of dry and covers the workload identity exchange, the package lookups, the inventory sync and an http cloud.endpoint_url, on Linux only. The unit tests of internal/credentials, internal/runner and internal/cmd/doctor cover the other cases."
   labels: [endpoint, cloud, stub, credentials]
 - id: endpoint/sightings/first-run
   title: "package sightings: the first audit"

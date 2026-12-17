@@ -167,7 +167,9 @@ AI tools, MCP servers, skills and extensions, their config paths, and the user n
 directory. On macOS and Linux, vet also sends the uid of each home directory. An MCP server record
 holds its command, its arguments and its URL with known secrets redacted, and the names of its
 variables and headers, never their values.
-`plugins.cloud-inventory.enabled: false` turns this off.
+`plugins.cloud-inventory.enabled: false` turns this off. You can also turn it off in the SafeDep
+cloud config (`cloud.yml`) with `cloud.enabled: false`, `tools.vet.cloud: false` or
+`use_cases.inventory.enabled: false`. See [endpoint-audit.md](docs/cmd/endpoint-audit.md).
 
 ## Community
 

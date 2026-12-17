@@ -191,6 +191,43 @@ item names the user whose home directory holds it. An MCP server record holds th
 variables and headers, never their values.
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
+- The SafeDep cloud config (`cloud.yml`) can also turn the sync off. vet reads it through dry, like
+  every SafeDep tool. vet uses the shared managed file that IT installs (`/etc/safedep/cloud.yml` on
+  Linux) if there is one, and the user cloud file otherwise. Each of these keys turns the sync off,
+  even when `plugins.cloud-inventory.enabled` is `true`:
+
+  | Key | Applies to |
+  | --- | --- |
+  | `cloud.enabled: false` | All SafeDep tools. |
+  | `tools.vet.cloud: false` | vet only. |
+  | `use_cases.inventory.enabled: false` | The inventory sync of all SafeDep tools. |
+
+  In vet, these keys turn off only the inventory sync. Package lookups and the tenant policy still
+  work. vet prints one line with the file and the key, and sends no inventory. The keys also apply
+  in a user cloud file that has no `cloud.tenant`. If the cloud config is invalid, vet turns the
+  sync off and prints the error. Without a cloud config, the sync works as before. If the run makes
+  no other call to SafeDep Cloud, vet skips the workload identity exchange.
+- The tenant in the cloud config takes priority over the login. If `cloud.tenant` is not the tenant
+  that you logged in to, the audit still completes and prints its report, but vet sends no
+  inventory. vet prints one warning with the file, the tenant in the file and the tenant of the
+  login. To send the inventory, log in to the tenant in the file. Without a login, the audit prints
+  the usual hint for a run without credentials.
+- With a shared managed file, vet sends all authenticated calls to one address: `cloud.endpoint_url`
+  from the file, or `api.safedep.io:443` if the key is not set. This covers the workload identity
+  exchange, package lookups, the inventory sync and the tenant policy. vet ignores
+  `cloud.endpoints.api`, `VET_CLOUD_ENDPOINTS_API` and `SAFEDEP_CLOUD_DATA_ADDR`, even when the vet
+  managed config locks `cloud.endpoints.api`. This keeps a run on one host with one credential. Runs
+  without credentials still send package lookups to `cloud.endpoints.community`.
+- If `cloud.endpoint_url` is not an `https` URL, the managed file is invalid. The audit warns about
+  the file, sends no inventory, and uses the user settings for the other calls. If the URL has no
+  host, vet stops with exit code 2 and the error `credentials_endpoint_url_invalid`, which names the
+  file and the key.
+- Without a valid shared managed file, `cloud.endpoints.api` sets the server for package lookups and
+  the sync, and `SAFEDEP_CLOUD_DATA_ADDR` sets the server for the exchange, as before.
+- If the SafeDep plan of the tenant does not include endpoint inventory, SafeDep Cloud refuses the
+  sync. The report gets an `inventory_sync_unavailable` diagnostic that says so. vet deletes the
+  events that wait in the sync log, so that the log does not grow. vet also forgets which package
+  versions it already sent, so the first audit after the plan changes sends all of them again.
 - vet also sends each package version that the audit finds as a package sighting: the packages
   of the machine package folders, and with `--projects` the packages that `--packages` selects.
   One sighting holds the version, its places on the machine (at most 100, with the total count)

@@ -110,8 +110,9 @@ func withoutFoldersOf(list string, commands []string) string {
 var vetBinary string
 
 // Condition answers the script conditions of the harness: unix, git,
-// docker, root, live and cgo. cgo holds when the vet binary was built with
-// CGO, which code analysis needs.
+// docker, root, live, cgo, harness-version and testseam. cgo holds when the
+// vet binary was built with CGO, which code analysis needs. testseam holds
+// when it was built with TestSeamTag.
 func Condition(cond string) (bool, error) {
 	switch cond {
 	case "cgo":
@@ -130,24 +131,43 @@ func Condition(cond string) (bool, error) {
 		return os.Getenv(LiveEnv) == "1", nil
 	case "harness-version":
 		return builtWithHarnessVersion(vetBinary)
+	case "testseam":
+		return builtWithTestSeam(vetBinary)
 	}
 	return false, errUnknownCondition(cond)
 }
 
 func builtWithCGO(bin string) (bool, error) {
+	v, err := buildSetting(bin, "CGO_ENABLED")
+	return v == "1", err
+}
+
+// TestSeamTag is the build tag of dry that lets a script give vet a fake
+// shared managed file in SAFEDEP_TEST_MANAGED_DIR. The harness builds vet
+// with it. A release build never has it.
+const TestSeamTag = "safedep_testseam"
+
+func builtWithTestSeam(bin string) (bool, error) {
+	v, err := buildSetting(bin, "-tags")
+	return slices.Contains(strings.Split(v, ","), TestSeamTag), err
+}
+
+// buildSetting returns a setting of the Go build info of the binary, or
+// "" when the binary has no such setting.
+func buildSetting(bin, key string) (string, error) {
 	if bin == "" {
-		return false, nil
+		return "", nil
 	}
 	info, err := buildinfo.ReadFile(bin)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	for _, s := range info.Settings {
-		if s.Key == "CGO_ENABLED" {
-			return s.Value == "1", nil
+		if s.Key == key {
+			return s.Value, nil
 		}
 	}
-	return false, nil
+	return "", nil
 }
 
 type errUnknownCondition string
@@ -173,17 +193,6 @@ const HarnessVersion = "2.0.0-alpha.20260101000000"
 const HarnessCommit = "1111111111111111111111111111111111111111"
 
 func builtWithHarnessVersion(bin string) (bool, error) {
-	if bin == "" {
-		return false, nil
-	}
-	info, err := buildinfo.ReadFile(bin)
-	if err != nil {
-		return false, err
-	}
-	for _, s := range info.Settings {
-		if s.Key == "-ldflags" {
-			return strings.Contains(s.Value, "version.version="+HarnessVersion), nil
-		}
-	}
-	return false, nil
+	v, err := buildSetting(bin, "-ldflags")
+	return strings.Contains(v, "version.version="+HarnessVersion), err
 }

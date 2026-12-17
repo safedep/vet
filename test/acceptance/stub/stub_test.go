@@ -2,6 +2,7 @@ package stub
 
 import (
 	"context"
+	"crypto/x509"
 	"io"
 	"net/http"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -36,6 +38,24 @@ func start(t *testing.T) (*Server, *grpc.ClientConn) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	return s, conn
+}
+
+func TestStartTLS(t *testing.T) {
+	s, err := StartTLS("fixtures")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Close()) })
+	assert.Equal(t, "https://"+s.Addr(), s.URL())
+	roots := x509.NewCertPool()
+	require.True(t, roots.AppendCertsFromPEM(s.CertPEM()))
+	conn, err := grpc.NewClient(s.Addr(), grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(roots, "")))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+
+	res, err := insightsv2grpc.NewInsightServiceClient(conn).GetPackageVersionInsight(context.Background(),
+		&insightsv2.GetPackageVersionInsightRequest{PackageVersion: npm("lodash", "4.17.21")})
+	require.NoError(t, err)
+	assert.Equal(t, "lodash", res.GetPackageVersion().GetPackage().GetName())
+	assert.Equal(t, 1, s.Calls(Insights))
 }
 
 func npm(name, version string) *packagev1.PackageVersion {

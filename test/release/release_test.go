@@ -196,6 +196,28 @@ func TestNoWorkflowWritesTheLatestImage(t *testing.T) {
 	}
 }
 
+// TestReleaseBuildHasNoTestSeam keeps the test seam of dry out of a release
+// binary. With the tag, vet reads the shared managed file from a folder
+// that an environment variable names. Only the acceptance suite builds vet
+// with the tag.
+func TestReleaseBuildHasNoTestSeam(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(root, ".github/scripts/*"))
+	require.NoError(t, err)
+	for _, name := range []string{".goreleaser.yaml", "Dockerfile", "Makefile"} {
+		files = append(files, filepath.Join(root, name))
+	}
+	for _, wf := range workflows(t) {
+		if filepath.Base(wf) != "acceptance.yml" {
+			files = append(files, wf)
+		}
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "safedep_testseam", "%s builds vet with the test seam of dry", filepath.Base(file))
+	}
+}
+
 func TestCrossImageHasTheGoVersionOfGoMod(t *testing.T) {
 	mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	require.NoError(t, err)

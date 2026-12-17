@@ -392,3 +392,16 @@ func TestSyncPrunesTheSentSet(t *testing.T) {
 	assert.False(t, held(), "a row of more than 35 days goes")
 	assert.Equal(t, map[string]string{"left-pad": "REASON_NEW"}, r.sync(packageAudit(t, map[string][]string{"srv/package-lock.json": {"left-pad", "chalk"}})))
 }
+
+// TestSightingsAfterAnEntitlementDenial guards the sightings that a denial
+// drops from the log: the next audit that SafeDep Cloud takes sends them
+// again, and does not wait for their baseline day.
+func TestSightingsAfterAnEntitlementDenial(t *testing.T) {
+	r := newSightingRun(t)
+	a := packageAudit(t, map[string][]string{"srv/package-lock.json": {"left-pad", "chalk"}})
+
+	err := r.syncer(&fakeClient{syncErr: fmt.Errorf("sync: %w", endpointsync.ErrNotEntitled)}).Sync(context.Background(), a)
+	require.Error(t, err)
+
+	assert.Equal(t, map[string]string{"left-pad": "REASON_NEW", "chalk": "REASON_NEW"}, r.sync(a))
+}

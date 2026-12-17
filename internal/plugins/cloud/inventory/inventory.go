@@ -391,6 +391,9 @@ func (s *Syncer) Sync(ctx context.Context, a Audit) error {
 		errs = append(errs, fmt.Errorf("vet could not write %d of the %d events of the audit to the sync log (%w)", w.failed, w.written+w.failed, w.firstErr))
 	}
 	switch {
+	case errors.Is(err, endpointsync.ErrNotEntitled):
+		s.forget(context.WithoutCancel(ctx))
+		errs = append(errs, errNotEntitled)
 	case err != nil && s.ephemeral && ctx.Err() == nil:
 		cause := unavailable(err)
 		if errors.Is(drain.Err(), context.DeadlineExceeded) {
@@ -410,6 +413,19 @@ func (s *Syncer) Sync(ctx context.Context, a Audit) error {
 			w.written-sent, w.written))
 	}
 	return errors.Join(errs...)
+}
+
+// forget clears the sent set of the endpoint after the client dropped the
+// waiting events, so the next audit that SafeDep Cloud takes sends each
+// version again. The log holds the events of each audit scope, so vet
+// clears each scope.
+func (s *Syncer) forget(ctx context.Context) {
+	if s.sent == nil {
+		return
+	}
+	if err := s.sent.Forget(ctx, s.endpoint); err != nil {
+		log.Warnf("inventory sync: %v. vet sends some package versions again only on their baseline day", err)
+	}
 }
 
 // loadSent returns the sent set of the endpoint and the audit scope. A
@@ -537,6 +553,12 @@ func validate(ev *servicev1.ToolEvent) error {
 	}
 	return v.Validate(ev)
 }
+
+// errNotEntitled explains an entitlement denial. The endpointsync client
+// dropped the waiting events. vet clears the sent set, so the next audit
+// that SafeDep Cloud takes sends each package version again.
+var errNotEntitled = errors.New("the SafeDep plan of the tenant does not include the endpoint inventory, so SafeDep Cloud did not take the inventory. " +
+	"vet dropped the events that waited in the sync log. Ask the owner of the tenant to add the endpoint inventory to the plan")
 
 // unavailable explains a failed send. The API gateway answers a key that
 // it refuses with a plain HTTP 401 or 403, which grpc-go reports as

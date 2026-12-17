@@ -190,6 +190,17 @@ func TestSyncFailure(t *testing.T) {
 	}
 }
 
+// TestSyncNotEntitled guards the message of a tenant whose plan has no
+// endpoint inventory. The client dropped the events, so the message must not
+// say that the next audit sends them.
+func TestSyncNotEntitled(t *testing.T) {
+	err := inventory.New(&fakeClient{syncErr: fmt.Errorf("sync: %w", endpointsync.ErrNotEntitled)}).Sync(context.Background(), audit)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the SafeDep plan of the tenant does not include the endpoint inventory")
+	assert.NotContains(t, err.Error(), "next audit")
+	assert.NotContains(t, err.Error(), "refused the credential")
+}
+
 func TestSyncReportsRefusedEvents(t *testing.T) {
 	err := inventory.New(&fakeClient{refused: 2}).Sync(context.Background(), audit)
 	require.Error(t, err)

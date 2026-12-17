@@ -309,9 +309,10 @@ Under a workload credential, `vet endpoint audit` names the endpoint `gh:` and t
 SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoint_id` or
 `SAFEDEP_ENDPOINT_ID` then.
 
-vet sends the exchange to `api.safedep.io`, also when the config key `cloud.endpoints.api` names
-another service URL. See [vet auth status](cmd/auth-status.md) for the variable that moves the
-exchange.
+vet sends the exchange to `api.safedep.io`, even when the config key `cloud.endpoints.api` points
+to another server. On a runner with a shared managed file, the exchange goes to `cloud.endpoint_url`
+from that file. See [vet auth status](cmd/auth-status.md) for the variable that changes the exchange
+address.
 
 ## How the action picks vet
 

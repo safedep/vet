@@ -3,6 +3,7 @@
 package acceptance
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,10 +13,12 @@ import (
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
+	"github.com/safedep/dry/cloud/managed"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAcceptance(t *testing.T) {
+	requireNoSharedManagedFile(t)
 	binDir := buildVet(t)
 	srcDir, err := filepath.Abs(filepath.Join("..", ".."))
 	require.NoError(t, err)
@@ -77,6 +80,22 @@ func TestAcceptance(t *testing.T) {
 	}
 }
 
+// requireNoSharedManagedFile stops the suite on a host with a shared
+// managed file, such as /etc/safedep/cloud.yml. vet reads it in every
+// script, and the sandbox cannot hide it, so the results would not be
+// hermetic. dry counts a source whose stat fails as present, and so does
+// the check.
+func requireNoSharedManagedFile(t *testing.T) {
+	t.Helper()
+	srcs, err := managed.Sources()
+	require.NoError(t, err, "find the shared managed sources of this host")
+	for _, src := range srcs {
+		_, err := os.Lstat(src)
+		require.ErrorIs(t, err, fs.ErrNotExist,
+			"this host has the shared managed file %s. vet reads it in every script, so the suite is not hermetic. Run the suite on a host without it", src)
+	}
+}
+
 // buildVet builds the binary once, or uses VET_BIN, and returns its
 // directory for PATH.
 func buildVet(t *testing.T) string {
@@ -88,7 +107,7 @@ func buildVet(t *testing.T) string {
 			name += ".exe"
 		}
 		bin = filepath.Join(t.TempDir(), name)
-		build := exec.Command("go", "build", "-ldflags", "-X github.com/safedep/vet/v2/internal/version.version="+HarnessVersion+" -X github.com/safedep/vet/v2/internal/version.commit="+HarnessCommit, "-o", bin, "../../cmd/vet")
+		build := exec.Command("go", "build", "-tags", TestSeamTag, "-ldflags", "-X github.com/safedep/vet/v2/internal/version.version="+HarnessVersion+" -X github.com/safedep/vet/v2/internal/version.commit="+HarnessCommit, "-o", bin, "../../cmd/vet")
 		build.Stderr = os.Stderr
 		require.NoError(t, build.Run(), "build vet for the acceptance run")
 	}
