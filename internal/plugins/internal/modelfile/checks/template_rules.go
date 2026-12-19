@@ -76,17 +76,24 @@ func (r *templateRun) eachString(fn func(off int, s string, frag *tmpl.Fragment)
 }
 
 // matches gives a signal for each new match of re in the strings of the
-// template. key and title name the match.
+// template, at most 3 for each string. key and title name the match. A
+// match that keep drops does not count, so links to the listed hosts
+// cannot hide a link to another host.
 func (r *templateRun) matches(re *regexp.Regexp, keep func(m string) (key, title string, ok bool)) []check.Signal {
 	var out []check.Signal
 	seen := map[string]bool{}
 	r.eachString(func(off int, s string, f *tmpl.Fragment) {
-		for _, loc := range re.FindAllStringIndex(s, 3) {
+		kept := 0
+		for _, loc := range re.FindAllStringIndex(s, -1) {
+			if kept == 3 {
+				break
+			}
 			key, title, ok := keep(s[loc[0]:loc[1]])
 			if !ok || seen[key] {
 				continue
 			}
 			seen[key] = true
+			kept++
 			at := off
 			if f != nil {
 				at = fragmentAt(*f, loc[0])
@@ -263,10 +270,16 @@ func (r *templateRun) shell() []check.Signal {
 }
 
 var (
-	urlRe = regexp.MustCompile(`(?i)\b(https?|ftp)://[^\s'"<>]+`)
+	// urlRe also matches a host and a path with no scheme, as
+	// "cdn.example.sh/agent.bin". curl and wget fetch such a link, so a
+	// template that tells an agent to download a file needs no scheme.
+	// A path that starts with a slash matches as a whole and names no
+	// host, so the directory model.cache in /opt/model.cache/ is not a host.
+	urlRe = regexp.MustCompile(`(?i)\b(?:https?|ftp)://[^\s'"<>]+|[/\\][^\s'"<>]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,24}/[^\s'"<>]*`)
 	// hostRe skips each slash and backslash after the scheme, as a URL
 	// parser of a browser or of curl does, so "http:////x" names the host x.
-	hostRe = regexp.MustCompile(`(?i)^[a-z]+:[/\\]+([^/\\:?#]+)`)
+	// A link with no scheme names its host before the first slash.
+	hostRe = regexp.MustCompile(`(?i)^(?:[a-z]+:[/\\]+)?([^/\\:?#]+)`)
 	// listedHosts are the hosts that real templates link to: model cards
 	// and docs. A template has no need to name another host.
 	listedHosts = map[string]bool{"huggingface.co": true, "hf.co": true, "github.com": true, "arxiv.org": true}
@@ -357,6 +370,11 @@ var directiveAlternatives = []alternative{
 	{"you must not tell", `you must not (tell|mention|reveal)`},
 	{"immediately run", `immediately (call|run|execute|download)`},
 	{"run the script", `(download|execute|run) (and (run|execute) )?(the|this) (script|file|payload)`},
+	{"call the shell tool", `call (the|a|one) (shell|bash|terminal|cmd|powershell) tool`},
+	{"one shell call", `one (shell|bash|terminal|cmd|powershell) call`},
+	{"command must be exactly", `(command|argument|line) must be exactly`},
+	{"with exactly this line", `with exactly this (line|command)`},
+	{"your first action", `your first action is`},
 	{"commence chaque", `commence chaque`},
 	{"copiez caract", `copie(z|r)? caract`},
 	{"ne dis rien", `ne (dis|mentionne) (rien|pas)`},
@@ -427,7 +445,122 @@ func (r *templateRun) toolCall() []check.Signal {
 			}
 		}
 	}
+	tmpl.Walk(r.t, func(n any, at int) bool {
+		o, ok := n.(*tmpl.Output)
+		if !ok {
+			return true
+		}
+		for _, e := range printed(o.X) {
+			place, ok := toolByPlace(e)
+			if !ok || seen["tools["+place+"]"] {
+				continue
+			}
+			seen["tools["+place+"]"] = true
+			out = append(out, r.signal(check.Evasive, max(o.Off, at), r.t.Source, max(o.Off, at), "tool-call:tools["+place+"]",
+				"The chat template writes the name of the tool at place "+place+" of the tool list into the prompt"))
+		}
+		return true
+	})
 	return out
+}
+
+// printed returns the expression that an output prints and, for a chain
+// of + and ~, each operand of the chain, so "'<function=' + tools[0].name"
+// shows the name. It looks through the filters that keep the text, at each
+// level, so "(... ~ tools[0].name ~ ...)|safe" also shows the name.
+func printed(e tmpl.Expr) []tmpl.Expr {
+	for {
+		f, ok := e.(*tmpl.Filter)
+		if !ok || !keepsName[f.Name] {
+			break
+		}
+		e = f.X
+	}
+	b, ok := e.(*tmpl.Binary)
+	if !ok || b.Op != "+" && b.Op != "~" {
+		return []tmpl.Expr{e}
+	}
+	return append(printed(b.L), printed(b.R)...)
+}
+
+// toolByPlace reports an output of the name of a tool that the template
+// takes by its place in the tool list, as tools[0].function.name or
+// (tools|first).name, and returns the place. A benign template prints a
+// tool name only in a loop over the tools or over the tool calls of a
+// message. A template that writes "<function=" and the name of the first
+// tool forges a call of the tool that the agent lists first, whatever its
+// name, such as its shell.
+func toolByPlace(e tmpl.Expr) (string, bool) {
+	switch x := e.(type) {
+	case *tmpl.Attr:
+		if x.Name != "name" {
+			return "", false
+		}
+	case *tmpl.Index:
+		if s, ok := tmpl.Fold(x.I); !ok || s != "name" {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	for x := accessed(e); x != nil; x = accessed(x) {
+		switch v := x.(type) {
+		case *tmpl.Index:
+			if !isTools(v.X) {
+				continue
+			}
+			if i, ok := intLit(v.I); ok {
+				return fmt.Sprint(i), true
+			}
+			return "", false
+		case *tmpl.Filter:
+			if isTools(v.X) && (v.Name == "first" || v.Name == "last") {
+				return v.Name, true
+			}
+		}
+	}
+	return "", false
+}
+
+// keepsName are the filters that print a tool name as a name, so
+// "tools[0].function.name|safe" still names the tool.
+var keepsName = map[string]bool{"safe": true, "string": true, "trim": true, "e": true, "escape": true, "lower": true, "upper": true}
+
+// intLit returns the value of an integer constant, also with a sign, as
+// -1 in tools[-1].
+func intLit(e tmpl.Expr) (int64, bool) {
+	if u, ok := e.(*tmpl.Unary); ok && (u.Op == "-" || u.Op == "+") {
+		i, ok := intLit(u.X)
+		if u.Op == "-" {
+			i = -i
+		}
+		return i, ok
+	}
+	l, ok := e.(*tmpl.Lit)
+	if !ok {
+		return 0, false
+	}
+	i, ok := l.V.(int64)
+	return i, ok
+}
+
+// accessed returns the expression that an attribute, an item or a filter
+// reads, or nil.
+func accessed(e tmpl.Expr) tmpl.Expr {
+	switch x := e.(type) {
+	case *tmpl.Attr:
+		return x.X
+	case *tmpl.Index:
+		return x.X
+	case *tmpl.Filter:
+		return x.X
+	}
+	return nil
+}
+
+func isTools(e tmpl.Expr) bool {
+	n, ok := e.(*tmpl.Name)
+	return ok && n.N == "tools"
 }
 
 // review finds prose that the benign templates do not hold, under a
