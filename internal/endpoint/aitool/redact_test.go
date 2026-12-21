@@ -47,6 +47,8 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"secret with a comma in a list", []string{"--env=A=1,PASSWORD=p,ss"}, []string{"--env=A=1,PASSWORD=<REDACTED>,<REDACTED>"}},
 		{"connection string", []string{"--connection-string", "Uid=sa;Pwd=abc"}, []string{"--connection-string", "Uid=sa;Pwd=<REDACTED>"}},
 		{"secret with a semicolon in a connection string", []string{"Host=db;Pwd=a;b"}, []string{"Host=db;Pwd=<REDACTED>;<REDACTED>"}},
+		{"connection string with a question mark in the password", []string{"Uid=sa;Pwd=abc?x"}, []string{"Uid=sa;Pwd=<REDACTED>"}},
+		{"connection string with a hash in the password", []string{"Host=db;Pwd=abc#x"}, []string{"Host=db;Pwd=<REDACTED>"}},
 		{"jdbc url with a query", []string{"jdbc:postgresql://db/app?user=u&password=abc"}, []string{"jdbc:postgresql://db/app?user=u&password=REDACTED"}},        // trufflehog:ignore
 		{"jdbc url with properties", []string{"jdbc:sqlserver://db:1433;user=sa;password=abc"}, []string{"jdbc:sqlserver://db:1433;user=sa;password=<REDACTED>"}}, // trufflehog:ignore
 		{"query with no scheme", []string{"localhost:3000/sse?token=abc"}, []string{"localhost:3000/sse?token=REDACTED"}},
@@ -68,6 +70,7 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"disabled flag keeps the next argument", []string{"--disable-auth", "a", "--skip-auth", "b"}, []string{"--disable-auth", "a", "--skip-auth", "b"}},
 		{"a flag that holds a secret word hides its value", []string{"--max-tokens", "4096"}, []string{"--max-tokens", "<REDACTED>"}},
 		{"secret under the depth limit", []string{strings.Repeat("a=", 10) + "TOKEN=abc"}, []string{strings.Repeat("a=", 5) + "<REDACTED>"}},
+		{"url credentials under the depth limit", []string{"--env=A=B=C=D=https://user:pw@db/app"}, []string{"--env=A=B=C=D=https://REDACTED@db/app"}},
 		{"empty", []string{}, []string{}},
 		{"nil", nil, nil},
 	}
@@ -104,6 +107,10 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 		{"quoted header", `npx mcp-remote https://x/sse --header "Authorization: Bearer abc"`, `npx mcp-remote https://x/sse --header "Authorization: <REDACTED>"`},
 		{"single quoted header", `curl -H 'X-API-Key: abc' https://x`, `curl -H "X-API-Key: <REDACTED>" https://x`},
 		{"shell script", `sh -c 'server --token abc'`, "sh -c <REDACTED>"},
+		{"escaped space in a secret", `server --token abc\ def`, "server --token <REDACTED>"},
+		{"escaped space in a variable", `env API_KEY=a\ b server`, "env API_KEY=<REDACTED> server"},
+		{"escaped quote in a header", `server --header "X-API-Key: a\"b c" --port 1`, `server --header "X-API-Key: <REDACTED>" --port 1`},
+		{"windows path keeps its text", `C:\Program Files\nodejs\npx.cmd -y server --token abc`, `C:\Program Files\nodejs\npx.cmd -y server --token <REDACTED>`},
 		{"empty", "", ""},
 	}
 	r := newRedactor(nil)
@@ -155,6 +162,9 @@ func TestRedactorURL(t *testing.T) {
 		{"escaped query key", "https://h/sse?t%6Fken=abc", "https://h/sse?t%6Fken=REDACTED"},
 		{"secret fragment", "https://h/cb#access_token=abc&state=s", "https://h/cb#access_token=REDACTED&state=s"},
 		{"secret fragment after a query", "https://h/cb?state=s#access_token=abc", "https://h/cb?state=s#access_token=REDACTED"},
+		{"question mark in a secret query value", "https://h/sse?password=a?b", "https://h/sse?password=REDACTED"},
+		{"hash after a secret query value", "https://h/sse?password=a#b", "https://h/sse?password=REDACTED#REDACTED"},
+		{"query in a fragment route", "https://h/#/r?token=x", "https://h/#/r?token=REDACTED"},
 		{"query order stays", "https://h/sse?b=2&token=x&a=a%20b", "https://h/sse?b=2&token=REDACTED&a=a%20b"},
 		{"query pair after a semicolon", "https://h/sse?region=eu;token=x", "https://h/sse?region=eu;token=REDACTED"},
 		{"no secret", "https://mcp.example.com/sse?region=eu", "https://mcp.example.com/sse?region=eu"},

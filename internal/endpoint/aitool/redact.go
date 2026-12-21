@@ -81,19 +81,31 @@ func (r redactor) item(it *inventory.Item) {
 
 // command redacts a command line word by word. Some agents take a whole
 // command line as the command. The script rule of arg would then hide the
-// name of the server too. A command with no secret stays as it is.
+// name of the server too. Each word with no secret keeps its text, so a
+// command with no secret stays as it is.
 func (r redactor) command(cmd string) string {
 	words := shellWords(cmd)
-	out := r.args(words)
-	if slices.Equal(words, out) {
-		return cmd
+	texts := make([]string, len(words))
+	for i, w := range words {
+		texts[i] = w.text
 	}
-	for i, w := range out {
-		if w == "" || strings.ContainsFunc(w, unicode.IsSpace) {
-			out[i] = `"` + w + `"`
+	out := r.args(texts)
+	var b strings.Builder
+	last := 0
+	for i, w := range words {
+		b.WriteString(cmd[last:w.start])
+		switch {
+		case out[i] == texts[i]:
+			b.WriteString(cmd[w.start:w.end])
+		case out[i] == "" || strings.ContainsFunc(out[i], unicode.IsSpace):
+			b.WriteString(`"` + out[i] + `"`)
+		default:
+			b.WriteString(out[i])
 		}
+		last = w.end
 	}
-	return strings.Join(out, " ")
+	b.WriteString(cmd[last:])
+	return b.String()
 }
 
 // args redacts an argument list. A flag that names a secret hides the next
@@ -146,7 +158,7 @@ func (r redactor) arg(arg string, depth int) string {
 		if r.secret(arg) {
 			return redacted
 		}
-		return arg
+		return r.url(arg)
 	}
 	if name, value, ok := cutPair(arg); ok {
 		switch {
@@ -165,11 +177,23 @@ func (r redactor) arg(arg string, depth int) string {
 	if isScript(arg) && r.secret(arg) {
 		return redacted
 	}
-	s := r.url(arg)
-	if !strings.ContainsAny(s, "?#") && strings.ContainsAny(s, ";&,") {
+	s := r.credentials(arg)
+	if isList(s) {
 		return r.list(s, depth)
 	}
-	return s
+	return r.query(s)
+}
+
+// isList reports a connection string or a list of pairs. Its first ";", "&"
+// or "," comes before any "?" or "#". A "?" in a password, as in
+// Server=h;Pwd=a?b, then does not make the string a URL.
+func isList(s string) bool {
+	i := strings.IndexAny(s, ";&,")
+	if i < 0 {
+		return false
+	}
+	j := strings.IndexAny(s, "?#")
+	return j < 0 || i < j
 }
 
 // list redacts each part of a connection string, such as
@@ -189,33 +213,46 @@ func (r redactor) list(s string, depth int) string {
 }
 
 // url removes the user and the password of each URL in s, and the values of
-// the query and fragment keys that name a secret. It reads a query in any
-// string, such as localhost:3000/sse?token=<token>, also when url.Parse
-// refuses the string.
-func (r redactor) url(s string) string {
+// the query and fragment keys that name a secret.
+func (r redactor) url(s string) string { return r.query(r.credentials(s)) }
+
+// credentials removes the user and the password of each URL in s, also when
+// url.Parse refuses s.
+func (r redactor) credentials(s string) string {
 	if _, err := url.Parse(s); err != nil && !strings.ContainsFunc(s, unicode.IsSpace) {
 		s = brokenUserinfo.ReplaceAllString(s, "${1}"+urlRedacted+"@")
 	}
-	s = userinfo.ReplaceAllString(s, "${1}"+urlRedacted+"@")
-	if i := strings.IndexAny(s, "?#"); i >= 0 {
-		s = s[:i+1] + mapParts(s[i+1:], "&;?#", r.queryPair)
-	}
-	return s
+	return userinfo.ReplaceAllString(s, "${1}"+urlRedacted+"@")
 }
 
-func (r redactor) queryPair(pair string) string {
-	key, _, ok := strings.Cut(pair, "=")
-	if !ok {
+// query removes the values of the query and fragment keys of s that name a
+// secret. It reads a query in any string, such as
+// localhost:3000/sse?token=<token>. A "?" in a value is a part of the value.
+// A part with no name after a secret pair is a part of its value too, as in
+// ?password=a#b.
+func (r redactor) query(s string) string {
+	i := strings.IndexAny(s, "?#")
+	if i < 0 {
+		return s
+	}
+	hiding := false
+	return s[:i+1] + mapParts(s[i+1:], "&;#", func(pair string) string {
+		key, _, ok := strings.Cut(pair, "=")
+		if !ok {
+			if hiding {
+				return urlRedacted
+			}
+			return pair
+		}
+		name, err := url.QueryUnescape(key)
+		if err != nil {
+			name = key
+		}
+		if hiding = r.secret(name); hiding {
+			return key + "=" + urlRedacted
+		}
 		return pair
-	}
-	name, err := url.QueryUnescape(key)
-	if err != nil {
-		name = key
-	}
-	if r.secret(name) {
-		return key + "=" + urlRedacted
-	}
-	return pair
+	})
 }
 
 // isScript reports a text that vet cannot split into names and values. It is
@@ -232,34 +269,54 @@ func isScript(s string) bool {
 	return strings.ContainsAny(s, "=$|;&") || strings.Contains(s, " -") || strings.Contains(s, "\t-") || strings.Contains(s, "\n-")
 }
 
-// shellWords splits a command line into words at white space. A part in
-// double or single quotes keeps its white space and loses its quotes.
-func shellWords(s string) []string {
-	var words []string
+// word is a word of a command line and its place in the line.
+type word struct {
+	text       string
+	start, end int
+}
+
+// shellWords splits a command line into words at white space, as a shell
+// does. A part in quotes keeps its white space and loses its quotes. A
+// backslash keeps the next character, so abc\ def is one word. In double
+// quotes, a backslash keeps only a quote, a backslash, a "$" or a "`".
+func shellWords(s string) []word {
+	var words []word
 	var b strings.Builder
-	inWord := false
-	var quote rune
-	for _, c := range s {
-		switch {
-		case quote != 0 && c == quote:
-			quote = 0
-		case quote != 0:
-			b.WriteRune(c)
-		case c == '"' || c == '\'':
-			quote, inWord = c, true
-		case unicode.IsSpace(c):
-			if inWord {
-				words = append(words, b.String())
+	start := -1
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote == 0 && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
+			if start >= 0 {
+				words = append(words, word{text: b.String(), start: start, end: i})
 				b.Reset()
-				inWord = false
+				start = -1
 			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		switch {
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			} else {
+				b.WriteByte(c)
+			}
+		case c == '\\' && i+1 < len(s) && (quote == 0 || strings.IndexByte("\"\\$`", s[i+1]) >= 0):
+			i++
+			b.WriteByte(s[i])
+		case quote == '"' && c == '"':
+			quote = 0
+		case quote == 0 && (c == '"' || c == '\''):
+			quote = c
 		default:
-			b.WriteRune(c)
-			inWord = true
+			b.WriteByte(c)
 		}
 	}
-	if inWord {
-		words = append(words, b.String())
+	if start >= 0 {
+		words = append(words, word{text: b.String(), start: start, end: len(s)})
 	}
 	return words
 }

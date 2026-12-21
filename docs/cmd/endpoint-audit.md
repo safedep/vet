@@ -317,8 +317,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   secret word. vet also reads the query of a string with no scheme, such as
   `localhost:3000/sse?token=<token>`.
 
-vet splits a command line in the command field into words, as a shell does with quotes, so the name
-of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
+vet splits a command line in the command field into words, as a shell does with quotes and
+backslashes, so the name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
 `auth`, `credential`, `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any
 part of a name. vet ignores the case and reads `_` as `-`, so `--API_KEY` holds `key`.
 
