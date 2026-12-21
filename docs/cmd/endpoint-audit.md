@@ -313,7 +313,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `-HX-Tenant:<tenant>`. A header name of
   letters, digits, `-` and `_` stays. vet removes any other header name with its value, such as
   `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
-  the name can be a token.
+  the name can be a token. When the name of the flag also holds a secret word, as in
+  `--auth-header <header>`, vet removes all of the header.
 - The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`.
 - All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
   argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
@@ -322,7 +323,7 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   secret word. vet also reads the query of a string with no scheme, such as
   `localhost:3000/sse?token=<token>`.
 
-vet splits a command line in the command field into words, as a shell does with quotes,
+vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
 backslashes, a backslash at the end of a line and command substitutions such as `$(...)`, so the
 name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
 `auth`, `credential`, `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any

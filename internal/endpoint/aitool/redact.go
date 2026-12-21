@@ -111,7 +111,9 @@ func (r redactor) command(cmd string) string {
 // args redacts an argument list. A flag that names a secret hides the next
 // argument, as in --api-token <token>. A boolean flag that names a secret,
 // such as --auth-only, then also hides the next argument. vet accepts this,
-// because it cannot know which flags take a value.
+// because it cannot know which flags take a value. A header flag that names
+// a secret, such as --auth-header, hides all of its header, as it does in
+// --auth-header=<header>.
 func (r redactor) args(args []string) []string {
 	if args == nil {
 		return nil
@@ -123,8 +125,11 @@ func (r redactor) args(args []string) []string {
 		switch {
 		case hideNext:
 			out[i], hideNext = redacted, false
-		case isHeaderFlag(prev) && !strings.HasPrefix(arg, "-"):
+		case isHeaderFlag(prev) && isHeaderOperand(arg):
 			out[i], hideNext = headerArg(arg)
+			if r.takesSecret(prev) {
+				out[i] = redacted
+			}
 		case r.takesSecret(prev):
 			out[i] = redacted
 		default:
@@ -301,12 +306,14 @@ type word struct {
 // shellWords splits a command line into words at white space, as a shell
 // does. A part in quotes keeps its white space and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
-// quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". A
+// quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
+// $'...', a backslash keeps any character, so $'a\' b' is one word. A
 // backslash and a newline out of single quotes join two lines, so they are
 // not a part of a word. A command substitution, $(...) or `...`, is a part
 // of its word with its white space, as in --token $(printf abc). Quotes
-// start again in $(...), as in a shell. A ")" in quotes there does not end
-// it, and the quotes around "$(...)" go on after it.
+// start again in $(...), as in a shell. A ")" in quotes there, or the ")"
+// of a subshell, as in $( (a); b), does not end it. The quotes around
+// "$(...)" go on after it.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
@@ -316,15 +323,17 @@ func shellWords(s string) []word {
 	tick := false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if quote != '\'' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
+		if quote != '\'' && quote != '$' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
 			i++
 			continue
 		}
-		if quote != '\'' {
+		if quote != '\'' && quote != '$' {
 			switch {
 			case c == '$' && i+1 < len(s) && s[i+1] == '(':
 				outer = append(outer, quote)
 				quote = 0
+			case c == '(' && len(outer) > 0 && quote == 0 && s[i-1] != '$':
+				outer = append(outer, 0)
 			case c == ')' && len(outer) > 0 && quote == 0:
 				quote = outer[len(outer)-1]
 				outer = outer[:len(outer)-1]
@@ -350,6 +359,19 @@ func shellWords(s string) []word {
 			} else {
 				b.WriteByte(c)
 			}
+		case quote == '$':
+			switch {
+			case c == '\'':
+				quote = 0
+			case c == '\\' && i+1 < len(s):
+				i++
+				b.WriteByte(s[i])
+			default:
+				b.WriteByte(c)
+			}
+		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '\'':
+			quote = '$'
+			i++
 		case c == '\\' && i+1 < len(s) && (quote == 0 || strings.IndexByte("\"\\$`", s[i+1]) >= 0):
 			i++
 			b.WriteByte(s[i])
@@ -418,6 +440,15 @@ func isHeaderFlag(arg string) bool {
 	}
 	name, ok := strings.CutPrefix(nameForm(arg), "--")
 	return ok && !isNegated(arg) && (strings.HasSuffix(name, "header") || strings.HasSuffix(name, "headers"))
+}
+
+// isHeaderOperand reports an argument that a header flag takes. curl sends
+// a header line that starts with "-", such as -X-Tenant:<tenant>, as it is.
+// Any other argument that starts with "-", such as --listen=h:8080, is the
+// next flag.
+func isHeaderOperand(arg string) bool {
+	_, line := headerName(arg)
+	return line || !strings.HasPrefix(arg, "-")
 }
 
 // headerArg redacts the argument after a header flag. A header line goes
