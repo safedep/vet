@@ -207,18 +207,30 @@ func isList(s string) bool {
 
 // list redacts each part of a connection string, such as
 // Server=h;Pwd=<password>, or of a list of pairs, such as
-// A=1,API_TOKEN=<token>. A part with no name after a secret pair, or after
-// a part that lost a secret, can be a part of that secret, as in Pwd=a;b, so
-// it goes too.
+// A=1,API_TOKEN=<token>. It splits s only at its strongest separator, in
+// the order ";", "&", ",". A password in Host=h;Pwd=a&b=c then keeps its
+// "&", and a part that is itself a list goes through arg again. A part with
+// no name after a part that hides a secret can be a part of that secret, as
+// in Pwd=a;b, so it goes too.
 func (r redactor) list(s string, depth int) string {
+	sep := ","
+	switch {
+	case strings.Contains(s, ";"):
+		sep = ";"
+	case strings.Contains(s, "&"):
+		sep = "&"
+	}
 	hiding := false
-	return mapParts(s, ";&,", func(part string) string {
-		name, _, ok := cutPair(part)
-		if !ok && hiding {
+	return mapParts(s, sep, func(part string) string {
+		if _, _, ok := cutPair(part); !ok && hiding {
 			return redacted
 		}
 		out := r.arg(part, depth+1)
-		hiding = out != part || r.secret(name)
+		// Each rule of arg writes a marker where it hides a secret, and both
+		// markers hold urlRedacted. The marker can also be the secret
+		// itself, as in Pwd=<REDACTED>, so a part that keeps its text can
+		// still hide a secret.
+		hiding = strings.Contains(out, urlRedacted)
 		return out
 	})
 }
@@ -292,13 +304,16 @@ type word struct {
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". A
 // backslash and a newline out of single quotes join two lines, so they are
 // not a part of a word. A command substitution, $(...) or `...`, is a part
-// of its word with its white space, as in --token $(printf abc).
+// of its word with its white space, as in --token $(printf abc). Quotes
+// start again in $(...), as in a shell. A ")" in quotes there does not end
+// it, and the quotes around "$(...)" go on after it.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
 	start := -1
 	var quote byte
-	subst, tick := 0, false
+	var outer []byte
+	tick := false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
@@ -308,14 +323,16 @@ func shellWords(s string) []word {
 		if quote != '\'' {
 			switch {
 			case c == '$' && i+1 < len(s) && s[i+1] == '(':
-				subst++
-			case c == ')' && subst > 0 && quote == 0:
-				subst--
+				outer = append(outer, quote)
+				quote = 0
+			case c == ')' && len(outer) > 0 && quote == 0:
+				quote = outer[len(outer)-1]
+				outer = outer[:len(outer)-1]
 			case c == '`':
 				tick = !tick
 			}
 		}
-		if quote == 0 && subst == 0 && !tick && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
+		if quote == 0 && len(outer) == 0 && !tick && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
 			if start >= 0 {
 				words = append(words, word{text: b.String(), start: start, end: i})
 				b.Reset()

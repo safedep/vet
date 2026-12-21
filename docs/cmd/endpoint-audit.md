@@ -306,6 +306,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 - The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes each pair of a list or a
   connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
+  vet splits a list only at its strongest separator, in the order `;`, `&`, `,`. A password in
+  `Server=db;Pwd=<password>` can then hold a `&` or a `,`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
   as `--header "Authorization:Bearer <token>"`, `--headers X-API-Key <key>` and
   `-HX-Tenant:<tenant>`. A header name of
