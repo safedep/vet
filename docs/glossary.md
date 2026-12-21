@@ -787,6 +787,15 @@ raw version), not `model.PackageKey`, so a new identity rule keeps the rows. A r
 with no send. When SafeDep Cloud refuses the sync because of the plan, vet deletes all rows of the
 endpoint, because the client also deletes the events that wait in the log. `inventory-sent-<key>.db` beside the log. `state.SentSet`.
 
+**Secret word**:
+A word in the name of a flag, a variable, a header or a URL query key of an MCP server that marks
+its value as a secret. vet removes such a value before the inventory item goes into the report or
+to SafeDep Cloud. The built-in words are in `builtinSecretWords`, and `endpoint.secret_words` adds
+more. `Registry.Discover` in `internal/endpoint/aitool` removes the secrets of each MCP server, so a
+discoverer does not. The agent configuration controls remove the secrets of a finding snippet with
+their own rules (`redact` in `internal/plugins/controls/agentconfig`).
+_Avoid_: secret key, redact key, sensitive key
+
 **Install evidence**:
 What shows that a coding agent is on an endpoint, other than its config. A config file can stay
 after a user removes the agent. The values are `config`, `binary` (a confirmed CLI on `PATH`),

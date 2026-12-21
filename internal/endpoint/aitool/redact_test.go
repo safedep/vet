@@ -1,0 +1,170 @@
+package aitool
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// The inventory goes to SafeDep Cloud after vet auth login. A secret in the
+// arguments of an MCP server must not go with it.
+func TestRedactorArgsHidesSecretValues(t *testing.T) {
+	cases := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{"token pair", []string{"--token=sk-ant-12345"}, []string{"--token=<REDACTED>"}},
+		{"api key pair", []string{"--api-key=my-secret-key"}, []string{"--api-key=<REDACTED>"}},
+		{"password pair", []string{"--password=hunter2"}, []string{"--password=<REDACTED>"}},
+		{"secret pair", []string{"--secret=top-secret"}, []string{"--secret=<REDACTED>"}},
+		{"credentials pair", []string{"--credentials=cred-value"}, []string{"--credentials=<REDACTED>"}},
+		{"passphrase pair", []string{"--passphrase=s3cr3t"}, []string{"--passphrase=<REDACTED>"}},
+		{"upper case", []string{"--TOKEN=secret", "--Api-Key=key123"}, []string{"--TOKEN=<REDACTED>", "--Api-Key=<REDACTED>"}},
+		{"underscore pair", []string{"--api_key=s3cr3t"}, []string{"--api_key=<REDACTED>"}},
+		{"underscore split", []string{"--api_key", "s3cr3t"}, []string{"--api_key", "<REDACTED>"}},
+		{"access token split", []string{"--access_token", "s3cr3t"}, []string{"--access_token", "<REDACTED>"}},
+		{"split values", []string{"--token", "sk-secret", "--API-KEY", "k", "--port", "8080"}, []string{"--token", "<REDACTED>", "--API-KEY", "<REDACTED>", "--port", "8080"}},
+		{"github token pair", []string{"--github-token=ghp-abc"}, []string{"--github-token=<REDACTED>"}},
+		{"api token split", []string{"--api-token", "abc"}, []string{"--api-token", "<REDACTED>"}},
+		{"bearer flag", []string{"--oauth2Bearer", "abc"}, []string{"--oauth2Bearer", "<REDACTED>"}},
+		{"header no space", []string{"mcp-remote", "https://mcp.example.com/sse", "--header", "Authorization:Bearer abc"}, []string{"mcp-remote", "https://mcp.example.com/sse", "--header", "Authorization:<REDACTED>"}},
+		{"header with space", []string{"--header", "Authorization: Bearer abc"}, []string{"--header", "Authorization: <REDACTED>"}},
+		{"header of any name", []string{"--header", "X-Tenant: acme"}, []string{"--header", "X-Tenant: <REDACTED>"}},
+		{"header name and value apart", []string{"--headers", "X-API-Key", "abc", "--port", "1"}, []string{"--headers", "X-API-Key", "<REDACTED>", "--port", "1"}},
+		{"header with its value apart", []string{"--header", "X-API-Key:", "abc", "--port", "1"}, []string{"--header", "X-API-Key:<REDACTED>", "<REDACTED>", "--port", "1"}},
+		{"header name as the last argument", []string{"--headers", "X-API-Key"}, []string{"--headers", "X-API-Key"}},
+		{"header value with no name", []string{"--header", "Bearer abc"}, []string{"--header", "<REDACTED>"}},
+		{"header pair", []string{"--header=Authorization: Bearer abc"}, []string{"--header=Authorization: <REDACTED>"}},
+		{"curl header", []string{"-H", "X-API-Key: abc"}, []string{"-H", "X-API-Key: <REDACTED>"}},
+		{"header flag with no value", []string{"--print-headers", "--port", "8080"}, []string{"--print-headers", "--port", "8080"}},
+		{"header line", []string{"Authorization: Basic dXNlcjpwYXNz=="}, []string{"Authorization: <REDACTED>"}},
+		{"docker env", []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=abc", "-e", "GITHUB_HOST"}, []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=<REDACTED>", "-e", "GITHUB_HOST"}},
+		{"env pair", []string{"--env=SLACK_BOT_TOKEN=abc"}, []string{"--env=SLACK_BOT_TOKEN=<REDACTED>"}},
+		{"env list", []string{"--env=REGION=eu,API_TOKEN=abc"}, []string{"--env=REGION=eu,API_TOKEN=<REDACTED>"}},
+		{"secret with a comma in a list", []string{"--env=A=1,PASSWORD=p,ss"}, []string{"--env=A=1,PASSWORD=<REDACTED>,<REDACTED>"}},
+		{"connection string", []string{"--connection-string", "Uid=sa;Pwd=abc"}, []string{"--connection-string", "Uid=sa;Pwd=<REDACTED>"}},
+		{"secret with a semicolon in a connection string", []string{"Host=db;Pwd=a;b"}, []string{"Host=db;Pwd=<REDACTED>;<REDACTED>"}},
+		{"jdbc url with a query", []string{"jdbc:postgresql://db/app?user=u&password=abc"}, []string{"jdbc:postgresql://db/app?user=u&password=REDACTED"}},        // trufflehog:ignore
+		{"jdbc url with properties", []string{"jdbc:sqlserver://db:1433;user=sa;password=abc"}, []string{"jdbc:sqlserver://db:1433;user=sa;password=<REDACTED>"}}, // trufflehog:ignore
+		{"query with no scheme", []string{"localhost:3000/sse?token=abc"}, []string{"localhost:3000/sse?token=REDACTED"}},
+		{"shell script", []string{"-c", "npx server --token abc"}, []string{"-c", "<REDACTED>"}},
+		{"shell pipe", []string{"-c", "echo abc | server --token-stdin"}, []string{"-c", "<REDACTED>"}},
+		{"shell variable", []string{"-c", "TOKEN=abc server"}, []string{"-c", "TOKEN=<REDACTED>"}},
+		{"json text", []string{"--config", `{"apiKey":"abc"}`}, []string{"--config", "<REDACTED>"}},
+		{"url in a pair", []string{"--db-url=postgres://user:***@db.example.com/app"}, []string{"--db-url=postgres://REDACTED@db.example.com/app"}}, // trufflehog:ignore
+		{"url credentials", []string{"mcp-remote", "https://user:pw@mcp.example.com/sse"}, []string{"mcp-remote", "https://REDACTED@mcp.example.com/sse"}},
+		{"url credentials in a text", []string{"-c", "psql postgres://user:***@db/app"}, []string{"-c", "psql postgres://REDACTED@db/app"}}, // trufflehog:ignore
+		{"plain args", []string{"-y", "@safedep/mcp", "--port=8080", "server.js"}, []string{"-y", "@safedep/mcp", "--port=8080", "server.js"}},
+		{"short flags", []string{"--log_level", "debug", "-h", "localhost:8080"}, []string{"--log_level", "debug", "-h", "localhost:8080"}},
+		{"env name only", []string{"-e", "GITHUB_TOKEN", "ghcr.io/github/github-mcp-server"}, []string{"-e", "GITHUB_TOKEN", "ghcr.io/github/github-mcp-server"}},
+		{"tool list", []string{"--tools=read,write"}, []string{"--tools=read,write"}},
+		{"plain url", []string{"--sse", "https://mcp.example.com/sse?region=eu"}, []string{"--sse", "https://mcp.example.com/sse?region=eu"}},
+		{"path with a space", []string{"/Users/me/Library/Application Support/Claude/ext/keychain/index.js"}, []string{"/Users/me/Library/Application Support/Claude/ext/keychain/index.js"}},
+		{"npm scope in a url path", []string{"https://unpkg.com/@scope/pkg@1.0.0"}, []string{"https://unpkg.com/@scope/pkg@1.0.0"}},
+		{"negated flag keeps the next argument", []string{"--no-auth", "https://mcp.example.com/sse"}, []string{"--no-auth", "https://mcp.example.com/sse"}},
+		{"disabled flag keeps the next argument", []string{"--disable-auth", "a", "--skip-auth", "b"}, []string{"--disable-auth", "a", "--skip-auth", "b"}},
+		{"a flag that holds a secret word hides its value", []string{"--max-tokens", "4096"}, []string{"--max-tokens", "<REDACTED>"}},
+		{"secret under the depth limit", []string{strings.Repeat("a=", 10) + "TOKEN=abc"}, []string{strings.Repeat("a=", 5) + "<REDACTED>"}},
+		{"empty", []string{}, []string{}},
+		{"nil", nil, nil},
+	}
+	r := newRedactor(nil)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, r.args(tc.in))
+		})
+	}
+}
+
+// One user can write an MCP config that root reads with --all-users. A long
+// argument of nested pairs must not stall the audit.
+func TestRedactorArgsTakesLinearTime(t *testing.T) {
+	arg := strings.Repeat("a=", 400_000)
+	r := newRedactor(nil)
+	start := time.Now()
+	assert.Equal(t, []string{arg}, r.args([]string{arg}))
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+// Some agents take a whole command line as the command. The name of the
+// server stays, and its secrets go.
+func TestRedactorCommandKeepsTheServer(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"command", "npx", "npx"},
+		{"command line", "npx -y server --token abc", "npx -y server --token <REDACTED>"},
+		{"path with a space", "/opt/My Auth/bin/server", "/opt/My Auth/bin/server"},
+		{"quoted path stays as it is", `node '/opt/My Auth/server.js' --port 1`, `node '/opt/My Auth/server.js' --port 1`},
+		{"env prefix", "env API_KEY=abc server", "env API_KEY=<REDACTED> server"},
+		{"quoted value", `env API_KEY="a b" server`, "env API_KEY=<REDACTED> server"},
+		{"quoted header", `npx mcp-remote https://x/sse --header "Authorization: Bearer abc"`, `npx mcp-remote https://x/sse --header "Authorization: <REDACTED>"`},
+		{"single quoted header", `curl -H 'X-API-Key: abc' https://x`, `curl -H "X-API-Key: <REDACTED>" https://x`},
+		{"shell script", `sh -c 'server --token abc'`, "sh -c <REDACTED>"},
+		{"empty", "", ""},
+	}
+	r := newRedactor(nil)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, r.command(tc.in))
+		})
+	}
+}
+
+// A user can name the secrets of an MCP server that the built-in words miss.
+func TestRedactorArgsHidesTheSecretWordsOfTheConfig(t *testing.T) {
+	cases := []struct {
+		name    string
+		in      []string
+		want    []string
+		builtin []string
+	}{
+		{"split flag", []string{"--license", "L1"}, []string{"--license", "<REDACTED>"}, []string{"--license", "L1"}},
+		{"flag pair", []string{"--license-file=L1"}, []string{"--license-file=<REDACTED>"}, []string{"--license-file=L1"}},
+		{"variable", []string{"ACME_LICENSE=L1"}, []string{"ACME_LICENSE=<REDACTED>"}, []string{"ACME_LICENSE=L1"}},
+		{"header line", []string{"X-License: L1"}, []string{"X-License: <REDACTED>"}, []string{"X-License: L1"}},
+		{"url query key", []string{"https://h/sse?license=L1"}, []string{"https://h/sse?license=REDACTED"}, []string{"https://h/sse?license=L1"}},
+		{"word with an underscore", []string{"--tenant-id", "T1"}, []string{"--tenant-id", "<REDACTED>"}, []string{"--tenant-id", "T1"}},
+		{"other flag", []string{"--region", "eu"}, []string{"--region", "eu"}, []string{"--region", "eu"}},
+	}
+	withWords := newRedactor([]string{"license", "TENANT_ID"})
+	builtin := newRedactor(nil)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, withWords.args(tc.in))
+			assert.Equal(t, tc.builtin, builtin.args(tc.in))
+		})
+	}
+}
+
+func TestRedactorURL(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"credentials", "https://user:pw@mcp.example.com/sse", "https://REDACTED@mcp.example.com/sse"},
+		{"token as user", "https://abc@mcp.example.com/sse", "https://REDACTED@mcp.example.com/sse"},
+		{"password that url.Parse refuses", "postgres://user:p%zz@db/app", "postgres://REDACTED@db/app"}, // trufflehog:ignore
+		{"password with a hash", "postgres://user:pa#ss@db/app", "postgres://REDACTED@db/app"},           // trufflehog:ignore
+		{"password with a slash", "postgres://user:pa/ss@db/app", "postgres://REDACTED@db/app"},          // trufflehog:ignore
+		{"password with a question mark", "postgres://user:pa?ss@db/app", "postgres://REDACTED@db/app"},  // trufflehog:ignore
+		{"secret query", "https://mcp.example.com/sse?api_key=abc&region=eu", "https://mcp.example.com/sse?api_key=REDACTED&region=eu"},
+		{"secret query of a url that url.Parse refuses", "https://mcp.example.com/a%zz/sse?token=abc", "https://mcp.example.com/a%zz/sse?token=REDACTED"},
+		{"escaped query key", "https://h/sse?t%6Fken=abc", "https://h/sse?t%6Fken=REDACTED"},
+		{"secret fragment", "https://h/cb#access_token=abc&state=s", "https://h/cb#access_token=REDACTED&state=s"},
+		{"secret fragment after a query", "https://h/cb?state=s#access_token=abc", "https://h/cb?state=s#access_token=REDACTED"},
+		{"query order stays", "https://h/sse?b=2&token=x&a=a%20b", "https://h/sse?b=2&token=REDACTED&a=a%20b"},
+		{"query pair after a semicolon", "https://h/sse?region=eu;token=x", "https://h/sse?region=eu;token=REDACTED"},
+		{"no secret", "https://mcp.example.com/sse?region=eu", "https://mcp.example.com/sse?region=eu"},
+		{"not a URL", "server.js", "server.js"},
+		{"empty", "", ""},
+	}
+	r := newRedactor(nil)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, r.url(tc.in))
+		})
+	}
+}

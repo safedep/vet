@@ -53,6 +53,9 @@ type Options struct {
 	// folders. vet still checks the npm entry scripts of each global npm
 	// folder.
 	NoMachinePackages bool `json:"no_machine_packages,omitempty"`
+	// SecretWords mark a flag, a header or a URL query key of an MCP server
+	// as a secret, in addition to the built-in words.
+	SecretWords []string `json:"secret_words,omitempty"`
 }
 
 // CodeOtherVolume is the diagnostic code of a global npm folder on another
@@ -285,7 +288,7 @@ func (s *Source) inventory(ctx context.Context, h userHome) ([]*inventory.Item, 
 	if err != nil {
 		return nil, err
 	}
-	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}}
+	cfg := inventory.ScanConfig{HomeDir: h.path, Scopes: []inventory.Scope{inventory.ScopeSystem}, SecretWords: s.opts.SecretWords}
 	if !h.current {
 		cfg.Files = inventory.FilesIn(h.path, fencedFS(h.path).withLimit(maxInventoryFile))
 		cfg.OtherUser = true

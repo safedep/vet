@@ -31,6 +31,11 @@ type DiscoveryConfig struct {
 	// A discoverer then uses no state of the process for the home, such as
 	// the commands on PATH.
 	OtherUser bool
+
+	// SecretWords are the words of endpoint.secret_words. They mark a flag,
+	// a header or a URL query key of an MCP server as a secret, in addition
+	// to the built-in words.
+	SecretWords []string
 }
 
 // ScopeEnabled is a convenience method that checks whether the given scope
@@ -66,12 +71,14 @@ func (r *Registry) Register(name string, factory AIToolDiscovererFactory) {
 }
 
 // Discover runs all registered discoverers and calls handler for each tool found.
-// A factory error is logged and skipped. A discoverer error ends the run after
-// the held agents reach the handler. A handler error ends the run at once.
-// Discover holds back each coding agent until every discoverer has run. The
-// install evidence of an agent (agent.installed, agent.evidence) comes from
-// the CLI and extension items of later discoverers.
+// Discover redacts the secrets of each MCP server before handler gets it, so
+// no discoverer has to. A factory error is logged and skipped. A discoverer
+// error ends the run after the held agents reach the handler. A handler error
+// ends the run at once. Discover holds back each coding agent until every
+// discoverer has run. The install evidence of an agent (agent.installed,
+// agent.evidence) comes from the CLI and extension items of later discoverers.
 func (r *Registry) Discover(ctx context.Context, config DiscoveryConfig, handler AIToolHandlerFn) error {
+	handler = redacting(newRedactor(config.SecretWords), handler)
 	evidence := newInstallEvidence()
 	var agents []*inventory.Item
 	var handlerErr error
@@ -114,6 +121,13 @@ func (r *Registry) Discover(ctx context.Context, config DiscoveryConfig, handler
 		return handlerErr
 	}
 	return emitAgents(agents, evidence, handler)
+}
+
+func redacting(rd redactor, handler AIToolHandlerFn) AIToolHandlerFn {
+	return func(it *inventory.Item) error {
+		rd.item(it)
+		return handler(it)
+	}
 }
 
 func emitAgents(agents []*inventory.Item, evidence *installEvidence, handler AIToolHandlerFn) error {

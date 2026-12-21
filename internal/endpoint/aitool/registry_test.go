@@ -132,3 +132,30 @@ func TestRegistry_DeterministicOrder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"c", "a", "b"}, names, "should preserve registration order")
 }
+
+// Discover is the one exit of the discoverers. It redacts each MCP server,
+// also one that a discoverer builds without emitMCPServers.
+func TestRegistry_DiscoverRedactsMCPServers(t *testing.T) {
+	r := NewRegistry()
+	r.Register("reader", func(_ DiscoveryConfig) (AIToolReader, error) {
+		return &mockReader{name: "reader", app: "host", tools: []*inventory.Item{
+			{Name: "remote", Kind: inventory.KindMCPServer, MCPServer: &inventory.MCPServerDetail{
+				URL: "https://user:pw@mcp.example.com/sse?token=abc",
+			}},
+			{Name: "local", Kind: inventory.KindMCPServer, MCPServer: &inventory.MCPServerDetail{
+				Command: "sh", Args: []string{"-c", "server --token sk-secret", "--license", "L1"},
+			}},
+		}}, nil
+	})
+
+	got := map[string]*inventory.MCPServerDetail{}
+	err := r.Discover(context.Background(), DiscoveryConfig{SecretWords: []string{"license"}}, func(it *inventory.Item) error {
+		got[it.Name] = it.MCPServer
+		return nil
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://REDACTED@mcp.example.com/sse?token=REDACTED", got["remote"].URL)
+	assert.Equal(t, "sh", got["local"].Command)
+	assert.Equal(t, []string{"-c", "<REDACTED>", "--license", "<REDACTED>"}, got["local"].Args)
+}

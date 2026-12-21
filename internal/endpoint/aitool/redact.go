@@ -1,0 +1,347 @@
+package aitool
+
+import (
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/safedep/vet/v2/internal/endpoint/inventory"
+)
+
+// builtinSecretWords are the words of a name that mark its value as a
+// secret. A name is a flag, a variable, a header or a URL query key. A word
+// matches any part of a name, so "key" matches --license-key and api_key.
+var builtinSecretWords = []string{
+	"token", "key", "secret", "passw", "passphrase", "pwd", "auth", "credential",
+	"cookie", "session", "bearer", "jwt", "signature", "dsn",
+}
+
+// userinfo is the user and the password of a URL, up to the last "@" before
+// the path. brokenUserinfo goes up to the last "@" of the URL, so it also
+// takes a password with a "/", a "?" or a "#". vet uses it only for a URL
+// that url.Parse refuses, because a valid URL can hold an "@" in its path,
+// such as the scope of an npm package.
+var (
+	userinfo       = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.:-]*://)[^\s/?#]*@`)
+	brokenUserinfo = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.:-]*://)\S*@`)
+)
+
+const (
+	redacted = "<REDACTED>"
+
+	// urlRedacted replaces a secret in a URL, because a URL encodes "<" and ">".
+	urlRedacted = "REDACTED"
+
+	// maxDepth limits the pairs and lists in a pair, as in
+	// --env=A=1,TOKEN=<token>. Without a limit, an argument such as
+	// a=a=a=... takes quadratic time. A deeper part with a secret word goes.
+	maxDepth = 4
+)
+
+// redactor removes the secret values of an MCP server before the server
+// goes into the inventory. The inventory goes into the report and to
+// SafeDep Cloud.
+type redactor struct {
+	words []string
+}
+
+// newRedactor returns a redactor with the built-in secret words and the
+// words of endpoint.secret_words.
+func newRedactor(extra []string) redactor {
+	words := slices.Clone(builtinSecretWords)
+	for _, w := range extra {
+		if w = nameForm(w); w != "" {
+			words = append(words, w)
+		}
+	}
+	return redactor{words: words}
+}
+
+// nameForm returns a name in lower case with "_" read as "-", so
+// --api_key and --api-key are the same flag.
+func nameForm(name string) string { return strings.ReplaceAll(strings.ToLower(name), "_", "-") }
+
+func (r redactor) secret(name string) bool {
+	name = nameForm(name)
+	return slices.ContainsFunc(r.words, func(w string) bool { return strings.Contains(name, w) })
+}
+
+// item redacts the command, the arguments and the URL of an MCP server.
+func (r redactor) item(it *inventory.Item) {
+	if it == nil || it.MCPServer == nil {
+		return
+	}
+	m := it.MCPServer
+	m.Command = r.command(m.Command)
+	m.Args = r.args(m.Args)
+	m.URL = r.url(m.URL)
+}
+
+// command redacts a command line word by word. Some agents take a whole
+// command line as the command. The script rule of arg would then hide the
+// name of the server too. A command with no secret stays as it is.
+func (r redactor) command(cmd string) string {
+	words := shellWords(cmd)
+	out := r.args(words)
+	if slices.Equal(words, out) {
+		return cmd
+	}
+	for i, w := range out {
+		if w == "" || strings.ContainsFunc(w, unicode.IsSpace) {
+			out[i] = `"` + w + `"`
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// args redacts an argument list. A flag that names a secret hides the next
+// argument, as in --api-token <token>. A boolean flag that names a secret,
+// such as --auth-only, then also hides the next argument. vet accepts this,
+// because it cannot know which flags take a value.
+func (r redactor) args(args []string) []string {
+	if args == nil {
+		return nil
+	}
+	out := make([]string, len(args))
+	hideNext := false
+	prev := ""
+	for i, arg := range args {
+		switch {
+		case hideNext:
+			out[i], hideNext = redacted, false
+		case isHeaderFlag(prev) && !strings.HasPrefix(arg, "-"):
+			out[i], hideNext = headerArg(arg)
+		case r.takesSecret(prev):
+			out[i] = redacted
+		default:
+			out[i] = r.arg(arg, 0)
+		}
+		prev = arg
+	}
+	return out
+}
+
+// takesSecret reports a flag that names a secret and takes its value from
+// the next argument. A negated flag, such as --no-auth, takes no value.
+func (r redactor) takesSecret(flag string) bool {
+	if !strings.HasPrefix(flag, "-") || strings.Contains(flag, "=") {
+		return false
+	}
+	f := nameForm(flag)
+	for _, p := range []string{"--no-", "--disable-", "--skip-"} {
+		if strings.HasPrefix(f, p) {
+			return false
+		}
+	}
+	return r.secret(f)
+}
+
+// arg redacts one argument on its own. It removes the value of a pair or a
+// header whose name is a secret, all of a script that holds a secret word,
+// the secrets of a URL, and the secrets of each part of a connection string.
+func (r redactor) arg(arg string, depth int) string {
+	if depth > maxDepth {
+		if r.secret(arg) {
+			return redacted
+		}
+		return arg
+	}
+	if name, value, ok := cutPair(arg); ok {
+		switch {
+		case r.secret(name):
+			return name + "=" + redacted
+		case isHeaderFlag(name):
+			return name + "=" + headerValue(value)
+		}
+		return name + "=" + r.arg(value, depth+1)
+	}
+	if name, ok := headerName(arg); ok && r.secret(name) {
+		return headerValue(arg)
+	}
+	// vet cannot split a shell script or a JSON text into names and
+	// values, so it hides all of a script that holds a secret word.
+	if isScript(arg) && r.secret(arg) {
+		return redacted
+	}
+	s := r.url(arg)
+	if !strings.ContainsAny(s, "?#") && strings.ContainsAny(s, ";&,") {
+		return r.list(s, depth)
+	}
+	return s
+}
+
+// list redacts each part of a connection string, such as
+// Server=h;Pwd=<password>, or of a list of pairs, such as
+// A=1,API_TOKEN=<token>. A part with no name after a secret pair is a part of
+// its value, as in Pwd=a;b, so it goes too.
+func (r redactor) list(s string, depth int) string {
+	hiding := false
+	return mapParts(s, ";&,", func(part string) string {
+		if name, _, ok := cutPair(part); ok {
+			hiding = r.secret(name)
+		} else if hiding {
+			return redacted
+		}
+		return r.arg(part, depth+1)
+	})
+}
+
+// url removes the user and the password of each URL in s, and the values of
+// the query and fragment keys that name a secret. It reads a query in any
+// string, such as localhost:3000/sse?token=<token>, also when url.Parse
+// refuses the string.
+func (r redactor) url(s string) string {
+	if _, err := url.Parse(s); err != nil && !strings.ContainsFunc(s, unicode.IsSpace) {
+		s = brokenUserinfo.ReplaceAllString(s, "${1}"+urlRedacted+"@")
+	}
+	s = userinfo.ReplaceAllString(s, "${1}"+urlRedacted+"@")
+	if i := strings.IndexAny(s, "?#"); i >= 0 {
+		s = s[:i+1] + mapParts(s[i+1:], "&;?#", r.queryPair)
+	}
+	return s
+}
+
+func (r redactor) queryPair(pair string) string {
+	key, _, ok := strings.Cut(pair, "=")
+	if !ok {
+		return pair
+	}
+	name, err := url.QueryUnescape(key)
+	if err != nil {
+		name = key
+	}
+	if r.secret(name) {
+		return key + "=" + urlRedacted
+	}
+	return pair
+}
+
+// isScript reports a text that vet cannot split into names and values. It is
+// a JSON text, or a shell script with white space and a "=", a "$", a shell
+// operator or a flag. A path with a space, such as
+// "Application Support/Claude/ext/index.js", is not a script.
+func isScript(s string) bool {
+	if strings.ContainsAny(s, "\"'{}`") {
+		return true
+	}
+	if !strings.ContainsFunc(s, unicode.IsSpace) {
+		return false
+	}
+	return strings.ContainsAny(s, "=$|;&") || strings.Contains(s, " -") || strings.Contains(s, "\t-") || strings.Contains(s, "\n-")
+}
+
+// shellWords splits a command line into words at white space. A part in
+// double or single quotes keeps its white space and loses its quotes.
+func shellWords(s string) []string {
+	var words []string
+	var b strings.Builder
+	inWord := false
+	var quote rune
+	for _, c := range s {
+		switch {
+		case quote != 0 && c == quote:
+			quote = 0
+		case quote != 0:
+			b.WriteRune(c)
+		case c == '"' || c == '\'':
+			quote, inWord = c, true
+		case unicode.IsSpace(c):
+			if inWord {
+				words = append(words, b.String())
+				b.Reset()
+				inWord = false
+			}
+		default:
+			b.WriteRune(c)
+			inWord = true
+		}
+	}
+	if inWord {
+		words = append(words, b.String())
+	}
+	return words
+}
+
+// mapParts applies f to each part of s between the bytes of seps, and keeps
+// the separators.
+func mapParts(s, seps string, f func(string) string) string {
+	var b strings.Builder
+	start := 0
+	for i := range len(s) {
+		if strings.IndexByte(seps, s[i]) >= 0 {
+			b.WriteString(f(s[start:i]))
+			b.WriteByte(s[i])
+			start = i + 1
+		}
+	}
+	b.WriteString(f(s[start:]))
+	return b.String()
+}
+
+// cutPair splits a name=value argument, such as --api-key=<key> or
+// GITHUB_TOKEN=<token>. A URL with a query is not a pair.
+func cutPair(arg string) (name, value string, ok bool) {
+	name, value, ok = strings.Cut(arg, "=")
+	if !ok || !isName(name) {
+		return "", "", false
+	}
+	return name, value, true
+}
+
+// headerName returns the name of a header line, such as
+// "Authorization: Bearer <token>".
+func headerName(arg string) (string, bool) {
+	name, _, ok := strings.Cut(arg, ":")
+	if !ok || !isName(name) {
+		return "", false
+	}
+	return name, true
+}
+
+// isName reports a name of letters, digits, "-", "_" and ".".
+func isName(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.'
+	})
+}
+
+// isHeaderFlag reports a flag that takes an HTTP header, such as --header
+// of mcp-remote, --headers of mcp-proxy or -H of curl.
+func isHeaderFlag(arg string) bool {
+	if arg == "-H" {
+		return true
+	}
+	name, ok := strings.CutPrefix(nameForm(arg), "--")
+	return ok && (strings.HasSuffix(name, "header") || strings.HasSuffix(name, "headers"))
+}
+
+// headerArg redacts the argument after a header flag. A header line keeps
+// its name. A bare header name, as in mcp-proxy --headers NAME VALUE, or a
+// name with an empty value, as in --header "X-API-Key:" VALUE, stays, and the
+// value in the next argument goes. A header name holds no ".", so a file such
+// as server.js after a flag such as --print-headers goes.
+func headerArg(arg string) (string, bool) {
+	if _, value, ok := strings.Cut(arg, ":"); ok {
+		return headerValue(arg), strings.TrimSpace(value) == ""
+	}
+	if isName(arg) && !strings.Contains(arg, ".") {
+		return arg, true
+	}
+	return redacted, false
+}
+
+// headerValue keeps the name of a header and hides its value. A record
+// holds the names of the headers of an MCP server, never their values.
+func headerValue(header string) string {
+	i := strings.IndexByte(header, ':')
+	if i < 0 {
+		return redacted
+	}
+	j := i + 1
+	for j < len(header) && (header[j] == ' ' || header[j] == '\t') {
+		j++
+	}
+	return header[:j] + redacted
+}

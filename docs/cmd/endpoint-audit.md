@@ -18,7 +18,7 @@ reads the home directory.
 
 | What vet finds | How the report holds it |
 | --- | --- |
-| AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. |
+| AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. vet removes each value that a name marks as a secret from its command, arguments and URL (see [Secrets of an MCP server](#secrets-of-an-mcp-server)). |
 | VS Code, Cursor, Windsurf, Antigravity and VSCodium extensions, and the extensions of the VS Code and Cursor servers (`~/.vscode-server`, `~/.cursor-server`) on WSL, over Remote SSH and in a dev container | Packages of the `vscode` or `openvsx` ecosystem. The malware control checks them. |
 | Installed packages of the machine (see the table below) | One `endpoint` manifest for each folder, with the path of the folder. Every package control checks the packages. |
 | Agent and editor config files (`.vscode/tasks.json`, `.claude/settings.json`, MCP configs, the user tasks and settings of each editor) | Manifests that the agent configuration controls read. |
@@ -188,7 +188,8 @@ SafeDep Cloud. vet finds the shared key in the OS keychain, or in the shared pla
 the user cloud file says `cloud.key_storage: file`. See
 [where vet keeps the key](auth-login.md#where-vet-keeps-the-key). Each
 item names the user whose home directory holds it. An MCP server record holds the names of its
-variables and headers, never their values.
+variables and headers, never their values. It holds no value that a name in its arguments marks as
+a secret (see [Secrets of an MCP server](#secrets-of-an-mcp-server)).
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
 - The SafeDep cloud config (`cloud.yml`) can also turn the sync off. vet reads it through dry, like
@@ -295,6 +296,50 @@ variables and headers, never their values.
   sends only the log of its own id source. When you move an id from `SAFEDEP_ENDPOINT_ID` to the
   `endpoint_id` option, the events that wait in the log of the variable stay there. Run one audit with the variable set and with access to SafeDep Cloud
   before you move the id.
+
+### Secrets of an MCP server
+
+An MCP server record holds the command, the arguments and the URL of the server. Before the record
+goes into the report or to SafeDep Cloud, vet removes each value that a name marks as a secret. vet
+writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
+
+- The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
+  `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes each pair of a list or a
+  connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
+- The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
+  as `--header "Authorization:Bearer <token>"` and `--headers X-API-Key <key>`. The header name
+  stays.
+- The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`.
+- All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
+  argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
+  split such an argument into names and values. A path with a space is not a shell script.
+- The user and the password of a URL, and the value of each query or fragment key whose name holds a
+  secret word. vet also reads the query of a string with no scheme, such as
+  `localhost:3000/sse?token=<token>`.
+
+vet splits a command line in the command field into words, as a shell does with quotes, so the name
+of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
+`auth`, `credential`, `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any
+part of a name. vet ignores the case and reads `_` as `-`, so `--API_KEY` holds `key`.
+
+`endpoint.secret_words` adds words for the flags of your own MCP servers. A word holds 3 or more
+letters, digits, `-` and `_`, and starts with a letter or a digit:
+
+```yaml
+endpoint:
+  secret_words: [license, tenant_id]
+```
+
+vet cannot know which flags take a value. So a flag that holds a secret word also removes the
+argument after it when the flag takes no value, as `--auth-only` does. A flag that starts with
+`--no-`, `--disable-` or `--skip-`, such as `--no-auth`, takes no value, and the next argument stays.
+
+vet does not look for the shape of a token. These values stay in the record:
+
+- A secret in the path of a URL, such as `https://mcp.example.com/<key>/sse`.
+- A secret in a positional argument, with no name.
+- The value of a flag whose name holds no secret word. Add a word to `endpoint.secret_words` for such
+  a flag.
 
 ## Examples
 

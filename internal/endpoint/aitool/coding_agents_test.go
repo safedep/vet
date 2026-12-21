@@ -30,16 +30,18 @@ func agentsFixtureHome(t *testing.T) string {
 	return home
 }
 
+// collectTools runs one discoverer and redacts its items, as
+// Registry.Discover does.
 func collectTools(t *testing.T, factory AIToolDiscovererFactory, config DiscoveryConfig) []*inventory.Item {
 	t.Helper()
 	reader, err := factory(config)
 	require.NoError(t, err)
 
 	var tools []*inventory.Item
-	err = reader.EnumTools(context.Background(), func(tool *inventory.Item) error {
+	err = reader.EnumTools(context.Background(), redacting(newRedactor(config.SecretWords), func(tool *inventory.Item) error {
 		tools = append(tools, tool)
 		return nil
-	})
+	}))
 	require.NoError(t, err)
 	return tools
 }
