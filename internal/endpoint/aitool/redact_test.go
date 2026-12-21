@@ -92,6 +92,7 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"header line that starts with a hyphen", []string{"--header", "-X-Tenant:abc"}, []string{"--header", "-X-Tenant:<REDACTED>"}},
 		{"dotted header line that starts with a hyphen", []string{"-H", "-a.b:abc"}, []string{"-H", "<REDACTED>"}},
 		{"header line with a plus that starts with a hyphen", []string{"-H", "-a+b:abc"}, []string{"-H", "<REDACTED>"}},
+		{"header line with a plus in its secret name", []string{"X+Api+Key: confidential"}, []string{"<REDACTED>"}},
 		{"flag with no colon after a header flag", []string{"-H", "--verbose", "https://h/sse"}, []string{"-H", "--verbose", "https://h/sse"}},
 		{"flag with a colon after a boolean header flag", []string{"--show-header", "--listen=0.0.0.0:8080"}, []string{"--show-header", "--listen=0.0.0.0:8080"}},
 		{"negated header flag keeps the next argument", []string{"--no-headers", "https://mcp.example.com/sse"}, []string{"--no-headers", "https://mcp.example.com/sse"}},
@@ -117,6 +118,16 @@ func TestRedactorArgsTakesLinearTime(t *testing.T) {
 	r := newRedactor(nil)
 	start := time.Now()
 	assert.Equal(t, []string{arg}, r.args([]string{arg}))
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+// A long command line with many secrets in literal $( words must not stall
+// the audit either.
+func TestRedactorCommandTakesLinearTime(t *testing.T) {
+	cmd := strings.Repeat("--token '$(' ", 200_000)
+	r := newRedactor(nil)
+	start := time.Now()
+	assert.Equal(t, strings.Repeat("--token <REDACTED> ", 200_000), r.command(cmd))
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
@@ -158,6 +169,7 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 		{"octal escape in ANSI-C quotes in a flag", `server $'--tok\145n' abc --port 1`, `server $'--tok\145n' <REDACTED> --port 1`},
 		{"unicode escape in ANSI-C quotes in a flag", `server $'--tok\u65n' abc --port 1`, `server $'--tok\u65n' <REDACTED> --port 1`},
 		{"long unicode escape in ANSI-C quotes in a flag", `server $'--tok\U00000065n' abc --port 1`, `server $'--tok\U00000065n' <REDACTED> --port 1`},
+		{"NUL escape in ANSI-C quotes in a flag", `server $'--to\0\token'ken abc`, `server $'--to\0\token'ken <REDACTED>`},
 		{"unknown escape in ANSI-C quotes keeps its backslash", `server $'--to\ken' abc`, `server $'--to\ken' abc`},
 		{"dollar and parenthesis in ANSI-C quotes", "server --name $'$(' --token abc", "server --name $'$(' --token <REDACTED>"},
 		{"parenthesis with no substitution", "(server --name a) --token abc", "(server --name a) --token <REDACTED>"},
@@ -201,6 +213,12 @@ func TestShellWordsDecodesANSIEscapesAsBash(t *testing.T) {
 		{`$'\"'`, `"`},
 		{`$'\?'`, `?`},
 		{`$'\z'`, `\z`},
+		{`$'a\0b'c`, "ac"},
+		{`$'a\x00b'c`, "ac"},
+		{`$'a\u0000b'c`, "ac"},
+		{`$'a\c@b'c`, "ac"},
+		{`$'a\0\'b'c`, "ac"},
+		{`$'a\0b'$'c'`, "ac"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {
@@ -257,6 +275,8 @@ func TestRedactorURL(t *testing.T) {
 		{"query in a fragment route", "https://h/#/r?token=x", "https://h/#/r?token=REDACTED"},
 		{"query order stays", "https://h/sse?b=2&token=x&a=a%20b", "https://h/sse?b=2&token=REDACTED&a=a%20b"},
 		{"query pair after a semicolon", "https://h/sse?region=eu;token=x", "https://h/sse?region=eu;token=REDACTED"},
+		{"semicolon and pair in a secret query value", "https://h/sse?token=abc;region=confidential&b=1", "https://h/sse?token=REDACTED;REDACTED&b=1"},
+		{"nameless part after a secret query value", "https://h/sse?token=abc&def&b=1", "https://h/sse?token=REDACTED&REDACTED&b=1"},
 		{"query part with no name before a secret", "https://h/sse?flag&token=x", "https://h/sse?flag&token=REDACTED"},
 		{"query key that does not unescape", "https://h/sse?token%zz=abc", "https://h/sse?token%zz=REDACTED"},
 		{"no secret", "https://mcp.example.com/sse?region=eu", "https://mcp.example.com/sse?region=eu"},

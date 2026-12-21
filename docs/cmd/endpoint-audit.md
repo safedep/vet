@@ -315,12 +315,15 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
   the name can be a token. When the name of the flag also holds a secret word, as in
   `--auth-header <header>`, vet removes all of the header.
-- The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`.
+- The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`. When the
+  name holds any character other than letters, digits, `-` and `_`, such as `X+Api+Key: <key>`, vet
+  removes all of the line.
 - All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
   argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
   split such an argument into names and values. A path with a space is not a shell script.
 - The user and the password of a URL, and the value of each query or fragment key whose name holds a
-  secret word. vet also reads the query of a string with no scheme, such as
+  secret word. The value goes up to the next `&`, so in `?token=<token>;region=eu` vet also removes
+  `region=eu`. vet also reads the query of a string with no scheme, such as
   `localhost:3000/sse?token=<token>`.
 
 vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,

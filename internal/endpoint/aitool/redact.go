@@ -95,6 +95,7 @@ func (r redactor) command(cmd string) string {
 		texts[i] = w.text
 	}
 	out := r.args(texts)
+	closing := strings.LastIndexByte(cmd, ')')
 	var b strings.Builder
 	last := 0
 	for i, w := range words {
@@ -108,7 +109,7 @@ func (r redactor) command(cmd string) string {
 			b.WriteString(out[i])
 		}
 		last = w.end
-		if out[i] != texts[i] && strings.Contains(cmd[w.start:w.end], "$(") && strings.Contains(cmd[last:], ")") {
+		if out[i] != texts[i] && strings.Contains(cmd[w.start:w.end], "$(") && closing >= last {
 			return b.String() + " " + redacted
 		}
 	}
@@ -189,7 +190,7 @@ func (r redactor) arg(arg string, depth int) string {
 		return name + "=" + r.arg(value, depth+1)
 	}
 	if name, ok := headerName(arg); ok && r.secret(name) {
-		return headerValue(arg)
+		return headerLine(arg)
 	}
 	// vet cannot split a shell script or a JSON text into names and
 	// values, so it hides all of a script that holds a secret word.
@@ -265,29 +266,35 @@ func (r redactor) credentials(s string) string {
 // secret. It reads a query in any string, such as
 // localhost:3000/sse?token=<token>. A "?" in a value is a part of the value.
 // A part with no name after a secret pair is a part of its value too, as in
-// ?password=a#b.
+// ?password=a#b. Some servers split a query at ";", and some only at "&",
+// such as Python's parse_qs. vet finds a secret key at either, but hides
+// all that follows it up to the next "&", as in ?token=a;b=c.
 func (r redactor) query(s string) string {
 	i := strings.IndexAny(s, "?#")
 	if i < 0 {
 		return s
 	}
 	hiding := false
-	return s[:i+1] + mapParts(s[i+1:], "&;#", func(pair string) string {
-		key, _, ok := strings.Cut(pair, "=")
-		if !ok {
-			if hiding {
+	return s[:i+1] + mapParts(s[i+1:], "&", func(field string) string {
+		secret := false
+		return mapParts(field, ";#", func(pair string) string {
+			key, _, ok := strings.Cut(pair, "=")
+			if secret || !ok && hiding {
 				return urlRedacted
 			}
+			if !ok {
+				return pair
+			}
+			name, err := url.QueryUnescape(key)
+			if err != nil {
+				name = key
+			}
+			if hiding = r.secret(name); hiding {
+				secret = true
+				return key + "=" + urlRedacted
+			}
 			return pair
-		}
-		name, err := url.QueryUnescape(key)
-		if err != nil {
-			name = key
-		}
-		if hiding = r.secret(name); hiding {
-			return key + "=" + urlRedacted
-		}
-		return pair
+		})
 	})
 }
 
@@ -316,7 +323,8 @@ type word struct {
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
 // $'...', vet decodes each escape as bash does, so $'--tok\x65n' is --token
-// and $'a\' b' is one word. A backslash and a newline out of single quotes
+// and $'a\' b' is one word. A NUL ends the text of its $'...', as in bash,
+// so $'--to\0x'ken is --token. A backslash and a newline out of single quotes
 // join two lines, so they are not a part of a word. A command substitution,
 // $(...) or `...`, is a part of its word with its white space, as in
 // --token $(printf abc). Quotes start again in $(...), as in a shell. A ")"
@@ -328,7 +336,7 @@ func shellWords(s string) []word {
 	start := -1
 	var quote byte
 	var outer []byte
-	tick := false
+	tick, nul := false, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && quote != '$' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
@@ -370,12 +378,15 @@ func shellWords(s string) []word {
 		case quote == '$':
 			switch {
 			case c == '\'':
-				quote = 0
+				quote, nul = 0, false
 			case c == '\\' && i+1 < len(s):
 				text, n := ansiEscape(s[i+1:])
-				b.WriteString(text)
 				i += n
-			default:
+				nul = nul || text == "\x00"
+				if !nul {
+					b.WriteString(text)
+				}
+			case !nul:
 				b.WriteByte(c)
 			}
 		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '\'':
@@ -474,10 +485,11 @@ func cutPair(arg string) (name, value string, ok bool) {
 }
 
 // headerName returns the name of a header line, such as
-// "Authorization: Bearer <token>".
+// "Authorization: Bearer <token>". The name can be any HTTP field name, such
+// as X+Api+Key.
 func headerName(arg string) (string, bool) {
 	name, _, ok := strings.Cut(arg, ":")
-	if !ok || !isName(name) {
+	if !ok || !isFieldName(name) {
 		return "", false
 	}
 	return name, true
