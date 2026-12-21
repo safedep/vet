@@ -83,6 +83,11 @@ func (r redactor) item(it *inventory.Item) {
 // command line as the command. The script rule of arg would then hide the
 // name of the server too. Each word with no secret keeps its text, so a
 // command with no secret stays as it is.
+//
+// vet cannot find the end of each command substitution, as in
+// $(case x in x) a;; esac), where the first ")" does not end it. A secret
+// in a substitution can then go on past its word. When a ")" comes later in
+// the line, vet hides the rest of the line too.
 func (r redactor) command(cmd string) string {
 	words := shellWords(cmd)
 	texts := make([]string, len(words))
@@ -103,6 +108,9 @@ func (r redactor) command(cmd string) string {
 			b.WriteString(out[i])
 		}
 		last = w.end
+		if out[i] != texts[i] && strings.Contains(cmd[w.start:w.end], "$(") && strings.Contains(cmd[last:], ")") {
+			return b.String() + " " + redacted
+		}
 	}
 	b.WriteString(cmd[last:])
 	return b.String()
@@ -307,13 +315,13 @@ type word struct {
 // does. A part in quotes keeps its white space and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
-// $'...', a backslash keeps any character, so $'a\' b' is one word. A
-// backslash and a newline out of single quotes join two lines, so they are
-// not a part of a word. A command substitution, $(...) or `...`, is a part
-// of its word with its white space, as in --token $(printf abc). Quotes
-// start again in $(...), as in a shell. A ")" in quotes there, or the ")"
-// of a subshell, as in $( (a); b), does not end it. The quotes around
-// "$(...)" go on after it.
+// $'...', vet decodes each escape as bash does, so $'--tok\x65n' is --token
+// and $'a\' b' is one word. A backslash and a newline out of single quotes
+// join two lines, so they are not a part of a word. A command substitution,
+// $(...) or `...`, is a part of its word with its white space, as in
+// --token $(printf abc). Quotes start again in $(...), as in a shell. A ")"
+// in quotes there, or the ")" of a subshell, as in $( (a); b), does not end
+// it. The quotes around "$(...)" go on after it.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
@@ -364,8 +372,9 @@ func shellWords(s string) []word {
 			case c == '\'':
 				quote = 0
 			case c == '\\' && i+1 < len(s):
-				i++
-				b.WriteByte(s[i])
+				text, n := ansiEscape(s[i+1:])
+				b.WriteString(text)
+				i += n
 			default:
 				b.WriteByte(c)
 			}
@@ -387,6 +396,55 @@ func shellWords(s string) []word {
 		words = append(words, word{text: b.String(), start: start, end: len(s)})
 	}
 	return words
+}
+
+// ansiEscape decodes the escape after a backslash in $'...', as bash does.
+// It returns the text of the escape and the number of bytes it takes after
+// the backslash. bash keeps the backslash of an escape that it does not know.
+func ansiEscape(s string) (string, int) {
+	if i := strings.IndexByte("abeEfnrtv", s[0]); i >= 0 {
+		return "\a\b\x1b\x1b\f\n\r\t\v"[i : i+1], 1
+	}
+	switch s[0] {
+	case '\\', '\'', '"', '?':
+		return s[:1], 1
+	case 'c':
+		if len(s) > 1 && s[1] != '\'' {
+			return string([]byte{s[1] & 0x1f}), 2
+		}
+	case 'x':
+		if v, n := number(s[1:], 2, 16); n > 0 {
+			return string([]byte{byte(v)}), n + 1
+		}
+	case 'u', 'U':
+		size := 4
+		if s[0] == 'U' {
+			size = 8
+		}
+		if v, n := number(s[1:], size, 16); n > 0 {
+			return string(rune(v)), n + 1
+		}
+	}
+	if v, n := number(s, 3, 8); n > 0 {
+		return string([]byte{byte(v)}), n
+	}
+	return `\` + s[:1], 1
+}
+
+// number reads a number of at most size digits in base from the start of s.
+func number(s string, size, base int) (v, n int) {
+	for ; n < size && n < len(s); n++ {
+		c := s[n]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		d := strings.IndexByte("0123456789abcdef"[:base], c)
+		if d < 0 {
+			break
+		}
+		v = v*base + d
+	}
+	return v, n
 }
 
 // mapParts applies f to each part of s between the bytes of seps, and keeps
@@ -447,8 +505,16 @@ func isHeaderFlag(arg string) bool {
 // Any other argument that starts with "-", such as --listen=h:8080, is the
 // next flag.
 func isHeaderOperand(arg string) bool {
-	_, line := headerName(arg)
-	return line || !strings.HasPrefix(arg, "-")
+	name, _, ok := strings.Cut(arg, ":")
+	return !strings.HasPrefix(arg, "-") || ok && isFieldName(name)
+}
+
+// isFieldName reports an HTTP field name, as RFC 9110 gives it. It can hold
+// a "+" or a "!", which isName does not accept.
+func isFieldName(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(c rune) bool {
+		return !isName(string(c)) && !strings.ContainsRune("!#$%&'*+^`|~", c)
+	})
 }
 
 // headerArg redacts the argument after a header flag. A header line goes

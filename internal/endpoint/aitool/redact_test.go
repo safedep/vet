@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // The inventory goes to SafeDep Cloud after vet auth login. A secret in the
@@ -90,6 +91,8 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"header flag that names a secret and takes a name", []string{"--auth-headers", "X-Key", "abc"}, []string{"--auth-headers", "<REDACTED>", "<REDACTED>"}},
 		{"header line that starts with a hyphen", []string{"--header", "-X-Tenant:abc"}, []string{"--header", "-X-Tenant:<REDACTED>"}},
 		{"dotted header line that starts with a hyphen", []string{"-H", "-a.b:abc"}, []string{"-H", "<REDACTED>"}},
+		{"header line with a plus that starts with a hyphen", []string{"-H", "-a+b:abc"}, []string{"-H", "<REDACTED>"}},
+		{"flag with no colon after a header flag", []string{"-H", "--verbose", "https://h/sse"}, []string{"-H", "--verbose", "https://h/sse"}},
 		{"flag with a colon after a boolean header flag", []string{"--show-header", "--listen=0.0.0.0:8080"}, []string{"--show-header", "--listen=0.0.0.0:8080"}},
 		{"negated header flag keeps the next argument", []string{"--no-headers", "https://mcp.example.com/sse"}, []string{"--no-headers", "https://mcp.example.com/sse"}},
 		{"disabled flag keeps the next argument", []string{"--disable-auth", "a", "--skip-auth", "b"}, []string{"--disable-auth", "a", "--skip-auth", "b"}},
@@ -149,8 +152,20 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 		{"subshell in a quoted command substitution", `server --token "$( (printf a); printf "abc def" )" --port 1`, "server --token <REDACTED> --port 1"},
 		{"quoted parenthesis in a quoted command substitution", `server --name "$(printf ")")" --header "X-Tenant: abc"`, `server --name "$(printf ")")" --header "X-Tenant: <REDACTED>"`},
 		{"dollar and parenthesis in single quotes", "server --name '$(' --token abc", "server --name '$(' --token <REDACTED>"},
+		{"hex escape in ANSI-C quotes in a header line", `server --header $'X-Api-Key\x3aabc'`, "server --header X-Api-Key:<REDACTED>"},
+		{"hex escape of two digits in ANSI-C quotes", `server --header $'X-Api-Key\x3a3abc'`, "server --header X-Api-Key:<REDACTED>"},
+		{"hex escape in ANSI-C quotes in a flag", `server $'--tok\x65n' abc --port 1`, `server $'--tok\x65n' <REDACTED> --port 1`},
+		{"octal escape in ANSI-C quotes in a flag", `server $'--tok\145n' abc --port 1`, `server $'--tok\145n' <REDACTED> --port 1`},
+		{"unicode escape in ANSI-C quotes in a flag", `server $'--tok\u65n' abc --port 1`, `server $'--tok\u65n' <REDACTED> --port 1`},
+		{"long unicode escape in ANSI-C quotes in a flag", `server $'--tok\U00000065n' abc --port 1`, `server $'--tok\U00000065n' <REDACTED> --port 1`},
+		{"unknown escape in ANSI-C quotes keeps its backslash", `server $'--to\ken' abc`, `server $'--to\ken' abc`},
 		{"dollar and parenthesis in ANSI-C quotes", "server --name $'$(' --token abc", "server --name $'$(' --token <REDACTED>"},
 		{"parenthesis with no substitution", "(server --name a) --token abc", "(server --name a) --token <REDACTED>"},
+		{"case pattern in a command substitution", "server --token $(case x in x) printf confidential;; esac) --port 1", "server --token <REDACTED> <REDACTED>"},
+		{"case pattern in a pair", "server --token=$(case x in x) printf confidential;; esac) --port 1", "server --token=<REDACTED> <REDACTED>"},
+		{"case pattern in a quoted command substitution", `server --token "$(case x in x) printf "abc def";; esac)" --port 1`, "server --token <REDACTED> <REDACTED>"},
+		{"command substitution with no secret before a parenthesis", `server --name $(printf a) --label "(b)" --token abc`, `server --name $(printf a) --label "(b)" --token <REDACTED>`},
+		{"secret before a parenthesis", `server --token abc --label "(b)"`, `server --token <REDACTED> --label "(b)"`},
 		{"attached curl header in a command", "curl -HX-Tenant:abc https://h/sse", "curl -HX-Tenant:<REDACTED> https://h/sse"},
 		{"empty", "", ""},
 	}
@@ -158,6 +173,40 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, r.command(tc.in))
+		})
+	}
+}
+
+// A shell decodes the escapes of $'...' before a server reads its flags. vet
+// must read the same text, or a flag such as $'--tok\x65n' keeps its secret.
+// Each want is the output of bash in a UTF-8 locale.
+func TestShellWordsDecodesANSIEscapesAsBash(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{`$'a\tb'`, "a\tb"},
+		{`$'\e'`, "\x1b"},
+		{`$'\x41'`, "A"},
+		{`$'\x4'`, "\x04"},
+		{`$'\x414'`, "A4"},
+		{`$'\xg'`, `\xg`},
+		{`$'\101'`, "A"},
+		{`$'\1014'`, "A4"},
+		{`$'\u263a1'`, "\u263a1"},
+		{`$'\U0001F6001'`, "\U0001F6001"},
+		{`$'\cA'`, "\x01"},
+		{`$'\c'`, `\c`},
+		{`$'\\'`, `\`},
+		{`$'\''`, `'`},
+		{`$'\"'`, `"`},
+		{`$'\?'`, `?`},
+		{`$'\z'`, `\z`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			words := shellWords(tc.in)
+			require.Len(t, words, 1)
+			assert.Equal(t, tc.want, words[0].text)
 		})
 	}
 }
