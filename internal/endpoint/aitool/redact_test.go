@@ -49,6 +49,7 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"short flag with no header", []string{"-Hv"}, []string{"-Hv"}},
 		{"token attached to the curl header flag", []string{"-HBearer abc:def"}, []string{"-H<REDACTED>"}},
 		{"header line in a list", []string{"a;X-Api-Key:abc;def"}, []string{"a;X-Api-Key:<REDACTED>;<REDACTED>"}},
+		{"connection string with the marker as its password", []string{"Host=db;Pwd=<REDACTED>;tail"}, []string{"Host=db;Pwd=<REDACTED>;<REDACTED>"}},
 		{"header flag with no value", []string{"--print-headers", "--port", "8080"}, []string{"--print-headers", "--port", "8080"}},
 		{"header line", []string{"Authorization: Basic dXNlcjpwYXNz=="}, []string{"Authorization: <REDACTED>"}},
 		{"docker env", []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=abc", "-e", "GITHUB_HOST"}, []string{"run", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN=<REDACTED>", "-e", "GITHUB_HOST"}},
