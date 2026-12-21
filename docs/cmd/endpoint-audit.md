@@ -308,8 +308,9 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
   as `--header "Authorization:Bearer <token>"` and `--headers X-API-Key <key>`. A header name of
-  letters, digits, `-` and `_` stays. vet removes any other header name, such as `X.Api.Key`, with
-  its value, because the name can be a token.
+  letters, digits, `-` and `_` stays. vet removes any other header name with its value, such as
+  `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
+  the name can be a token.
 - The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`.
 - All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
   argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot

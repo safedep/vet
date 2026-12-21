@@ -168,7 +168,7 @@ func (r redactor) arg(arg string, depth int) string {
 		case r.secret(name):
 			return name + "=" + redacted
 		case isHeaderFlag(name):
-			return name + "=" + headerValue(value)
+			return name + "=" + headerLine(value)
 		}
 		return name + "=" + r.arg(value, depth+1)
 	}
@@ -384,29 +384,40 @@ func isHeaderFlag(arg string) bool {
 	return ok && !isNegated(arg) && (strings.HasSuffix(name, "header") || strings.HasSuffix(name, "headers"))
 }
 
-// headerArg redacts the argument after a header flag. A header line keeps
-// its name. A bare header name, as in mcp-proxy --headers NAME VALUE, or a
-// name with an empty value, as in --header "X-API-Key:" VALUE, stays, and the
-// value in the next argument goes. Any other argument goes, and so does the
-// next one. It can be a token, such as a JWT, or a header name with a "." or
-// a "+", such as X.Api.Key, and vet cannot tell which.
+// headerArg redacts the argument after a header flag. A header line goes
+// through headerLine. A bare header name, as in mcp-proxy --headers NAME
+// VALUE, or a name with an empty value, as in --header "X-API-Key:" VALUE,
+// stays, and the value in the next argument goes. Any other argument goes,
+// and so does the next one.
 func headerArg(arg string) (string, bool) {
 	if _, value, ok := strings.Cut(arg, ":"); ok {
-		return headerValue(arg), strings.TrimSpace(value) == ""
+		return headerLine(arg), strings.TrimSpace(value) == ""
 	}
-	if isName(arg) && !strings.Contains(arg, ".") {
+	if isHeaderName(arg) {
 		return arg, true
 	}
 	return redacted, true
 }
 
-// headerValue keeps the name of a header and hides its value. A record
+// isHeaderName reports a plain header name, such as X-API-Key. A name with
+// a ".", a "+" or white space can also be a token, such as a JWT or
+// "Bearer abc" in "Bearer abc:def", so vet does not keep it.
+func isHeaderName(s string) bool { return isName(s) && !strings.Contains(s, ".") }
+
+// headerLine keeps the name of a header line and hides its value. A line
+// whose name is not a header name goes whole.
+func headerLine(line string) string {
+	name, _, ok := strings.Cut(line, ":")
+	if !ok || !isHeaderName(name) {
+		return redacted
+	}
+	return headerValue(line)
+}
+
+// headerValue keeps the name of a header line and hides its value. A record
 // holds the names of the headers of an MCP server, never their values.
 func headerValue(header string) string {
 	i := strings.IndexByte(header, ':')
-	if i < 0 {
-		return redacted
-	}
 	j := i + 1
 	for j < len(header) && (header[j] == ' ' || header[j] == '\t') {
 		j++
