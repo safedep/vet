@@ -68,6 +68,7 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"plain url", []string{"--sse", "https://mcp.example.com/sse?region=eu"}, []string{"--sse", "https://mcp.example.com/sse?region=eu"}},
 		{"path with a space", []string{"/Users/me/Library/Application Support/Claude/ext/keychain/index.js"}, []string{"/Users/me/Library/Application Support/Claude/ext/keychain/index.js"}},
 		{"npm scope in a url path", []string{"https://unpkg.com/@scope/pkg@1.0.0"}, []string{"https://unpkg.com/@scope/pkg@1.0.0"}},
+		{"comma in a url path and in a secret query value", []string{"https://h/a,b?password=abc,def"}, []string{"https://h/a,b?password=REDACTED,<REDACTED>"}},
 		{"negated flag keeps the next argument", []string{"--no-auth", "https://mcp.example.com/sse"}, []string{"--no-auth", "https://mcp.example.com/sse"}},
 		{"negated header flag keeps the next argument", []string{"--no-headers", "https://mcp.example.com/sse"}, []string{"--no-headers", "https://mcp.example.com/sse"}},
 		{"disabled flag keeps the next argument", []string{"--disable-auth", "a", "--skip-auth", "b"}, []string{"--disable-auth", "a", "--skip-auth", "b"}},

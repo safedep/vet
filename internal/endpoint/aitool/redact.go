@@ -201,17 +201,18 @@ func isList(s string) bool {
 
 // list redacts each part of a connection string, such as
 // Server=h;Pwd=<password>, or of a list of pairs, such as
-// A=1,API_TOKEN=<token>. A part with no name after a secret pair is a part of
-// its value, as in Pwd=a;b, so it goes too.
+// A=1,API_TOKEN=<token>. A part with no name after a part that lost a secret
+// can be a part of that secret, as in Pwd=a;b or in the URL
+// https://h/a,b?password=a,b, so it goes too.
 func (r redactor) list(s string, depth int) string {
 	hiding := false
 	return mapParts(s, ";&,", func(part string) string {
-		if name, _, ok := cutPair(part); ok {
-			hiding = r.secret(name)
-		} else if hiding {
+		if _, _, ok := cutPair(part); !ok && hiding {
 			return redacted
 		}
-		return r.arg(part, depth+1)
+		out := r.arg(part, depth+1)
+		hiding = out != part
+		return out
 	})
 }
 
