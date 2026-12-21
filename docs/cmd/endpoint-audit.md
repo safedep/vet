@@ -307,7 +307,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes each pair of a list or a
   connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
-  as `--header "Authorization:Bearer <token>"` and `--headers X-API-Key <key>`. A header name of
+  as `--header "Authorization:Bearer <token>"`, `--headers X-API-Key <key>` and
+  `-HX-Tenant:<tenant>`. A header name of
   letters, digits, `-` and `_` stays. vet removes any other header name with its value, such as
   `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
   the name can be a token.
@@ -320,7 +321,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `localhost:3000/sse?token=<token>`.
 
 vet splits a command line in the command field into words, as a shell does with quotes,
-backslashes and a backslash at the end of a line, so the name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
+backslashes, a backslash at the end of a line and command substitutions such as `$(...)`, so the
+name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
 `auth`, `credential`, `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any
 part of a name. vet ignores the case and reads `_` as `-`, so `--API_KEY` holds `key`.
 

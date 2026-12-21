@@ -163,6 +163,9 @@ func (r redactor) arg(arg string, depth int) string {
 		}
 		return r.url(arg)
 	}
+	if line, ok := strings.CutPrefix(arg, "-H"); ok && strings.Contains(line, ":") {
+		return "-H" + headerLine(line)
+	}
 	if name, value, ok := cutPair(arg); ok {
 		switch {
 		case r.secret(name):
@@ -182,7 +185,10 @@ func (r redactor) arg(arg string, depth int) string {
 	}
 	s := r.credentials(arg)
 	if isList(s) {
-		return r.list(s, depth)
+		// A URL with a "," or a ";" in its path also reads as a list. Its
+		// query keys then lose their context in the parts, so the query
+		// rule runs over the whole string too.
+		return r.query(r.list(s, depth))
 	}
 	return r.query(s)
 }
@@ -284,19 +290,31 @@ type word struct {
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". A
 // backslash and a newline out of single quotes join two lines, so they are
-// not a part of a word.
+// not a part of a word. A command substitution, $(...) or `...`, is a part
+// of its word with its white space, as in --token $(printf abc).
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
 	start := -1
 	var quote byte
+	subst, tick := 0, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
 			i++
 			continue
 		}
-		if quote == 0 && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
+		if quote != '\'' {
+			switch {
+			case c == '$' && i+1 < len(s) && s[i+1] == '(':
+				subst++
+			case c == ')' && subst > 0 && quote == 0:
+				subst--
+			case c == '`':
+				tick = !tick
+			}
+		}
+		if quote == 0 && subst == 0 && !tick && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
 			if start >= 0 {
 				words = append(words, word{text: b.String(), start: start, end: i})
 				b.Reset()
