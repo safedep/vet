@@ -136,18 +136,21 @@ func (r redactor) args(args []string) []string {
 }
 
 // takesSecret reports a flag that names a secret and takes its value from
-// the next argument. A negated flag, such as --no-auth, takes no value.
+// the next argument.
 func (r redactor) takesSecret(flag string) bool {
-	if !strings.HasPrefix(flag, "-") || strings.Contains(flag, "=") {
+	if !strings.HasPrefix(flag, "-") || strings.Contains(flag, "=") || isNegated(flag) {
 		return false
 	}
+	return r.secret(flag)
+}
+
+// isNegated reports a flag that turns a feature off, such as --no-auth or
+// --no-headers. It takes no value.
+func isNegated(flag string) bool {
 	f := nameForm(flag)
-	for _, p := range []string{"--no-", "--disable-", "--skip-"} {
-		if strings.HasPrefix(f, p) {
-			return false
-		}
-	}
-	return r.secret(f)
+	return slices.ContainsFunc([]string{"--no-", "--disable-", "--skip-"}, func(p string) bool {
+		return strings.HasPrefix(f, p)
+	})
 }
 
 // arg redacts one argument on its own. It removes the value of a pair or a
@@ -278,7 +281,9 @@ type word struct {
 // shellWords splits a command line into words at white space, as a shell
 // does. A part in quotes keeps its white space and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
-// quotes, a backslash keeps only a quote, a backslash, a "$" or a "`".
+// quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". A
+// backslash and a newline out of single quotes join two lines, so they are
+// not a part of a word.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
@@ -286,6 +291,10 @@ func shellWords(s string) []word {
 	var quote byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
+		if quote != '\'' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
+			i++
+			continue
+		}
 		if quote == 0 && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
 			if start >= 0 {
 				words = append(words, word{text: b.String(), start: start, end: i})
@@ -371,14 +380,15 @@ func isHeaderFlag(arg string) bool {
 		return true
 	}
 	name, ok := strings.CutPrefix(nameForm(arg), "--")
-	return ok && (strings.HasSuffix(name, "header") || strings.HasSuffix(name, "headers"))
+	return ok && !isNegated(arg) && (strings.HasSuffix(name, "header") || strings.HasSuffix(name, "headers"))
 }
 
 // headerArg redacts the argument after a header flag. A header line keeps
 // its name. A bare header name, as in mcp-proxy --headers NAME VALUE, or a
 // name with an empty value, as in --header "X-API-Key:" VALUE, stays, and the
-// value in the next argument goes. A header name holds no ".", so a file such
-// as server.js after a flag such as --print-headers goes.
+// value in the next argument goes. Any other argument goes, and so does the
+// next one. It can be a token, such as a JWT, or a header name with a "." or
+// a "+", such as X.Api.Key, and vet cannot tell which.
 func headerArg(arg string) (string, bool) {
 	if _, value, ok := strings.Cut(arg, ":"); ok {
 		return headerValue(arg), strings.TrimSpace(value) == ""
@@ -386,7 +396,7 @@ func headerArg(arg string) (string, bool) {
 	if isName(arg) && !strings.Contains(arg, ".") {
 		return arg, true
 	}
-	return redacted, false
+	return redacted, true
 }
 
 // headerValue keeps the name of a header and hides its value. A record

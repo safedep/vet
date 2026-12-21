@@ -307,8 +307,9 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes each pair of a list or a
   connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
-  as `--header "Authorization:Bearer <token>"` and `--headers X-API-Key <key>`. The header name
-  stays.
+  as `--header "Authorization:Bearer <token>"` and `--headers X-API-Key <key>`. A header name of
+  letters, digits, `-` and `_` stays. vet removes any other header name, such as `X.Api.Key`, with
+  its value, because the name can be a token.
 - The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`.
 - All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
   argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
@@ -317,8 +318,8 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   secret word. vet also reads the query of a string with no scheme, such as
   `localhost:3000/sse?token=<token>`.
 
-vet splits a command line in the command field into words, as a shell does with quotes and
-backslashes, so the name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
+vet splits a command line in the command field into words, as a shell does with quotes,
+backslashes and a backslash at the end of a line, so the name of the server stays. The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`,
 `auth`, `credential`, `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any
 part of a name. vet ignores the case and reads `_` as `-`, so `--API_KEY` holds `key`.
 
@@ -332,7 +333,8 @@ endpoint:
 
 vet cannot know which flags take a value. So a flag that holds a secret word also removes the
 argument after it when the flag takes no value, as `--auth-only` does. A flag that starts with
-`--no-`, `--disable-` or `--skip-`, such as `--no-auth`, takes no value, and the next argument stays.
+`--no-`, `--disable-` or `--skip-`, such as `--no-auth` or `--no-headers`, takes no value, and the
+next argument stays.
 
 vet does not look for the shape of a token. These values stay in the record:
 
