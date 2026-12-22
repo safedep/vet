@@ -39,6 +39,9 @@ func TestRedact(t *testing.T) {
 		"https://github.com/org/repo@feature":                      "https://github.com/org/repo@feature",
 		"git@github.com:safedep/vet.git":                           "git@github.com:safedep/vet.git",
 		"file:///tmp/repo":                                         "file:///tmp/repo",
+		"//user:s3cret@registry.example.com/pkg/-/pkg-1.0.0.tgz":   "//registry.example.com/pkg/-/pkg-1.0.0.tgz", // trufflehog:ignore
+		"//registry.example.com/pkg/-/pkg-1.0.0.tgz":               "//registry.example.com/pkg/-/pkg-1.0.0.tgz",
+		"/srv/pkg.tgz": "/srv/pkg.tgz",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, Redact(in), in)

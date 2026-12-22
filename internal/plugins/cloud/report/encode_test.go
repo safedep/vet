@@ -251,6 +251,8 @@ func TestEncodeCutsAValueOverItsBound(t *testing.T) {
 	r.HeaderValue.Scan.Preset = longName
 	r.HeaderValue.Scan.Skipped = []string{longName}
 	r.HeaderValue.Scan.Reach.Versions["reach"] = longName
+	longRef := "https://example.com/" + strings.Repeat("r", 3000)
+	r.FindingList[0].References = []string{longRef}
 	var b bytes.Buffer
 	h, err := encode(context.Background(), r, &b)
 	require.NoError(t, err)
@@ -264,6 +266,9 @@ func TestEncodeCutsAValueOverItsBound(t *testing.T) {
 	assert.Equal(t, longName, r.TrailerValue.Gate.Rules[0], "the cut leaves the vet report whole")
 	assert.Equal(t, longName, r.HeaderValue.Scan.Skipped[0], "the cut leaves the vet report whole")
 	assert.Equal(t, longName, r.HeaderValue.Scan.Reach.Versions["reach"], "the cut leaves the vet report whole")
+	// A saved report gives the same finding to each sink, so the cut of a
+	// record must not reach it either.
+	assert.Equal(t, longRef, r.FindingList[0].References[0], "the cut leaves the vet report whole")
 	var msg string
 	for _, f := range frames {
 		if f.GetRecord().HasDiagnostic() {
@@ -370,10 +375,13 @@ func TestRecordsKeepNoTokenOfAResolvedURL(t *testing.T) {
 	const (
 		registry = "https://ci:s3cr3t-token@registry.example.com/left-pad/-/left-pad-1.3.0.tgz" // trufflehog:ignore
 		repo     = "git+https://x-access-token:ghp_s3cr3t@github.com/acme/private.git#abc"      // trufflehog:ignore
+		relative = "//ci:s3cr3t-token@registry.example.com/left-pad/-/left-pad-1.3.0.tgz"       // trufflehog:ignore
 	)
 	e := &report.PackageEntry{
-		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: []string{"m-1", "m-2"},
-		Uses: []report.PackageUse{{ManifestID: "m-1", Resolved: registry}, {ManifestID: "m-2", Resolved: repo}},
+		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: []string{"m-1", "m-2", "m-3"},
+		Uses: []report.PackageUse{
+			{ManifestID: "m-1", Resolved: registry}, {ManifestID: "m-2", Resolved: repo}, {ManifestID: "m-3", Resolved: relative},
+		},
 		Package: model.Package{
 			ID:       model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"),
 			Resolved: registry, PreviousResolved: repo,
@@ -384,9 +392,10 @@ func TestRecordsKeepNoTokenOfAResolvedURL(t *testing.T) {
 	p, uses := got[0].GetPackage(), got[1].GetPackageUses().GetUses()
 	assert.Equal(t, "https://registry.example.com/left-pad/-/left-pad-1.3.0.tgz", p.GetResolved())
 	assert.Equal(t, "git+https://github.com/acme/private.git#abc", p.GetPreviousResolved())
-	require.Len(t, uses, 2)
+	require.Len(t, uses, 3)
 	assert.Equal(t, "https://registry.example.com/left-pad/-/left-pad-1.3.0.tgz", uses[0].GetResolved())
 	assert.Equal(t, "git+https://github.com/acme/private.git#abc", uses[1].GetResolved())
+	assert.Equal(t, "//registry.example.com/left-pad/-/left-pad-1.3.0.tgz", uses[2].GetResolved())
 	for _, rec := range got {
 		b, err := proto.Marshal(rec)
 		require.NoError(t, err)
