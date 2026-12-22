@@ -81,7 +81,7 @@ Then, in the settings of the repository:
 | `tenant-id` | empty | The domain of your SafeDep Cloud tenant, such as `acme.safedep.io`. With no `api-key`, vet exchanges the ID token of the job. See [SafeDep Cloud](#safedep-cloud) |
 | `api-key` | empty | A SafeDep Cloud API key of the tenant. It needs `tenant-id`, and it takes precedence over the ID token |
 | `cache` | `true` | Keep the vet cache directory between runs with `actions/cache`. A scan then reads the unchanged source files and package data from the cache |
-| `cloud` | `auto` | `auto`, `true` or `false`. `true` sends the report of the scan to SafeDep Cloud. `auto` and `false` send nothing. See [SafeDep Cloud](#safedep-cloud) |
+| `cloud` | `auto` | `auto`, `true` or `false`. `true` sends the report of the scan to SafeDep Cloud, and needs `tenant-id`. `auto` and `false` send nothing in this release. See [SafeDep Cloud](#safedep-cloud) |
 
 The action has two cooldowns for two different things:
 
@@ -308,8 +308,9 @@ The action gives the credentials to vet only. Later steps of the job do not get 
 
 `cloud: true` sends the report of the scan to SafeDep Cloud with these credentials
 (`vet scan --report cloud`). The job log prints the URL of the scan. A failed upload is a warning,
-and the gate sets the exit code. A pull request from a fork has no credentials, so it sends nothing.
-`auto` and `false` send nothing.
+and the gate sets the exit code. `cloud: true` needs `tenant-id`. With no credentials, vet stops
+before the scan with exit code 2. A pull request from a fork has no credentials, so it sends nothing.
+`auto` and `false` send nothing in this release. A later release makes `auto` send the report.
 
 ```yaml
       - uses: safedep/vet@<commit SHA> # <release tag>
