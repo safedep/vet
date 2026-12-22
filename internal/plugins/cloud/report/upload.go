@@ -24,9 +24,9 @@ import (
 )
 
 // The fixed rules of the upload. The whole upload stops before the PUT URL
-// expires after 15 minutes, so a retry of the PUT never needs a new URL. 3
-// tries of Begin keep a later vet report show under the cap of 5 attempts
-// of one scan id.
+// expires after 15 minutes, so a retry of the PUT never needs a new URL.
+// SafeDep Cloud takes at most 5 attempts of one scan id, so vet tries
+// Begin at most 3 times.
 const (
 	tries       = 3
 	firstWait   = time.Second
