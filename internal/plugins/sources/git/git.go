@@ -195,8 +195,15 @@ func Key(repoURL string) (string, error) {
 // state index and the messages hold the target, and a CI job keeps them as
 // artifacts.
 func Redact(target string) string {
-	scheme, rest, ok := strings.Cut(target, "://")
-	if !ok {
+	prefix, rest, ok := strings.Cut(target, "://")
+	switch {
+	case ok:
+		prefix += "://"
+	case strings.HasPrefix(target, "//"):
+		// A lockfile can record a protocol-relative URL, as in
+		// //user:token@registry.example.com/pkg.tgz.
+		prefix, rest = "//", target[2:]
+	default:
 		return target
 	}
 	authority, path, _ := strings.Cut(rest, "/")
@@ -204,9 +211,9 @@ func Redact(target string) string {
 		authority = authority[at+1:]
 	}
 	if path == "" && !strings.Contains(rest, "/") {
-		return scheme + "://" + authority
+		return prefix + authority
 	}
-	return scheme + "://" + authority + "/" + path
+	return prefix + authority + "/" + path
 }
 
 // OriginURL returns a repository URL as https://<host>/<owner>/<repo>, the

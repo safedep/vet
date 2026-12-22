@@ -90,6 +90,10 @@ func (fw *frameWriter) header(h *cloudreportv1.CloudReportHeader) error {
 // bytes in the frame, so the writer marshals the record once and wraps the
 // same bytes in the frame.
 func (fw *frameWriter) record(rec *cloudreportv1.CloudReportRecord) error {
+	// A record shares its slices and maps with the vet report, and a saved
+	// report gives the same values to each sink. The clamp writes into the
+	// record, so it cuts a copy and the other sinks read the whole values.
+	rec = proto.CloneOf(rec)
 	frame := cloudreportv1.CloudReportFrame_builder{Record: rec}.Build()
 	if err := check(frame); err != nil {
 		return fmt.Errorf("record %d: %w", fw.records+1, err)
