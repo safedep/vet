@@ -75,7 +75,9 @@ func workTree(dir string) (*gogit.Repository, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	repo, err := gogit.PlainOpenWithOptions(dir, &gogit.PlainOpenOptions{DetectDotGit: true})
+	// A working tree of git worktree add keeps its refs and its config in
+	// the common directory of the main working tree.
+	repo, err := gogit.PlainOpenWithOptions(dir, &gogit.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
 	if err != nil {
 		return nil, "", "", fmt.Errorf("%w: %s: %v", ErrNotRepository, dir, err)
 	}
@@ -108,13 +110,18 @@ type Head struct {
 	RepoPath string
 }
 
-// ReadHead reads the HEAD and the origin of the repository of dir.
+// ReadHead reads the HEAD and the origin of the repository of dir. A
+// directory that a symbolic link puts outside the working tree is not in
+// the repository.
 func ReadHead(dir string) (Head, error) {
 	repo, _, prefix, err := workTree(dir)
 	if err != nil {
 		return Head{}, err
 	}
 	h := Head{RepoPath: strings.TrimSuffix(prefix, "/")}
+	if h.RepoPath != "" && !filepath.IsLocal(filepath.FromSlash(h.RepoPath)) {
+		return Head{}, fmt.Errorf("%w: %s is outside the working tree", ErrNotRepository, dir)
+	}
 	ref, err := repo.Head()
 	switch {
 	case errors.Is(err, plumbing.ErrReferenceNotFound):

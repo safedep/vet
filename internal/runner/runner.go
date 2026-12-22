@@ -378,11 +378,10 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if err != nil {
 		return err
 	}
-	gitTarget := o.Target
-	if o.Source != nil {
-		gitTarget = ""
+	var co checkout
+	if o.Source == nil {
+		co = readCheckout(o.Target, os.Getenv)
 	}
-	co := readCheckout(gitTarget, os.Getenv)
 	evaluator, err := newEvaluator(ctx, cfg, gate.FailOn, pol.Source)
 	if err != nil {
 		return err
@@ -483,7 +482,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			},
 			Enrichers: enricherSpecs(set), Controls: engineControls(ctrls), Exclude: exclude,
 			Kind: kind, Mode: mode, BaseRef: o.BaseRef, OptionsHash: hash, VetVersion: version.Version(), TrustActionsLock: trustLock,
-			GitRef: co.head.Ref, GitSHA: co.head.SHA, OriginURL: co.head.Origin, RepoPath: co.head.RepoPath, CI: co.ci,
+			GitRef: co.head.Ref, GitSHA: co.head.SHA, OriginURL: co.origin, RepoPath: co.head.RepoPath, CI: co.ci,
 			Resume: o.Resume, Fresh: o.Fresh, ContinueWithin: within, Strict: o.Strict || cfg.Scan.Strict,
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
 			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,

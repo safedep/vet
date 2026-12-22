@@ -224,10 +224,11 @@ func OriginURL(repoURL string) string {
 		host, path = u.Hostname(), u.Path
 	} else {
 		// The scp form, [user@]host:owner/repo. A one-letter host is the
-		// drive of a Windows path, as in C:/repos/app.
+		// drive of a Windows path, as in C:/repos/app. A path with "@" or
+		// ":" is not this form, and can hold a token.
 		authority, p, ok := strings.Cut(repoURL, ":")
 		host, path = authority[strings.LastIndex(authority, "@")+1:], p
-		if !ok || len(host) == 1 {
+		if !ok || len(host) == 1 || strings.ContainsAny(path, "@:") {
 			return ""
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -162,6 +163,43 @@ func TestRepoPath(t *testing.T) {
 	require.NoError(t, os.Symlink("elsewhere", filepath.Join(repo, "b")))
 	_, _, err = tree.RepoPath(filepath.Join(repo, "b", "p.yml"))
 	assert.ErrorIs(t, err, ErrLink, "a link in the working tree")
+}
+
+// TestReadHeadOfALinkedWorkingTree holds the ref, the commit and the
+// origin of a working tree of git worktree add. Its .git is a file, and
+// the refs and the config are in the main working tree.
+func TestReadHeadOfALinkedWorkingTree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("needs git")
+	}
+	repo := gitbasetest.Repo(t, map[string]string{"a.txt": "a"})
+	linked := filepath.Join(t.TempDir(), "linked")
+	for _, args := range [][]string{
+		{"remote", "add", "origin", "https://github.com/acme/app.git"},
+		{"worktree", "add", "-q", "-b", "feature", linked},
+	} {
+		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	main, err := ReadHead(repo)
+	require.NoError(t, err)
+
+	h, err := ReadHead(linked)
+	require.NoError(t, err)
+	assert.Equal(t, Head{Ref: "refs/heads/feature", SHA: main.SHA, Origin: "https://github.com/acme/app.git"}, h)
+}
+
+// TestReadHeadOutsideTheWorkingTree holds that a directory that a symbolic
+// link of the working tree puts outside it has no repo path. A repo path
+// with ".." would put the scan in a project that does not exist.
+func TestReadHeadOutsideTheWorkingTree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symbolic links")
+	}
+	repo := gitbasetest.Repo(t, map[string]string{"a.txt": "a"})
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(repo, "out")))
+	_, err := ReadHead(filepath.Join(repo, "out"))
+	assert.ErrorIs(t, err, ErrNotRepository)
 }
 
 func TestSameBlobReadsALinkThrough(t *testing.T) {

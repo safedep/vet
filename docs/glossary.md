@@ -546,7 +546,8 @@ steps. `internal/view`. The report goes to stdout through a sink, never through 
 **CI context**:
 The CI run that runs vet: the platform, the repository, the links and the change that it builds.
 `ci.Context`, from `ci.Detect`. The change (`ci.Change`) is a pull request, with its number, its base
-and head commits, and whether it comes from a fork. A push and a schedule have no change.
+and head commits, and whether it comes from a fork. A push and a schedule have no change. The header
+of a scan records the platform, the run URL and the pull request number as `report.CIRun`.
 _Avoid_: CI environment, build info
 
 **Pull request comment**:
