@@ -330,15 +330,17 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `localhost:3000/sse?token=<token>`.
 
 vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
-backslashes, a backslash at the end of a line and command substitutions such as `$(...)`, so the
-name of the server stays. A word also ends at each of the shell operators `|`, `&`, `;`, `(`, `)`,
-`<` and `>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. The value of a compound
-assignment, as in `API_TOKEN=(<token>)`, stays in its word. The target of a redirection, as in
+backslashes, a backslash at the end of a line, command substitutions such as `$(...)`, process
+substitutions such as `<(...)` and parameter expansions such as `${VALUE:-<token>}`, so the name of
+the server stays. A word also ends at each of the shell operators `|`, `&`, `;`, `(`, `)`, `<` and
+`>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. The value of a compound
+assignment, as in `API_TOKEN=(<token>)`, stays in its word. vet removes all of a compound value that
+holds a secret word, as in `ARGS=(--token=<token>)`. The target of a redirection, as in
 `2>/dev/null`, is not an argument, so in `--token 2>/dev/null <token>` vet removes `<token>`. vet
-also removes a secret in the target, as in `<<<token=<token>`. vet decodes the escapes in `$'...'` as
-bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command substitution,
-as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)` comes later in the
-line, vet also removes the rest of the line.
+also removes a secret in the target, as in `<<<token=<token>`. vet decodes the escapes in `$'...'`
+as bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command
+substitution, as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)`
+comes later in the line, vet also removes the rest of the line.
 
 The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
 `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet

@@ -311,11 +311,12 @@ func (r redactor) query(s string) string {
 }
 
 // isScript reports a text that vet cannot split into names and values. It is
-// a JSON text, or a shell script with white space and a "=", a "$", a shell
-// operator or a flag. A path with a space, such as
+// a JSON text, a text that starts with "(", such as the value of the compound
+// assignment ARGS=(--token=<token>), or a shell script with white space and a
+// "=", a "$", a shell operator or a flag. A path with a space, such as
 // "Application Support/Claude/ext/index.js", is not a script.
 func isScript(s string) bool {
-	if strings.ContainsAny(s, "\"'{}`") {
+	if strings.ContainsAny(s, "\"'{}`") || strings.HasPrefix(s, "(") {
 		return true
 	}
 	if !strings.ContainsFunc(s, unicode.IsSpace) {
@@ -333,6 +334,15 @@ type word struct {
 	redirect   bool
 }
 
+// expansion is a command substitution, a process substitution, a subshell or
+// a parameter expansion that is open in a command line, with the quote that was open around it and
+// the byte that ends it.
+type expansion struct {
+	quote, end byte
+}
+
+var closer = map[byte]byte{'(': ')', '{': '}'}
+
 // shellWords splits a command line into words at white space and at the
 // shell operators "|", "&", ";", "(", ")", "<" and ">", as a shell does, so
 // true|API_TOKEN=<token> server has the word API_TOKEN=<token>. The value of
@@ -349,13 +359,18 @@ type word struct {
 // $(...) or `...`, is a part of its word with its white space, as in
 // --token $(printf abc). Quotes start again in $(...), as in a shell. A ")"
 // in quotes there, or the ")" of a subshell, as in $( (a); b), does not end
-// it. The quotes around "$(...)" go on after it.
+// it. The quotes around "$(...)" go on after it. A process substitution,
+// <(...) or >(...), is a part of its word in the same way, and it is not a
+// redirection. A backslash and a newline in the number of a file descriptor,
+// as in 2\<newline>>x, do not change the number. A parameter expansion,
+// ${...}, is also a part of its word, as in API_TOKEN=${VALUE:-a <token>}.
+// The first "}" out of quotes ends it, as in bash.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
 	start := -1
 	var quote byte
-	var outer []byte
+	var outer []expansion
 	tick, nul, redirect := false, false, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -365,9 +380,10 @@ func shellWords(s string) []word {
 		}
 		top := quote == 0 && len(outer) == 0 && !tick
 		compound := top && c == '(' && isAssignment(b.String())
-		if top && !compound && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
+		process := quote == 0 && (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '('
+		if top && !compound && !process && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
 			isRedirect := c == '<' || c == '>'
-			descriptor := start >= 0 && isRedirect && isNumber(s[start:i])
+			descriptor := start >= 0 && isRedirect && isNumber(strings.ReplaceAll(s[start:i], "\\\n", ""))
 			if start >= 0 && !descriptor {
 				words = append(words, word{text: b.String(), start: start, end: i, redirect: redirect})
 				redirect = false
@@ -379,13 +395,13 @@ func shellWords(s string) []word {
 		}
 		if quote != '\'' && quote != '$' {
 			switch {
-			case c == '$' && i+1 < len(s) && s[i+1] == '(':
-				outer = append(outer, quote)
+			case process || c == '$' && i+1 < len(s) && (s[i+1] == '(' || s[i+1] == '{'):
+				outer = append(outer, expansion{quote: quote, end: closer[s[i+1]]})
 				quote = 0
-			case compound || c == '(' && len(outer) > 0 && quote == 0 && s[i-1] != '$':
-				outer = append(outer, 0)
-			case c == ')' && len(outer) > 0 && quote == 0:
-				quote = outer[len(outer)-1]
+			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && strings.IndexByte("$<>", s[i-1]) < 0:
+				outer = append(outer, expansion{end: ')'})
+			case (c == ')' || c == '}') && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
+				quote = outer[len(outer)-1].quote
 				outer = outer[:len(outer)-1]
 			case c == '`':
 				tick = !tick
@@ -516,23 +532,28 @@ func mapParts(s, seps string, f func(string) string) string {
 // cutPair splits a name=value argument, such as --api-key=<key> or
 // GITHUB_TOKEN=<token>. A URL with a query is not a pair. bash also takes
 // API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
-// sets an element of an array. vet keeps the name of a pair, so it hides a
-// subscript that is not a name, such as $i or the URL in
-// OPTS[https://user:***@db].
+// sets an element of an array. The "=" of an element comes after its
+// subscript, so in OPTS[https://h/?a=b]=<value> the value is <value>. vet
+// keeps the name of a pair, so it hides a subscript that is not a name, such
+// as $i or the URL in OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
-	name, value, ok = strings.Cut(arg, "=")
-	if !ok {
+	variable, rest, element := strings.Cut(arg, "[")
+	if !element || strings.Contains(variable, "=") {
+		name, value, ok = strings.Cut(arg, "=")
+		if !ok || !isName(strings.TrimSuffix(name, "+")) {
+			return "", "", false
+		}
+		return name, value, true
+	}
+	subscript, rest, _ := strings.Cut(rest, "]")
+	op, value, assigned := strings.Cut(rest, "=")
+	if !assigned || op != "" && op != "+" || !isName(variable) {
 		return "", "", false
 	}
-	assigned := strings.TrimSuffix(name, "+")
-	variable, subscript, element := strings.Cut(assigned, "[")
-	if !isName(variable) {
-		return "", "", false
+	if !isName(subscript) {
+		subscript = redacted
 	}
-	if element && !isName(strings.TrimSuffix(subscript, "]")) {
-		name = variable + "[" + redacted + "]" + name[len(assigned):]
-	}
-	return name, value, true
+	return variable + "[" + subscript + "]" + op, value, true
 }
 
 // headerName returns the name of a header line, such as
