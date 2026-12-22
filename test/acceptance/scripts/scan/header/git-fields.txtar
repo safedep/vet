@@ -1,7 +1,8 @@
 # The header of a scan of a git working tree names the branch, the commit,
 # the origin with no token and the directory in the repository. SafeDep
 # Cloud places the scan in a project and a version by them. A CI checkout
-# with a detached HEAD takes the branch or the tag of the run.
+# with a detached HEAD takes the branch or the tag of a run that is not for
+# a pull request.
 [!git] skip 'needs git'
 cd repo
 exec git -c user.email=t@example.com -c user.name=t init -q -b main

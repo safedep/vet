@@ -227,6 +227,9 @@ type hashed struct {
 	// crypto asset.
 	CryptoProfile string `json:"crypto_profile,omitempty"`
 	CryptoRules   int    `json:"crypto_rules,omitempty"`
+	// A stopped scan of another commit does not continue, because its
+	// header and its results name that commit.
+	GitSHA string `json:"git_sha,omitempty"`
 }
 
 // withCrypto adds the crypto profile and the rules version, when the scan
@@ -461,7 +464,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			BaseRef: o.BaseRef, Exclude: exclude, API: cl.APIURL, Anonymous: creds.Anonymous(),
 			Tenant: creds.TenantDomain(), Enrichers: enricherIDs(set), Packages: string(packages), TrustActionsLock: trustLock, Reach: code.reach.Level, Budget: code.budget,
 			Entrypoints: code.config.Entrypoints, EntrypointsOnly: code.config.EntrypointsOnly,
-			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin,
+			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin, GitSHA: co.head.SHA,
 		}.withCrypto(cryptoInfo))
 		if err != nil {
 			return err

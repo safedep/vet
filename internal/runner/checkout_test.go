@@ -55,6 +55,10 @@ func TestReadCheckout(t *testing.T) {
 			name: "a detached HEAD of a pull request keeps no ref, because the ref of the run is the base branch", detached: true,
 			env: pullRequestTarget, wantCI: &report.CIRun{Platform: "github", RunURL: githubRun.RunURL, PullRequest: 7},
 		},
+		{
+			name: "a detached HEAD of a pull request whose event vet cannot read keeps no ref", detached: true,
+			env: with(map[string]string{"GITHUB_EVENT_NAME": "pull_request_target", "GITHUB_REF": "refs/heads/main"}), wantCI: githubRun,
+		},
 		{name: "a detached HEAD outside CI has no ref", detached: true},
 	}
 	for _, tc := range cases {
