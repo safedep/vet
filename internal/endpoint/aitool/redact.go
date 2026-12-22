@@ -91,10 +91,22 @@ func (r redactor) item(it *inventory.Item) {
 func (r redactor) command(cmd string) string {
 	words := shellWords(cmd)
 	texts := make([]string, len(words))
+	var args []string
 	for i, w := range words {
 		texts[i] = w.text
+		if !w.redirect {
+			args = append(args, w.text)
+		}
 	}
-	out := r.args(texts)
+	hidden := r.args(args)
+	out := make([]string, len(words))
+	for i, w := range words {
+		if w.redirect {
+			out[i] = r.arg(w.text, 0)
+			continue
+		}
+		out[i], hidden = hidden[0], hidden[1:]
+	}
 	closing := strings.LastIndexByte(cmd, ')')
 	var b strings.Builder
 	last := 0
@@ -312,15 +324,21 @@ func isScript(s string) bool {
 	return strings.ContainsAny(s, "=$|;&") || strings.Contains(s, " -") || strings.Contains(s, "\t-") || strings.Contains(s, "\n-")
 }
 
-// word is a word of a command line and its place in the line.
+// word is a word of a command line and its place in the line. The target
+// of a redirection, such as /dev/null in 2>/dev/null, is not an argument of
+// the command.
 type word struct {
 	text       string
 	start, end int
+	redirect   bool
 }
 
 // shellWords splits a command line into words at white space and at the
 // shell operators "|", "&", ";", "(", ")", "<" and ">", as a shell does, so
-// true|API_TOKEN=<token> server has the word API_TOKEN=<token>. A part in
+// true|API_TOKEN=<token> server has the word API_TOKEN=<token>. The value of
+// a compound assignment, as in API_TOKEN=(<token>), is a part of its word.
+// The word after a "<" or a ">" is the target of a redirection, and the
+// number of a file descriptor, as in 2>/dev/null, is not a word. A part in
 // quotes keeps its white space and its operators and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
@@ -338,19 +356,25 @@ func shellWords(s string) []word {
 	start := -1
 	var quote byte
 	var outer []byte
-	tick, nul := false, false
+	tick, nul, redirect := false, false, false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && quote != '$' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
 			i++
 			continue
 		}
-		if quote == 0 && len(outer) == 0 && !tick && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
-			if start >= 0 {
-				words = append(words, word{text: b.String(), start: start, end: i})
-				b.Reset()
-				start = -1
+		top := quote == 0 && len(outer) == 0 && !tick
+		compound := top && c == '(' && isAssignment(b.String())
+		if top && !compound && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
+			isRedirect := c == '<' || c == '>'
+			descriptor := start >= 0 && isRedirect && isNumber(s[start:i])
+			if start >= 0 && !descriptor {
+				words = append(words, word{text: b.String(), start: start, end: i, redirect: redirect})
+				redirect = false
 			}
+			b.Reset()
+			start = -1
+			redirect = redirect || isRedirect
 			continue
 		}
 		if quote != '\'' && quote != '$' {
@@ -358,7 +382,7 @@ func shellWords(s string) []word {
 			case c == '$' && i+1 < len(s) && s[i+1] == '(':
 				outer = append(outer, quote)
 				quote = 0
-			case c == '(' && len(outer) > 0 && quote == 0 && s[i-1] != '$':
+			case compound || c == '(' && len(outer) > 0 && quote == 0 && s[i-1] != '$':
 				outer = append(outer, 0)
 			case c == ')' && len(outer) > 0 && quote == 0:
 				quote = outer[len(outer)-1]
@@ -406,9 +430,22 @@ func shellWords(s string) []word {
 		}
 	}
 	if start >= 0 {
-		words = append(words, word{text: b.String(), start: start, end: len(s)})
+		words = append(words, word{text: b.String(), start: start, end: len(s), redirect: redirect})
 	}
 	return words
+}
+
+// isAssignment reports the start of a shell assignment with no value yet,
+// such as API_TOKEN= or KEYS+=.
+func isAssignment(s string) bool {
+	_, value, ok := cutPair(s)
+	return ok && value == ""
+}
+
+// isNumber reports a number of a file descriptor, such as the 2 in
+// 2>/dev/null. A quoted "2" is an argument.
+func isNumber(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
 // ansiEscape decodes the escape after a backslash in $'...', as bash does.
@@ -477,27 +514,25 @@ func mapParts(s, seps string, f func(string) string) string {
 }
 
 // cutPair splits a name=value argument, such as --api-key=<key> or
-// GITHUB_TOKEN=<token>. A URL with a query is not a pair.
+// GITHUB_TOKEN=<token>. A URL with a query is not a pair. bash also takes
+// API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
+// sets an element of an array. vet keeps the name of a pair, so it hides a
+// subscript that is not a name, such as $i or the URL in
+// OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
 	name, value, ok = strings.Cut(arg, "=")
-	if !ok || !isName(variable(name)) {
+	if !ok {
 		return "", "", false
 	}
-	return name, value, true
-}
-
-// variable returns the name of a shell variable in the name of an
-// assignment. bash also takes API_TOKEN+=<token>, which appends to the
-// variable, and KEYS[0]=<key>, which sets an element of an array. vet keeps
-// the name of a pair, so it takes only a subscript that is a name. A
-// subscript with a URL, such as [https://user:***@db], then goes through
-// the URL rule, which removes its password.
-func variable(name string) string {
-	name = strings.TrimSuffix(name, "+")
-	if base, subscript, ok := strings.Cut(name, "["); ok && isName(strings.TrimSuffix(subscript, "]")) {
-		return base
+	assigned := strings.TrimSuffix(name, "+")
+	variable, subscript, element := strings.Cut(assigned, "[")
+	if !isName(variable) {
+		return "", "", false
 	}
-	return name
+	if element && !isName(strings.TrimSuffix(subscript, "]")) {
+		name = variable + "[" + redacted + "]" + name[len(assigned):]
+	}
+	return name, value, true
 }
 
 // headerName returns the name of a header line, such as

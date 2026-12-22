@@ -305,9 +305,10 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 
 - The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes the bash forms
-  `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`, and each pair of a list or a
-  connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
-  vet splits a list only at its strongest separator, in the order `;`, `&`, `,`. A password in
+  `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`. In the bash form, vet also removes a subscript that
+  is not a name, as in `TOKENS[$i]=<token>`. This also includes each pair of a list or a connection
+  string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`. vet splits a
+  list only at its strongest separator, in the order `;`, `&`, `,`. A password in
   `Server=db;Pwd=<password>` can then hold a `&` or a `,`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
   as `--header "Authorization:Bearer <token>"`, `--headers X-API-Key <key>` and
@@ -331,10 +332,13 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
 backslashes, a backslash at the end of a line and command substitutions such as `$(...)`, so the
 name of the server stays. A word also ends at each of the shell operators `|`, `&`, `;`, `(`, `)`,
-`<` and `>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. vet decodes the escapes in
-`$'...'` as bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command
-substitution, as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)` comes
-later in the line, vet also removes the rest of the line.
+`<` and `>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. The value of a compound
+assignment, as in `API_TOKEN=(<token>)`, stays in its word. The target of a redirection, as in
+`2>/dev/null`, is not an argument, so in `--token 2>/dev/null <token>` vet removes `<token>`. vet
+also removes a secret in the target, as in `<<<token=<token>`. vet decodes the escapes in `$'...'` as
+bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command substitution,
+as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)` comes later in the
+line, vet also removes the rest of the line.
 
 The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
 `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet
