@@ -181,7 +181,7 @@ func (s *Sink) Publish(ctx context.Context, r plugin.Report) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !ok || run.Change == nil {
+	if !ok || run.Platform != ci.PlatformGitHub || run.Change == nil {
 		return "", errNoChange
 	}
 	c, err := s.input(ctx, r)

@@ -116,6 +116,17 @@ func TestPublishOutsideAPullRequest(t *testing.T) {
 	assert.True(t, strings.Contains(err.Error(), "pull request"))
 }
 
+// TestPublishOnAMergeRequestOfGitLab holds that vet posts no comment on a
+// pull request of another platform than GitHub Actions. vet reads its
+// number for the cloud report, and has no adapter to post there.
+func TestPublishOnAMergeRequestOfGitLab(t *testing.T) {
+	cm := &fakeCommenter{}
+	env := map[string]string{"GITLAB_CI": "true", "CI_MERGE_REQUEST_IID": "12"}
+	_, err := newPublisher(t, CreateChanges, func(k string) string { return env[k] }, cm).Publish(context.Background(), pullRequest(report.GateFail))
+	assert.ErrorIs(t, err, errNoChange)
+	assert.Empty(t, cm.posted)
+}
+
 // readOnly is the GitHub adapter of a fork run: it reads, and it cannot
 // write.
 type readOnly struct{ fakeCommenter }
