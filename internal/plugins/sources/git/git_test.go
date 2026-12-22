@@ -45,6 +45,22 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+// TestRedactText guards the findings that show a line of a manifest. A
+// line can hold the URL of a private index or repository with its token.
+func TestRedactText(t *testing.T) {
+	cases := map[string]string{
+		"pkg @ git+https://user:tok@host.example/x/y":                  "pkg @ git+https://host.example/x/y",                 // trufflehog:ignore
+		"-i https://user:tok@host.example/simple --trusted-host x":     "-i https://host.example/simple --trusted-host x",    // trufflehog:ignore
+		`"b": "git+https://x-access-token:tok@github.com/a/b.git#v1",`: `"b": "git+https://github.com/a/b.git#v1",`,          // trufflehog:ignore
+		"two https://a:b@one.example/x and http://c:d@two.example/y":   "two https://one.example/x and http://two.example/y", // trufflehog:ignore
+		"requests==2.32.0": "requests==2.32.0",
+		"github:me/mylib":  "github:me/mylib",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, RedactText(in), in)
+	}
+}
+
 type noToken struct{}
 
 func (noToken) Token(context.Context) (string, error) { return "", github.ErrNoToken }
