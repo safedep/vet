@@ -83,9 +83,6 @@ func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
 	return out
 }
 
-// packageOf maps the fields of a package. A lockfile can record a resolved
-// URL with the token of a private registry or repository, so vet removes
-// the user and the token of each resolved URL before it sends it.
 // packageUses maps the manifest ids and the uses of a package to records.
 // SafeDep Cloud joins each use with the manifest ids of its own record, so
 // a record holds the uses of its ids. The uses are parallel to the ids:
@@ -114,6 +111,9 @@ func packageUses(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
 	return out
 }
 
+// packageOf maps the fields of a package. A lockfile can record a resolved
+// URL with the token of a private registry or repository, so vet removes
+// the user and the token of each resolved URL before it sends it.
 func packageOf(e *report.PackageEntry) *cloudreportv1.Package {
 	b := cloudreportv1.Package_builder{
 		Id:       identity(e.ID),
