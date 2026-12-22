@@ -937,7 +937,7 @@
   title: "cloud report: the file"
   category: cloud
   tier: P1
-  guarantee: "vet scan --report cloud=PATH writes the cloud report to the file, as one gzip stream, and calls no SafeDep Cloud upload. -o cloud exits 2 with usage_cloud_stdout, because the cloud report is binary."
+  guarantee: "vet scan --report cloud=PATH writes the cloud report to the file. -o cloud exits 2 with usage_cloud_stdout, because the cloud report is binary."
   labels: [cloud, output]
 # --- 4.8 Other surfaces: vet endpoint audit ---
 - id: endpoint/audit/inventory
