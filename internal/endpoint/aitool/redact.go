@@ -354,7 +354,8 @@ var closer = map[byte]byte{'(': ')', '{': '}'}
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
 // $'...', vet decodes each escape as bash does, so $'--tok\x65n' is --token
 // and $'a\' b' is one word. A NUL ends the text of its $'...', as in bash,
-// so $'--to\0x'ken is --token. A backslash and a newline out of single quotes
+// so $'--to\0x'ken is --token. bash reads $"..." as "..." when it has no
+// translation, so $"--api-key" is --api-key. A backslash and a newline out of single quotes
 // join two lines, so they are not a part of a word. A command substitution,
 // $(...) or `...`, is a part of its word with its white space, as in
 // --token $(printf abc). Quotes start again in $(...), as in a shell. A ")"
@@ -375,6 +376,7 @@ func shellWords(s string) []word {
 	var quote byte
 	var outer []expansion
 	tick, nul, redirect := false, false, false
+	var name namePrefix
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && quote != '$' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
@@ -392,6 +394,7 @@ func shellWords(s string) []word {
 				redirect = false
 			}
 			b.Reset()
+			name = namePrefix{}
 			start = -1
 			redirect = redirect || isRedirect
 			continue
@@ -403,7 +406,7 @@ func shellWords(s string) []word {
 				quote = 0
 			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && strings.IndexByte("$<>", s[i-1]) < 0:
 				outer = append(outer, expansion{end: ')'})
-			case c == '[' && quote == 0 && (top && isName(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']'):
+			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']'):
 				outer = append(outer, expansion{end: ']'})
 			case strings.IndexByte(")}]", c) >= 0 && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
 				quote = outer[len(outer)-1].quote
@@ -438,6 +441,9 @@ func shellWords(s string) []word {
 			}
 		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '\'':
 			quote = '$'
+			i++
+		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '"':
+			quote = '"'
 			i++
 		case c == '\\' && i+1 < len(s) && (quote == 0 || strings.IndexByte("\"\\$`", s[i+1]) >= 0):
 			i++
@@ -539,7 +545,11 @@ func mapParts(s, seps string, f func(string) string) string {
 // API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
 // sets an element of an array. The "=" of an element comes after its
 // subscript, so in OPTS[https://h/?a=b]=<value> the value is <value>. A
-// subscript can hold brackets, as in API_TOKEN[INDEX[0]]=<token>. vet
+// subscript can hold brackets, as in API_TOKEN[INDEX[0]]=<token>. A quote
+// can also hide a "]" in a subscript, as in API_TOKEN["a]"]=<token>, and a
+// word from a command line has lost its quotes. So when no "=" comes after
+// the "]" that ends the brackets, vet takes the last "]=" as the end of the
+// subscript, and it hides more. vet
 // keeps the name of a pair, so it hides a subscript that is not a name, such
 // as $i or the URL in OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
@@ -552,14 +562,14 @@ func cutPair(arg string) (name, value string, ok bool) {
 		return name, value, true
 	}
 	end := closingBracket(rest)
-	if end < 0 {
+	if after := rest[end+1:]; !strings.HasPrefix(after, "=") && !strings.HasPrefix(after, "+=") {
+		end = max(strings.LastIndex(rest, "]="), strings.LastIndex(rest, "]+="))
+	}
+	if end < 0 || !isName(variable) {
 		return "", "", false
 	}
 	subscript, rest := rest[:end], rest[end+1:]
-	op, value, assigned := strings.Cut(rest, "=")
-	if !assigned || op != "" && op != "+" || !isName(variable) {
-		return "", "", false
-	}
+	op, value, _ := strings.Cut(rest, "=")
 	if !isName(subscript) {
 		subscript = redacted
 	}
@@ -610,6 +620,19 @@ func isName(s string) bool {
 	return s != "" && !strings.ContainsFunc(s, func(c rune) bool {
 		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.'
 	})
+}
+
+// namePrefix reports if a word that grows is still a name. A word that is
+// not a name never becomes one, so namePrefix keeps that result and does not
+// read the word again. A word with many "[", as in a[x][x]..., then takes
+// linear time, and a long command line cannot stall the audit.
+type namePrefix struct {
+	broken bool
+}
+
+func (p *namePrefix) of(word string) bool {
+	p.broken = p.broken || !isName(word)
+	return !p.broken
 }
 
 // isHeaderFlag reports a flag that takes an HTTP header, such as --header

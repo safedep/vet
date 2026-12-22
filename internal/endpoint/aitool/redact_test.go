@@ -30,6 +30,11 @@ func TestRedactorArgsHidesSecretValues(t *testing.T) {
 		{"arithmetic subscript of a secret", []string{"API_TOKEN[1+1]=confidential"}, []string{"API_TOKEN[<REDACTED>]=<REDACTED>"}},
 		{"variable subscript of a secret", []string{"API_TOKEN[$i]+=confidential"}, []string{"API_TOKEN[<REDACTED>]+=<REDACTED>"}},
 		{"nested subscript of a secret", []string{"API_TOKEN[INDEX[0]]=confidential"}, []string{"API_TOKEN[<REDACTED>]=<REDACTED>"}},
+		{"bracket that a quote hid in a subscript", []string{"API_TOKEN[tenant]]=confidential"}, []string{"API_TOKEN[<REDACTED>]=<REDACTED>"}},
+		{"bracket that a quote hid in the subscript of an append", []string{"API_TOKEN[a]]+=confidential"}, []string{"API_TOKEN[<REDACTED>]+=<REDACTED>"}},
+		{"escaped open bracket in a subscript", []string{`API_TOKEN[\[]=confidential`}, []string{"API_TOKEN[<REDACTED>]=<REDACTED>"}},
+		{"last equals sign after a bracket that a quote hid", []string{"ITEMS[a]]=b]=c"}, []string{"ITEMS[<REDACTED>]=c"}},
+		{"bracket and equals sign in the value of an element", []string{"ITEMS[0]=a]=b", "ITEMS[0]+=a]=b"}, []string{"ITEMS[0]=a]=b", "ITEMS[0]+=a]=b"}},
 		{"subscript with no end", []string{"A[https://user:pw@db=x"}, []string{"A[https://REDACTED@db=x"}},
 		{"URL query in an array subscript", []string{"OPTIONS[https://h/?token=confidential]=x"}, []string{"OPTIONS[<REDACTED>]=x"}},
 		{"equals sign in the password of an array subscript", []string{"OPTIONS[https://user:$PW=x@db]=x"}, []string{"OPTIONS[<REDACTED>]=x"}},
@@ -140,14 +145,26 @@ func TestRedactorArgsTakesLinearTime(t *testing.T) {
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
-// A long command line with many secrets in literal $( words must not stall
-// the audit either.
+// A long command line must not stall the audit either, with many secrets in
+// literal $( words or with many subscripts after a long name.
 func TestRedactorCommandTakesLinearTime(t *testing.T) {
-	cmd := strings.Repeat("--token '$(' ", 200_000)
+	subscripts := strings.Repeat("a", 100_000) + strings.Repeat("[x]", 100_000)
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"literal substitutions", strings.Repeat("--token '$(' ", 200_000), strings.Repeat("--token <REDACTED> ", 200_000)},
+		{"subscripts after a long name", subscripts, subscripts},
+	}
 	r := newRedactor(nil)
-	start := time.Now()
-	assert.Equal(t, strings.Repeat("--token <REDACTED> ", 200_000), r.command(cmd))
-	assert.Less(t, time.Since(start), 2*time.Second)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Now()
+			assert.Equal(t, tc.want, r.command(tc.in))
+			assert.Less(t, time.Since(start), 2*time.Second)
+		})
+	}
 }
 
 // Some agents take a whole command line as the command. The name of the
@@ -169,8 +186,13 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 		{"white space in an array subscript", "API_TOKEN[1 + 1]=confidential; server", "API_TOKEN[<REDACTED>]=<REDACTED>; server"},
 		{"nested subscript of a secret", "API_TOKEN[INDEX[0]]=confidential server", "API_TOKEN[<REDACTED>]=<REDACTED> server"},
 		{"white space in a nested subscript", "API_TOKEN[INDEX[1 + 0] + 1]=confidential server", "API_TOKEN[<REDACTED>]=<REDACTED> server"},
-		{"quoted open bracket in an array subscript", `API_TOKEN["[" 1]=confidential server --port 1`, "<REDACTED> server --port 1"},
-		{"quoted bracket stays in an array subscript", `API_TOKEN["]" 1]=confidential server`, "<REDACTED> server"},
+		{"quoted open bracket in an array subscript", `API_TOKEN["[" 1]=confidential server --port 1`, "API_TOKEN[<REDACTED>]=<REDACTED> server --port 1"},
+		{"quoted bracket stays in an array subscript", `API_TOKEN["]" 1]=confidential server`, "API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"subscript after a word with a bracket", "env A=[x] API_TOKEN[1 + 1]=confidential server", "env A=[x] API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"quoted open bracket alone in an array subscript", `API_TOKEN["["]=confidential server`, "API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"quoted bracket in an array subscript", `API_TOKEN["tenant]"]=confidential; server`, "API_TOKEN[<REDACTED>]=<REDACTED>; server"},
+		{"locale quotes around a secret flag", `server $"--api-key" confidential --port 1`, `server $"--api-key" <REDACTED> --port 1`},
+		{"dollar before a closing quote is text", `server "a$" --token abc`, `server "a$" --token <REDACTED>`},
 		{"bracket at the start of a word is a word", "server [ --token abc ] --port 1", "server [ --token <REDACTED> ] --port 1"},
 		{"bracket in quotes is text", `server "a[b" --token abc`, `server "a[b" --token <REDACTED>`},
 		{"URL query in an array subscript", "env OPTIONS[https://h/?token=confidential]=x server", "env OPTIONS[<REDACTED>]=x server"},
