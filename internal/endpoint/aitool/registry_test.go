@@ -157,5 +157,5 @@ func TestRegistry_DiscoverRedactsMCPServers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://REDACTED@mcp.example.com/sse?token=REDACTED", got["remote"].URL)
 	assert.Equal(t, "sh", got["local"].Command)
-	assert.Equal(t, []string{"-c", "<REDACTED>", "--license", "<REDACTED>"}, got["local"].Args)
+	assert.Equal(t, []string{"-c", "server --token <REDACTED>", "--license", "<REDACTED>"}, got["local"].Args)
 }

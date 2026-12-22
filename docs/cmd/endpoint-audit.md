@@ -301,51 +301,33 @@ a secret (see [Secrets of an MCP server](#secrets-of-an-mcp-server)).
 
 An MCP server record holds the command, the arguments and the URL of the server. Before the record
 goes into the report or to SafeDep Cloud, vet removes each value that a name marks as a secret. vet
-writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
+writes `<REDACTED>` in place of the value. In the URL of the server, and in place of the user and
+the password of a URL, vet writes `REDACTED`.
 
-- The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
-  `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes the bash forms
-  `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`. In the bash form, vet also removes a subscript that
-  is not a name, as in `TOKENS[$i]=<token>` or `TOKENS[INDEX[0]]=<token>`. A secret word in such a
-  subscript still counts, as in `OPTS["api key"]=<key>`. When an element holds more than one `]=`,
-  as in `OPTS[a]=b]=<value>`, vet cannot tell where the value starts, so it removes the subscript
-  and the value. This also includes each pair of a list or a connection string, such as
-  `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`. vet splits a list only at its
-  strongest separator, in the order `;`, `&`, `,`. A password in `Server=db;Pwd=<password>` can then
-  hold a `&` or a `,`.
-- The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
-  as `--header "Authorization:Bearer <token>"`, `--headers X-API-Key <key>` and
-  `-HX-Tenant:<tenant>`. A header name of
-  letters, digits, `-` and `_` stays. vet removes any other header name with its value, such as
-  `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
-  the name can be a token. When the name of the flag also holds a secret word, as in
-  `--auth-header <header>`, vet removes all of the header. An argument that starts with `-` is the
-  next flag when it has no `:`, or a `=` before its `:`, such as `--listen=0.0.0.0:8080`.
-- The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`. When the
-  name holds any character other than letters, digits, `-` and `_`, such as `X+Api+Key: <key>` or
-  `X-API-Key : <key>`, vet removes all of the line.
-- All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
-  argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
-  split such an argument into names and values. A path with a space is not a shell script.
-- The user and the password of a URL, and the value of each query or fragment key whose name holds a
-  secret word. The value goes up to the next `&`, so in `?token=<token>;region=eu` vet also removes
-  `region=eu`. vet also reads the query of a string with no scheme, such as
-  `localhost:3000/sse?token=<token>`.
+This is a best-effort guard. vet finds a secret by its name only. It does not look for the shape of
+a token, and it does not read a command line as a shell does. Do not write a secret into an MCP
+config. Give the secret to the server from the environment or from a secret store.
 
-vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
-`$"..."`, backslashes, a backslash at the end of a line, command substitutions such as `$(...)`,
-process substitutions such as `<(...)`, parameter expansions such as `${VALUE:-<token>}` and
-arithmetic expansions such as `$[1 + 2]`, so the name of the server stays. A word also ends at each
-of the shell operators `|`, `&`, `;`, `(`, `)`, `<` and `>`, so in `true|API_TOKEN=<token> server`
-vet removes `<token>`. The value of a compound assignment, as in `API_TOKEN=(<token>)`, stays in its
-word. vet removes all of a compound value that holds a secret word, as in `ARGS=(--token=<token>)`.
-The subscript of an array element, as in `API_TOKEN[1 + 1]=<token>` or `API_TOKEN["a]"]=<token>`,
-also stays in its word. The target of a redirection, as in `2>/dev/null`, is not an argument, so in
-`--token 2>/dev/null <token>` vet removes `<token>`. The same applies to `{fd}>/dev/null`. vet also
-removes a secret in the target, as in `<<<token=<token>`. vet decodes the escapes in `$'...'` as
-bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command or a process
-substitution, as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(`, `<(` or `>(`
-and a `)` comes later in the line, vet also removes the rest of the line.
+vet removes:
+
+- The user and the password of a URL, as in `https://user:***@mcp.example.com/sse`.
+- The rest of an argument after a name that holds a secret word. A name ends at a `=` or a `:`, as
+  in `--github-token=<token>`, `GITHUB_TOKEN=<token>`, `Authorization:Bearer <token>`,
+  `?api_key=<key>`, `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`. A name
+  starts after the last `/`, `.`, `,`, `;`, `&` or `?`. A secret word in a host with a dot, as in
+  `https://auth.example.com:8443/sse`, is then not a part of a name. A host with no dot before a
+  port is a name, so `http://keycloak:8080/mcp` loses its port and its path.
+- The argument after a flag whose name holds a secret word, as in `--api-token <token>`. vet cannot
+  know which flags take a value, so the argument after a flag such as `--auth-only` also goes.
+- The argument after a header name that holds a secret word, when the name comes after `-H` or
+  `--headers`, as in `--headers Authorization <token>`.
+
+vet splits the command field, and an argument with white space such as the script of `sh -c`, into
+words at white space. It applies the same rules to each word. It keeps the words before the first
+secret, and it removes the rest of the text, so a quote or an escape cannot carry a part of the
+secret past the end of its word. For example, vet writes
+`mcp-remote https://h/sse --header "Authorization: <REDACTED>` for
+`mcp-remote https://h/sse --header "Authorization: Bearer <token>" --debug`.
 
 The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
 `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet
@@ -359,17 +341,12 @@ endpoint:
   secret_words: [license, tenant_id]
 ```
 
-vet cannot know which flags take a value. So a flag that holds a secret word also removes the
-argument after it when the flag takes no value, as `--auth-only` does. A flag that starts with
-`--no-`, `--disable-` or `--skip-`, such as `--no-auth` or `--no-headers`, takes no value, and the
-next argument stays.
-
-vet does not look for the shape of a token. These values stay in the record:
+These values stay in the record:
 
 - A secret in the path of a URL, such as `https://mcp.example.com/<key>/sse`.
-- A secret in a positional argument, with no name.
-- The value of a flag whose name holds no secret word. Add a word to `endpoint.secret_words` for such
-  a flag.
+- A secret with no name, such as a positional argument.
+- The value of a name that holds no secret word. Add a word to `endpoint.secret_words` for such a
+  name.
 
 ## Examples
 
