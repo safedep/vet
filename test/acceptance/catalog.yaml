@@ -1257,8 +1257,14 @@
   title: "action: a fork pull request runs with no credential"
   category: ci
   tier: P0
-  guarantee: "A pull request from a fork with the tenant-id input and no ID token warns, and vet runs with no SafeDep Cloud credential. vet reads no keychain login of the job user, so no request carries a credential."
+  guarantee: "A pull request from a fork with the tenant-id input and no ID token warns, and vet runs with no SafeDep Cloud credential. vet reads no keychain login of the job user, so no request carries a credential. cloud: true sends no report."
   labels: [action, credentials]
+- id: ci/action/cloud
+  title: "action: the cloud input sends the report"
+  category: ci
+  tier: P1
+  guarantee: "With the default cloud input, auto, action/scan.sh sends no report. With cloud: true and the tenant-id input, vet sends the report of the scan to SafeDep Cloud with the workload credential of the job: Begin, the PUT and Complete. The action writes no credential to GITHUB_ENV."
+  labels: [action, cloud, credentials]
 - id: ci/setup/init
   title: "vet ci init adds the vet workflow"
   category: ci
