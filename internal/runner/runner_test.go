@@ -388,10 +388,10 @@ func TestCryptoProfileIsInTheOptionsHash(t *testing.T) {
 	assert.NotContains(t, string(b), "crypto", "a scan with no profile keeps the hash of a scan before the crypto engine")
 }
 
-// TestCommitIsInTheOptionsHash holds that vet does not continue a stopped
-// scan of another commit. The header and the results of the stopped scan
-// name that commit, so SafeDep Cloud would place them on the wrong version.
-func TestCommitIsInTheOptionsHash(t *testing.T) {
+// TestCheckoutIsInTheOptionsHash holds that vet does not continue a stopped
+// scan of another commit or branch. The header of the stopped scan names
+// them, so SafeDep Cloud would place the report on the wrong version.
+func TestCheckoutIsInTheOptionsHash(t *testing.T) {
 	hashOf := func(h hashed) string {
 		s, err := state.OptionsHash(h)
 		require.NoError(t, err)
@@ -400,10 +400,12 @@ func TestCommitIsInTheOptionsHash(t *testing.T) {
 	a := hashOf(hashed{API: "https://api.test", GitSHA: "1111111111111111111111111111111111111111"})
 	b := hashOf(hashed{API: "https://api.test", GitSHA: "2222222222222222222222222222222222222222"})
 	assert.NotEqual(t, a, b)
+	main := hashOf(hashed{API: "https://api.test", GitRef: "refs/heads/main", GitSHA: "1111111111111111111111111111111111111111"})
+	assert.NotEqual(t, a, main)
 
 	j, err := json.Marshal(hashed{API: "https://api.test"})
 	require.NoError(t, err)
-	assert.NotContains(t, string(j), "git_sha", "a scan outside a git working tree keeps its hash")
+	assert.NotContains(t, string(j), "git_", "a scan outside a git working tree keeps its hash")
 }
 
 func evaluatorOf(t *testing.T, when string) *policy.Evaluator {
