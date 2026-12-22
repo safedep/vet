@@ -306,8 +306,9 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 - The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes the bash forms
   `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`. In the bash form, vet also removes a subscript that
-  is not a name, as in `TOKENS[$i]=<token>` or `TOKENS[INDEX[0]]=<token>`. This also includes each
-  pair of a list or a connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and
+  is not a name, as in `TOKENS[$i]=<token>` or `TOKENS[INDEX[0]]=<token>`. A secret word in such a
+  subscript still counts, as in `OPTS["api key"]=<key>`. This also includes each pair of a list or a
+  connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and
   `Server=db;Pwd=<password>`. vet splits a list only at its strongest separator, in the order `;`,
   `&`, `,`. A password in `Server=db;Pwd=<password>` can then hold a `&` or a `,`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such

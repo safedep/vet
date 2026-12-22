@@ -194,7 +194,9 @@ func (r redactor) arg(arg string, depth int) string {
 	}
 	if name, value, ok := cutPair(arg); ok {
 		switch {
-		case r.secret(name):
+		// cutPair hides a subscript that is not a name, as in OPTS[api key],
+		// so vet reads the secret words in the name as it was.
+		case r.secret(strings.TrimSuffix(arg, "="+value)):
 			return name + "=" + redacted
 		case isHeaderFlag(name):
 			return name + "=" + headerLine(value)
@@ -543,15 +545,15 @@ func mapParts(s, seps string, f func(string) string) string {
 // cutPair splits a name=value argument, such as --api-key=<key> or
 // GITHUB_TOKEN=<token>. A URL with a query is not a pair. bash also takes
 // API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
-// sets an element of an array. The "=" of an element comes after its
-// subscript, so in OPTS[https://h/?a=b]=<value> the value is <value>. A
-// subscript can hold brackets, as in API_TOKEN[INDEX[0]]=<token>. A quote
-// can also hide a "]" in a subscript, as in API_TOKEN["a]"]=<token>, and a
-// word from a command line has lost its quotes. So when no "=" comes after
-// the "]" that ends the brackets, vet takes the last "]=" as the end of the
-// subscript, and it hides more. vet
-// keeps the name of a pair, so it hides a subscript that is not a name, such
-// as $i or the URL in OPTS[https://user:***@db].
+// sets an element of an array. The subscript of an element ends at the first
+// "]" before a "=" or a "+=". So in OPTS[https://h/?a=b]=<value> the value
+// is <value>, and in API_TOKEN[INDEX[0]]=<token> the subscript is INDEX[0].
+// A word from a command line has lost its quotes, so a quoted "]" in a
+// subscript, as in API_TOKEN["a]"]=<token>, does not end it. This rule can
+// put a part of a subscript into the value, but never a part of the value
+// into the subscript, so the rules for the value read all of it. vet keeps
+// the name of a pair, so it hides a subscript that is not a name, such as $i
+// or the URL in OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
 	variable, rest, element := strings.Cut(arg, "[")
 	if !element || strings.Contains(variable, "=") {
@@ -561,10 +563,7 @@ func cutPair(arg string) (name, value string, ok bool) {
 		}
 		return name, value, true
 	}
-	end := closingBracket(rest)
-	if after := rest[end+1:]; !strings.HasPrefix(after, "=") && !strings.HasPrefix(after, "+=") {
-		end = max(strings.LastIndex(rest, "]="), strings.LastIndex(rest, "]+="))
-	}
+	end := subscriptEnd(rest)
 	if end < 0 || !isName(variable) {
 		return "", "", false
 	}
@@ -576,19 +575,12 @@ func cutPair(arg string) (name, value string, ok bool) {
 	return variable + "[" + subscript + "]" + op, value, true
 }
 
-// closingBracket returns the index of the "]" that ends a subscript after
-// its "[", or -1. It counts the brackets in the subscript, as bash does.
-func closingBracket(s string) int {
-	depth := 1
+// subscriptEnd returns the index of the first "]" before a "=" or a "+=",
+// or -1.
+func subscriptEnd(s string) int {
 	for i := range len(s) {
-		switch s[i] {
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth == 0 {
-				return i
-			}
+		if s[i] == ']' && (strings.HasPrefix(s[i+1:], "=") || strings.HasPrefix(s[i+1:], "+=")) {
+			return i
 		}
 	}
 	return -1
