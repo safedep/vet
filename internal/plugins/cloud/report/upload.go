@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -115,9 +116,11 @@ func (u *uploader) put(ctx context.Context, t *controltowerv1.BeginCloudReportUp
 		return err
 	}
 	defer func() { _ = f.Close() }()
+	// The signed URL is a credential until it expires, so no error of
+	// the PUT holds it.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, t.GetUrl(), f)
 	if err != nil {
-		return err
+		return errors.New("SafeDep Cloud gave a signed URL that vet cannot read")
 	}
 	// net/http sends req.ContentLength and ignores a Content-Length header.
 	req.ContentLength = up.size
@@ -126,6 +129,10 @@ func (u *uploader) put(ctx context.Context, t *controltowerv1.BeginCloudReportUp
 	}
 	resp, err := u.http.Do(req)
 	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			return ue.Err
+		}
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -147,7 +154,8 @@ func (e putError) Error() string {
 
 // retry runs a step at most 3 times. It tries again only after an error
 // that a second try can fix: a network error, Unavailable, DeadlineExceeded
-// or an HTTP 5xx answer. It waits 1 second, then 2, with full jitter.
+// or an HTTP 5xx answer. It waits 1 second, then 2, with full jitter. When
+// the tries run out, it logs the last error and returns errNoAnswer.
 func (u *uploader) retry(ctx context.Context, step func(context.Context) error) error {
 	wait := u.wait
 	var err error
@@ -156,7 +164,8 @@ func (u *uploader) retry(ctx context.Context, step func(context.Context) error) 
 			select {
 			case <-time.After(rand.N(wait)):
 			case <-ctx.Done():
-				return errors.Join(errNoAnswer, err)
+				log.Warnf("cloud report: the last try of the upload failed: %v", err)
+				return errNoAnswer
 			}
 			wait *= 2
 		}
@@ -164,7 +173,8 @@ func (u *uploader) retry(ctx context.Context, step func(context.Context) error) 
 			return err
 		}
 	}
-	return errors.Join(errNoAnswer, err)
+	log.Warnf("cloud report: the last try of the upload failed: %v", err)
+	return errNoAnswer
 }
 
 func transient(err error) bool {
@@ -184,7 +194,6 @@ func transient(err error) bool {
 // Any other refusal gives the message of the server.
 func (u *uploader) failure(err error) error {
 	if errors.Is(err, errNoAnswer) {
-		log.Warnf("cloud report: the last try of the upload failed: %v", err)
 		return errNoAnswer
 	}
 	if code, ok := usefulerror.GRPCCode(err); ok && code == codes.PermissionDenied {
