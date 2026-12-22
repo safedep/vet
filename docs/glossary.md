@@ -517,7 +517,8 @@ _Avoid_: reporter, exporter
 The report of a scan in the contract that SafeDep Cloud imports: a header frame, record frames and a
 trailer frame, in one gzip stream. The `cloud` format writes it (`internal/plugins/cloud/report`, the
 only package that imports the contract). Its trailer holds a content digest of the records, which
-SafeDep Cloud computes again.
+SafeDep Cloud computes again. `--report cloud` sends it: Begin, a PUT of the stream to a signed URL,
+then Complete (`CloudReportService`).
 _Avoid_: cloud export, upload format
 
 **Printer format**:
