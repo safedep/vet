@@ -6,6 +6,10 @@
 // Wire is the only place outside model that builds the wire form of a
 // package (TestWireFormGoesThroughEgress), so no sender can skip the
 // decision.
+//
+// The cloud report (--report cloud) does not ask egress. It sends the name
+// of each package of the scan on purpose, because it is the record of the
+// scan in the tenant. FOU-690 decides the names of private models.
 package egress
 
 import (
