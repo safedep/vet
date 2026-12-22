@@ -164,10 +164,13 @@ func (u *uploader) retry(ctx context.Context, step func(context.Context) error) 
 			select {
 			case <-time.After(rand.N(wait)):
 			case <-ctx.Done():
-				log.Warnf("cloud report: the last try of the upload failed: %v", err)
-				return errNoAnswer
 			}
 			wait *= 2
+		}
+		// The end of the wait and the end of the time limit can come
+		// together. No step starts after the time limit.
+		if ctx.Err() != nil {
+			break
 		}
 		if err = step(ctx); err == nil || !transient(err) {
 			return err
