@@ -163,6 +163,7 @@ func TestRedactorCommandTakesLinearTime(t *testing.T) {
 	}{
 		{"literal substitutions", strings.Repeat("--token '$(' ", 200_000), strings.Repeat("--token <REDACTED> ", 200_000)},
 		{"subscripts after a long name", subscripts, subscripts},
+		{"compound values after two subscript ends", strings.Repeat("A[x]=()", 100_000), "A[<REDACTED>]=<REDACTED>"},
 	}
 	r := newRedactor(nil)
 	for _, tc := range cases {
@@ -202,6 +203,12 @@ func TestRedactorCommandKeepsTheServer(t *testing.T) {
 		{"URL password with a bracket in a quoted subscript", `OPTIONS["https://user:$PW]=abc@h"]=x server`, "OPTIONS[<REDACTED>]=<REDACTED> server"},
 		{"encoded secret query in a quoted subscript", `OPTIONS["https://h/?t%6Fken[0]=confidential"]=x; server`, "OPTIONS[<REDACTED>]=<REDACTED>; server"},
 		{"compound value after two subscript ends", "API_TOKEN[INDEX[0]=0]=(confidential) server", "API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"two compound values of one element", `API_TOKEN[x]=()API_TOKEN[x]=(confidential) server`, "API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"two compound appends to one element", `API_TOKEN[x]+=()API_TOKEN[x]+=(confidential) server`, "API_TOKEN[<REDACTED>]=<REDACTED> server"},
+		{"flag after a value and a paren", `OPTS=a(x)--token confidential`, `OPTS=a(x)--token <REDACTED>`},
+		{"flag after two compound values", `OPTS=(a)(x)--token confidential`, `OPTS=(a)(x)--token <REDACTED>`},
+		{"flag after a compound value and a subscript", `OPTS=(a)B[y]=(z)--token confidential`, `OPTS=(a)B[y]=(z)--token <REDACTED>`},
+		{"compound value in a second word", `ITEMS[x]=() API_TOKEN=(confidential) server`, `ITEMS[x]=() API_TOKEN=<REDACTED> server`},
 		{"compound append after two subscript ends", "API_TOKEN[INDEX[0]=0]+=(confidential) server", "API_TOKEN[<REDACTED>]=<REDACTED> server"},
 		{"quoted open bracket alone in an array subscript", `API_TOKEN["["]=confidential server`, "API_TOKEN[<REDACTED>]=<REDACTED> server"},
 		{"quoted bracket in an array subscript", `API_TOKEN["tenant]"]=confidential; server`, "API_TOKEN[<REDACTED>]=<REDACTED>; server"},

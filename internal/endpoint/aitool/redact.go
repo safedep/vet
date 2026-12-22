@@ -349,6 +349,9 @@ var closer = map[byte]byte{'(': ')', '{': '}', '[': ']'}
 // shell operators "|", "&", ";", "(", ")", "<" and ">", as a shell does, so
 // true|API_TOKEN=<token> server has the word API_TOKEN=<token>. The value of
 // a compound assignment, as in API_TOKEN=(<token>), is a part of its word.
+// After that value, a "(" opens another value only after a "]=", as in
+// API_TOKEN[x]=()API_TOKEN[x]=(<token>). bash refuses such a word, and vet
+// hides it whole.
 // The word after a "<" or a ">" is the target of a redirection, and the
 // number of a file descriptor, as in 2>/dev/null, is not a word. The name
 // that bash gives a new file descriptor, as in {fd}>/dev/null, is also not a
@@ -384,6 +387,7 @@ func shellWords(s string) []word {
 	var outer []expansion
 	tick, nul, redirect := false, false, false
 	var name namePrefix
+	var assign assignment
 	opener := -1
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -392,7 +396,7 @@ func shellWords(s string) []word {
 			continue
 		}
 		top := quote == 0 && len(outer) == 0 && !tick
-		compound := top && c == '(' && isAssignment(b.String())
+		compound := top && c == '(' && assign.opens(b.String())
 		process := quote == 0 && (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '('
 		if top && !compound && !process && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
 			isRedirect := c == '<' || c == '>'
@@ -403,6 +407,7 @@ func shellWords(s string) []word {
 			}
 			b.Reset()
 			name = namePrefix{}
+			assign = assignment{}
 			start = -1
 			redirect = redirect || isRedirect
 			continue
@@ -471,11 +476,27 @@ func shellWords(s string) []word {
 	return words
 }
 
-// isAssignment reports the start of a shell assignment with no value yet,
-// such as API_TOKEN= or KEYS+=.
-func isAssignment(s string) bool {
-	_, value, ok := cutPair(s)
-	return ok && value == ""
+// assignment tracks a word that is a shell assignment with a compound
+// value, as in API_TOKEN=(<token>) or KEYS+=(<key>).
+type assignment struct {
+	opened, element bool
+}
+
+// opens reports if a "(" after word opens a compound value. The word is an
+// assignment with no value yet, such as API_TOKEN= or KEYS+=. After the first
+// value, the word is the same assignment as long as it is one word. cutPair
+// then reads a later "]=" as a second end of the subscript, and it hides the
+// subscript and the value. So a "(" after such a "]=" opens a value too.
+// opens reads the whole word only at its first "(", so a word of many values
+// takes linear time.
+func (a *assignment) opens(word string) bool {
+	if a.opened {
+		return a.element && (strings.HasSuffix(word, "]=") || strings.HasSuffix(word, "]+="))
+	}
+	name, value, ok := cutPair(word)
+	a.opened = ok && value == ""
+	a.element = strings.Contains(name, "[")
+	return a.opened
 }
 
 // isNumber reports a number of a file descriptor, such as the 2 in
