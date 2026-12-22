@@ -45,11 +45,25 @@ func encode(ctx context.Context, r plugin.Report, w io.Writer) (*cloudreportv1.C
 }
 
 // records maps one record of the vet report to the records of the cloud
-// report.
+// report. vet writes the records of a kind together, manifests first, so
+// each record follows the record that it names.
 func records(rec *report.Record) []*cloudreportv1.CloudReportRecord {
+	one := func(b cloudreportv1.CloudReportRecord_builder) []*cloudreportv1.CloudReportRecord {
+		return []*cloudreportv1.CloudReportRecord{b.Build()}
+	}
 	switch rec.Kind {
+	case report.KindManifest:
+		return []*cloudreportv1.CloudReportRecord{manifest(rec.Manifest)}
+	case report.KindPackage:
+		return packageRecords(rec.Package)
+	case report.KindInventory:
+		return one(cloudreportv1.CloudReportRecord_builder{InventoryItem: inventoryItem(rec.Inventory)})
+	case report.KindCapability:
+		return capabilityRecords(rec.Capability)
+	case report.KindFinding:
+		return one(cloudreportv1.CloudReportRecord_builder{Finding: findingOf(rec.Finding)})
 	case report.KindDiagnostic:
-		return []*cloudreportv1.CloudReportRecord{cloudreportv1.CloudReportRecord_builder{Diagnostic: diagnostic(rec.Diagnostic)}.Build()}
+		return one(cloudreportv1.CloudReportRecord_builder{Diagnostic: diagnostic(rec.Diagnostic)})
 	}
 	return nil
 }

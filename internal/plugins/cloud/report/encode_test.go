@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -19,15 +20,65 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/golden"
+	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin/plugintest"
 	"github.com/safedep/vet/v2/report"
 )
 
 // sampleReport is the sample report with a header that names each field
-// that the cloud report header carries.
+// that the cloud report header carries, and with a record of each kind that
+// the cloud report holds: advisories, a symbol record, a crypto asset and a
+// finding with a reach and a gate record.
 func sampleReport() *plugintest.MemState {
 	r := plugintest.SampleReport()
+	m := r.ManifestList[0]
+	evil := m.Packages[0]
+	published := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
+	evil.Insight = &model.Insight{
+		Licenses: []string{"MIT"}, PublishedAt: &published, SourceRepo: "github.com/evil/colors",
+		Scorecard: &model.Scorecard{Score: 3.2, Checks: map[string]float64{"Maintained": 0}},
+		Downloads: 1200, Stars: 3, LatestVersion: "1.4.2", Deprecated: true,
+		Vulnerabilities: []model.Vulnerability{{
+			ID: "GHSA-xxxx-yyyy-zzzz", Aliases: []string{"CVE-2026-0001"}, Summary: "Prototype pollution",
+			Severity: "high", CVSS: 7.5, Fixed: []string{"1.4.2"},
+		}},
+	}
+	evil.Malware = r.FindingList[0].Malware
+	evil.Declared = &model.Declaration{Path: "package.json", Line: 5, Field: "dependencies", Package: "evil-colors"}
+	evil.Usage = &model.Usage{
+		Imported: true, Files: []string{"src/index.js"}, Imports: []model.ImportSite{{File: "src/index.js", Line: 1}},
+		Calls: []model.CallSite{{File: "src/index.js", Line: 9, Callee: "colors.red"}}, Incomplete: true,
+		Symbols: []model.SymbolRecord{{
+			Advisory: "GHSA-xxxx-yyyy-zzzz", Record: "sym-1", Coverage: model.CoverageExact, Verified: true,
+			FixSites: []string{"lib/merge.js//merge"},
+			Reach: &model.FunctionReach{Status: model.FunctionCalled, Path: []model.PathHop{
+				{Function: "src/index.js//main", File: "src/index.js", Line: 9, Confidence: model.HopHigh},
+			}},
+		}},
+	}
+	vuln := finding.ForPackage(finding.Meta{
+		ControlID: "vulnerability", Family: finding.FamilyVulnerability, Severity: finding.SeverityHigh,
+		Confidence: finding.ConfidenceHigh, Title: "GHSA-xxxx-yyyy-zzzz in evil-colors",
+	}, m.Path, evil, finding.Key{Discriminator: "GHSA-xxxx-yyyy-zzzz"})
+	vuln.Advisory = "GHSA-xxxx-yyyy-zzzz"
+	vuln.Reach = &finding.Reach{
+		Level: finding.ReachCalled, Confidence: finding.ConfidenceHigh, Via: []string{"pkg:npm/evil-colors@1.4.1"},
+		Path: evil.Usage.Symbols[0].Reach.Path,
+	}
+	vuln.Gate = &finding.GateRecord{Action: finding.GateActionFail, Rules: []string{"no-high"}, FailOn: "high"}
+	md5 := r.CapabilityList[0]
+	md5.CryptoAssets = []report.CryptoAsset{{
+		Algorithm: "MD5", Operation: "hash", Library: "stdlib", Status: finding.CryptoBroken, Rule: "classical/md5",
+		Occurrences: []report.CryptoOccurrence{{Occurrence: md5.Occurrences[0], Function: "key", NotSecurity: true}},
+	}}
+	weak := finding.ForFile(finding.Meta{
+		ControlID: "crypto-broken", Family: finding.FamilyCrypto, Severity: finding.SeverityLow,
+		Confidence: finding.ConfidenceMedium, Title: "MD5 (hash) is broken",
+	}, finding.Locus{Path: "src/cache.py", StartLine: 3, EndLine: 3}, finding.Key{})
+	weak.Crypto = &finding.Crypto{Algorithm: "MD5", Operation: "hash", Status: finding.CryptoBroken, Rule: "classical/md5", Use: "security"}
+	r.FindingList = append(r.FindingList, &vuln, &weak)
 	h := *r.Header()
 	h.Scan = report.ScanInfo{
 		ID: "3f2a9c1d8e70", Kind: report.ScanKindScan, Mode: report.ScanModeDelta,
@@ -179,4 +230,62 @@ func TestEncodeCutsAValueOverItsBound(t *testing.T) {
 	gate := frames[len(frames)-1].GetTrailer().GetGate()
 	assert.Len(t, gate.GetRules(), 1000)
 	assert.Equal(t, uint32(1001), gate.GetRuleCount())
+}
+
+// TestRecordsSplitALongListAfterItsOwner holds the lists that grow with the
+// scan. A longer list takes more records, each record right after its
+// owner, and the owner counts all the items. SafeDep Cloud refuses a record
+// that does not follow its owner.
+func TestRecordsSplitALongListAfterItsOwner(t *testing.T) {
+	e := &report.PackageEntry{
+		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: make([]string, 2001), Uses: make([]report.PackageUse, 801),
+		Package: model.Package{
+			ID:      model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"),
+			Insight: &model.Insight{Vulnerabilities: make([]model.Vulnerability, 21)},
+		},
+	}
+	for i := range e.ManifestIDs {
+		e.ManifestIDs[i] = fmt.Sprintf("m-%d", i)
+	}
+	for i := range e.Uses {
+		e.Uses[i] = report.PackageUse{ManifestID: e.ManifestIDs[i]}
+	}
+	for i := range e.Package.Insight.Vulnerabilities {
+		e.Package.Insight.Vulnerabilities[i] = model.Vulnerability{ID: fmt.Sprintf("GHSA-%d", i)}
+	}
+	got := records(&report.Record{Kind: report.KindPackage, Package: e})
+	require.Len(t, got, 6)
+	assert.Equal(t, uint32(2001), got[0].GetPackage().GetManifestCount())
+	assert.Equal(t, uint32(801), got[0].GetPackage().GetUseCount())
+	assert.Equal(t, uint32(21), got[0].GetPackage().GetInsight().GetVulnerabilityCount())
+	var sizes [][2]int
+	for _, rec := range got[1:4] {
+		sizes = append(sizes, [2]int{len(rec.GetPackageUses().GetManifestIds()), len(rec.GetPackageUses().GetUses())})
+	}
+	assert.Equal(t, [][2]int{{2000, 400}, {1, 400}, {0, 1}}, sizes, "the uses take more records than the manifest ids")
+	assert.Equal(t, "m-2000", got[2].GetPackageUses().GetManifestIds()[0])
+	assert.Equal(t, "m-800", got[3].GetPackageUses().GetUses()[0].GetManifestId())
+	assert.Len(t, got[4].GetPackageVulnerabilities().GetVulnerabilities(), 20)
+	assert.Equal(t, "GHSA-20", got[5].GetPackageVulnerabilities().GetVulnerabilities()[0].GetId())
+	fw := &frameWriter{w: io.Discard}
+	for _, rec := range got {
+		require.NoError(t, fw.record(rec), "each record passes the rules of the contract")
+	}
+
+	calls := make([]report.CryptoOccurrence, 201)
+	for i := range calls {
+		calls[i] = report.CryptoOccurrence{Occurrence: report.Occurrence{File: "a.py", Line: i + 1}}
+	}
+	c := &report.Capability{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{{Algorithm: "MD5", Operation: "hash", Occurrences: calls}}}
+	got = records(&report.Record{Kind: report.KindCapability, Capability: c})
+	require.Len(t, got, 3)
+	assert.Equal(t, uint32(1), got[0].GetCodeCapability().GetCryptoAssetCount())
+	assert.Len(t, got[1].GetCryptoAsset().GetOccurrences(), 200)
+	assert.Len(t, got[2].GetCryptoAsset().GetOccurrences(), 1)
+	assert.Equal(t, uint32(201), got[2].GetCryptoAsset().GetOccurrenceCount())
+	assert.Equal(t, got[1].GetCryptoAsset().GetAssetId(), got[2].GetCryptoAsset().GetAssetId(), "the records of one asset join by its id")
+
+	for _, rec := range got {
+		require.NoError(t, fw.record(rec), "each record passes the rules of the contract")
+	}
 }

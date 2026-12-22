@@ -928,11 +928,17 @@
   labels: [config]
 # --- 4.7 SafeDep Cloud: the v2.1 stubs. The other cloud rows wait for the contracts. ---
 - id: cloud/stubs/not-available
-  title: "cloud plugins: stub messages"
+  title: "cloud plugins: the tenant policy stub"
   category: cloud
   tier: P1
-  guarantee: "--report cloud=PATH exits 2 with \"the SafeDep Cloud report plugin is not available yet\" before the scan starts. An enabled tenant policy source records a diagnostic, and the scan continues."
+  guarantee: "An enabled tenant policy source records a diagnostic, and the scan continues."
   labels: [cloud, stub]
+- id: cloud/report/file
+  title: "cloud report: the file"
+  category: cloud
+  tier: P1
+  guarantee: "vet scan --report cloud=PATH writes the cloud report to the file, as one gzip stream, and calls no SafeDep Cloud upload. -o cloud exits 2 with usage_cloud_stdout, because the cloud report is binary."
+  labels: [cloud, output]
 # --- 4.8 Other surfaces: vet endpoint audit ---
 - id: endpoint/audit/inventory
   title: "endpoint audit: inventory and packages"
