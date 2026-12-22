@@ -18,15 +18,14 @@ import (
 )
 
 // nonRegistrySource returns the git or file source of a lockfile entry,
-// or "". An HTTP registry URL is the lockfile control's concern. The
-// source goes into a finding, so it holds no user and no token.
+// or "". An HTTP registry URL is the lockfile control's concern.
 func nonRegistrySource(resolved string) string {
 	if projectRoot(resolved) {
 		return ""
 	}
 	for _, prefix := range []string{"git+", "git:", "github:", "file:", "link:", "path:"} {
 		if strings.HasPrefix(resolved, prefix) {
-			return git.Redact(resolved)
+			return resolved
 		}
 	}
 	return ""

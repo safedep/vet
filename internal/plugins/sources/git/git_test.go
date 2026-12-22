@@ -38,6 +38,9 @@ func TestRedact(t *testing.T) {
 		"https://token@github.com":                                 "https://github.com",
 		"https://github.com/org/repo@feature":                      "https://github.com/org/repo@feature",
 		"git@github.com:safedep/vet.git":                           "git@github.com:safedep/vet.git",
+		"git+ssh://git@github.com/a/b.git#abc":                     "git+ssh://git@github.com/a/b.git#abc",
+		"ssh://git@github.com/a/b.git":                             "ssh://git@github.com/a/b.git",
+		"git+ssh://user:tok@github.com/a/b.git":                    "git+ssh://github.com/a/b.git", // trufflehog:ignore
 		"file:///tmp/repo":                                         "file:///tmp/repo",
 	}
 	for in, want := range cases {
@@ -55,6 +58,9 @@ func TestRedactText(t *testing.T) {
 		"two https://a:b@one.example/x and http://c:d@two.example/y":   "two https://one.example/x and http://two.example/y", // trufflehog:ignore
 		"requests==2.32.0": "requests==2.32.0",
 		"github:me/mylib":  "github:me/mylib",
+		"ssh @ git+ssh://git@github.com/a/b.git#sha":            "ssh @ git+ssh://git@github.com/a/b.git#sha",
+		"https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz": "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+		"mail me@example.com":                                   "mail me@example.com",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, RedactText(in), in)

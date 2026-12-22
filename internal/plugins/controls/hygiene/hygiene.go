@@ -11,6 +11,7 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
+	"github.com/safedep/vet/v2/internal/plugins/sources/git"
 	"github.com/safedep/vet/v2/internal/spdxlicense"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
@@ -124,9 +125,11 @@ func (c *Control) Evaluate(_ context.Context, m *model.Manifest, _ plugin.State)
 				"Check what the scripts do. Install with --ignore-scripts if the package works with no script."))
 		}
 		out = append(out, c.insight(m, p)...)
+		// The finding id hashes the source as the lockfile holds it. The
+		// title shows it with no token.
 		if src := nonRegistrySource(p.Resolved); src != "" {
 			out = append(out, packageFinding(IDNonRegistry, m, p, src,
-				fmt.Sprintf("%s comes from %s", p.ID.RawName(), src),
+				fmt.Sprintf("%s comes from %s", p.ID.RawName(), git.Redact(src)),
 				"Use a released version from a registry, or pin the source to a commit."))
 		}
 	}
