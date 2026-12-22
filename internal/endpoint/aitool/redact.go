@@ -343,14 +343,16 @@ type expansion struct {
 	quote, end byte
 }
 
-var closer = map[byte]byte{'(': ')', '{': '}'}
+var closer = map[byte]byte{'(': ')', '{': '}', '[': ']'}
 
 // shellWords splits a command line into words at white space and at the
 // shell operators "|", "&", ";", "(", ")", "<" and ">", as a shell does, so
 // true|API_TOKEN=<token> server has the word API_TOKEN=<token>. The value of
 // a compound assignment, as in API_TOKEN=(<token>), is a part of its word.
 // The word after a "<" or a ">" is the target of a redirection, and the
-// number of a file descriptor, as in 2>/dev/null, is not a word. A part in
+// number of a file descriptor, as in 2>/dev/null, is not a word. The name
+// that bash gives a new file descriptor, as in {fd}>/dev/null, is also not a
+// word. A part in
 // quotes keeps its white space and its operators and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
@@ -367,7 +369,9 @@ var closer = map[byte]byte{'(': ')', '{': '}'}
 // redirection. A backslash and a newline in the number of a file descriptor,
 // as in 2\<newline>>x, do not change the number. A parameter expansion,
 // ${...}, is also a part of its word, as in API_TOKEN=${VALUE:-a <token>}.
-// The first "}" out of quotes ends it, as in bash. The subscript after a
+// The first "}" out of quotes ends it, as in bash. An arithmetic expansion,
+// $[...], is a part of its word in the same way, as in
+// API_TOKEN=$[1 + 2]<token>. The subscript after a
 // name, as in API_TOKEN[1 + 1]=<token>, is a part of its word up to its
 // "]", with the brackets in it, as in API_TOKEN[INDEX[1 + 1]]=<token>. bash splits such a word when it is not an assignment, so vet keeps
 // more in one word than bash does, and it never keeps less.
@@ -390,7 +394,7 @@ func shellWords(s string) []word {
 		process := quote == 0 && (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '('
 		if top && !compound && !process && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
 			isRedirect := c == '<' || c == '>'
-			descriptor := start >= 0 && isRedirect && isNumber(strings.ReplaceAll(s[start:i], "\\\n", ""))
+			descriptor := start >= 0 && isRedirect && isDescriptor(strings.ReplaceAll(s[start:i], "\\\n", ""))
 			if start >= 0 && !descriptor {
 				words = append(words, word{text: b.String(), start: start, end: i, redirect: redirect})
 				redirect = false
@@ -403,12 +407,12 @@ func shellWords(s string) []word {
 		}
 		if quote != '\'' && quote != '$' {
 			switch {
-			case process || c == '$' && i+1 < len(s) && (s[i+1] == '(' || s[i+1] == '{'):
+			case process || c == '$' && i+1 < len(s) && strings.IndexByte("({[", s[i+1]) >= 0:
 				outer = append(outer, expansion{quote: quote, end: closer[s[i+1]]})
 				quote = 0
 			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && strings.IndexByte("$<>", s[i-1]) < 0:
 				outer = append(outer, expansion{end: ')'})
-			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']'):
+			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']' && s[i-1] != '$'):
 				outer = append(outer, expansion{end: ']'})
 			case strings.IndexByte(")}]", c) >= 0 && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
 				quote = outer[len(outer)-1].quote
@@ -475,6 +479,24 @@ func isAssignment(s string) bool {
 // 2>/dev/null. A quoted "2" is an argument.
 func isNumber(s string) bool {
 	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+// isDescriptor reports if the text right before a "<" or a ">" names a file
+// descriptor, as 2 in 2>/dev/null or {fd} in {fd}>/dev/null do.
+func isDescriptor(s string) bool {
+	if name, ok := strings.CutPrefix(s, "{"); ok {
+		name, ok = strings.CutSuffix(name, "}")
+		return ok && isVariable(name)
+	}
+	return isNumber(s)
+}
+
+// isVariable reports a name that bash takes for a variable, such as fd. A
+// flag name, such as api-key, is not one.
+func isVariable(s string) bool {
+	return s != "" && (s[0] < '0' || s[0] > '9') && !strings.ContainsFunc(s, func(c rune) bool {
+		return (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_'
+	})
 }
 
 // ansiEscape decodes the escape after a backslash in $'...', as bash does.
@@ -545,15 +567,14 @@ func mapParts(s, seps string, f func(string) string) string {
 // cutPair splits a name=value argument, such as --api-key=<key> or
 // GITHUB_TOKEN=<token>. A URL with a query is not a pair. bash also takes
 // API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
-// sets an element of an array. The subscript of an element ends at the first
-// "]" before a "=" or a "+=". So in OPTS[https://h/?a=b]=<value> the value
-// is <value>, and in API_TOKEN[INDEX[0]]=<token> the subscript is INDEX[0].
-// A word from a command line has lost its quotes, so a quoted "]" in a
-// subscript, as in API_TOKEN["a]"]=<token>, does not end it. This rule can
-// put a part of a subscript into the value, but never a part of the value
-// into the subscript, so the rules for the value read all of it. vet keeps
-// the name of a pair, so it hides a subscript that is not a name, such as $i
-// or the URL in OPTS[https://user:***@db].
+// sets an element of an array. The subscript of an element ends at a "]"
+// before a "=" or a "+=". A subscript can hold such a "]", as in
+// OPTS[INDEX[0]=1]=<value>, and so can a value, as in OPTS[0]=a]=b. A word
+// from a command line has also lost its quotes. So when a word holds more
+// than one such "]", vet cannot tell where the value starts, and it hides
+// the subscript and the value. vet keeps the name of a pair, so it hides a
+// subscript that is not a name, such as $i or the URL in
+// OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
 	variable, rest, element := strings.Cut(arg, "[")
 	if !element || strings.Contains(variable, "=") {
@@ -563,27 +584,25 @@ func cutPair(arg string) (name, value string, ok bool) {
 		}
 		return name, value, true
 	}
-	end := subscriptEnd(rest)
-	if end < 0 || !isName(variable) {
+	if !isName(variable) {
 		return "", "", false
 	}
-	subscript, rest := rest[:end], rest[end+1:]
-	op, value, _ := strings.Cut(rest, "=")
-	if !isName(subscript) {
-		subscript = redacted
-	}
-	return variable + "[" + subscript + "]" + op, value, true
-}
-
-// subscriptEnd returns the index of the first "]" before a "=" or a "+=",
-// or -1.
-func subscriptEnd(s string) int {
-	for i := range len(s) {
-		if s[i] == ']' && (strings.HasPrefix(s[i+1:], "=") || strings.HasPrefix(s[i+1:], "+=")) {
-			return i
+	switch strings.Count(rest, "]=") + strings.Count(rest, "]+=") {
+	case 0:
+		return "", "", false
+	case 1:
+		end := max(strings.Index(rest, "]="), strings.Index(rest, "]+="))
+		subscript, rest := rest[:end], rest[end+1:]
+		op, value, _ := strings.Cut(rest, "=")
+		if !isName(subscript) {
+			subscript = redacted
 		}
+		return variable + "[" + subscript + "]" + op, value, true
 	}
-	return -1
+	if strings.HasSuffix(rest, "]=") || strings.HasSuffix(rest, "]+=") {
+		return variable + "[" + redacted + "]", "", true
+	}
+	return variable + "[" + redacted + "]", redacted, true
 }
 
 // headerName returns the name of a header line, such as

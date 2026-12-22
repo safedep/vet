@@ -307,10 +307,12 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes the bash forms
   `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`. In the bash form, vet also removes a subscript that
   is not a name, as in `TOKENS[$i]=<token>` or `TOKENS[INDEX[0]]=<token>`. A secret word in such a
-  subscript still counts, as in `OPTS["api key"]=<key>`. This also includes each pair of a list or a
-  connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and
-  `Server=db;Pwd=<password>`. vet splits a list only at its strongest separator, in the order `;`,
-  `&`, `,`. A password in `Server=db;Pwd=<password>` can then hold a `&` or a `,`.
+  subscript still counts, as in `OPTS["api key"]=<key>`. When an element holds more than one `]=`,
+  as in `OPTS[a]=b]=<value>`, vet cannot tell where the value starts, so it removes the subscript
+  and the value. This also includes each pair of a list or a connection string, such as
+  `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`. vet splits a list only at its
+  strongest separator, in the order `;`, `&`, `,`. A password in `Server=db;Pwd=<password>` can then
+  hold a `&` or a `,`.
 - The value of each header after `-H` or after a flag whose name ends in `header` or `headers`, such
   as `--header "Authorization:Bearer <token>"`, `--headers X-API-Key <key>` and
   `-HX-Tenant:<tenant>`. A header name of
@@ -332,18 +334,18 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 
 vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
 `$"..."`, backslashes, a backslash at the end of a line, command substitutions such as `$(...)`,
-process substitutions such as `<(...)` and parameter expansions such as `${VALUE:-<token>}`, so the
-name of the server stays. A word also ends at each of the shell operators `|`, `&`, `;`, `(`, `)`,
-`<` and `>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. The value of a compound
-assignment, as in `API_TOKEN=(<token>)`, stays in its word. vet removes all of a compound value that
-holds a secret word, as in `ARGS=(--token=<token>)`. The subscript of an array element, as in
-`API_TOKEN[1 + 1]=<token>` or `API_TOKEN["a]"]=<token>`, also stays in its word. The target of a
-redirection, as in `2>/dev/null`, is not an argument, so in `--token 2>/dev/null <token>` vet
-removes `<token>`. vet also removes a secret in the target, as in `<<<token=<token>`. vet decodes
-the escapes in `$'...'` as bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the
-end of a command or a process substitution, as in `$(case x in x) ...;; esac)`. When a word with a
-secret holds `$(`, `<(` or `>(` and a `)` comes later in the line, vet also removes the rest of the
-line.
+process substitutions such as `<(...)`, parameter expansions such as `${VALUE:-<token>}` and
+arithmetic expansions such as `$[1 + 2]`, so the name of the server stays. A word also ends at each
+of the shell operators `|`, `&`, `;`, `(`, `)`, `<` and `>`, so in `true|API_TOKEN=<token> server`
+vet removes `<token>`. The value of a compound assignment, as in `API_TOKEN=(<token>)`, stays in its
+word. vet removes all of a compound value that holds a secret word, as in `ARGS=(--token=<token>)`.
+The subscript of an array element, as in `API_TOKEN[1 + 1]=<token>` or `API_TOKEN["a]"]=<token>`,
+also stays in its word. The target of a redirection, as in `2>/dev/null`, is not an argument, so in
+`--token 2>/dev/null <token>` vet removes `<token>`. The same applies to `{fd}>/dev/null`. vet also
+removes a secret in the target, as in `<<<token=<token>`. vet decodes the escapes in `$'...'` as
+bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command or a process
+substitution, as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(`, `<(` or `>(`
+and a `)` comes later in the line, vet also removes the rest of the line.
 
 The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
 `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet
