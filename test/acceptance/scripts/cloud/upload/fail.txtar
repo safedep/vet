@@ -67,6 +67,13 @@ stderr 'usage_cloud_endpoint_audit'
 ! exists $WORK/audit.pb.gz
 
 mkdir $WORK/home/.config/safedep '$WORK/home/Library/Application Support/safedep' $WORK/home/AppData/Roaming/safedep
+cp $WORK/other-tenant.yml $WORK/home/.config/safedep/cloud.yml
+cp $WORK/other-tenant.yml '$WORK/home/Library/Application Support/safedep/cloud.yml'
+cp $WORK/other-tenant.yml $WORK/home/AppData/Roaming/safedep/cloud.yml
+execexit 2 vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'usage_cloud_tenant'
+stderr 'sets the tenant other\.safedep\.io'
+
 cp $WORK/cloud-off.yml $WORK/home/.config/safedep/cloud.yml
 cp $WORK/cloud-off.yml '$WORK/home/Library/Application Support/safedep/cloud.yml'
 cp $WORK/cloud-off.yml $WORK/home/AppData/Roaming/safedep/cloud.yml
@@ -79,6 +86,9 @@ plugins:
   cloud:
     options:
       required: true
+-- other-tenant.yml --
+cloud:
+  tenant: other.safedep.io
 -- cloud-off.yml --
 cloud:
   enabled: false

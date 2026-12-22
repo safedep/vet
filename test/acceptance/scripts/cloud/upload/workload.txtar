@@ -1,15 +1,17 @@
 # In a GitHub Actions job, vet scan --report cloud sends the report with
-# the workload credential of the job. SafeDep Cloud takes the project from
-# the identity of the job, so the scan needs no origin and no project
-# option. When SafeDep Cloud refuses the workload identity, vet warns and
-# makes no upload call.
+# the workload credential of the job, and revokes the credential at the
+# end. SafeDep Cloud takes the project from the identity of the job, so
+# the scan needs no origin and no project option. vet report show does the
+# same for a saved scan. vet runs the exchange before the scan, also when
+# the scan makes no other call to SafeDep Cloud. When SafeDep Cloud
+# refuses the workload identity, vet warns and makes no upload call.
 cd proj
 env SAFEDEP_TENANT_ID=acme.safedep.io
 env ACTIONS_ID_TOKEN_REQUEST_URL=$STUB_ID_TOKEN_URL
 env ACTIONS_ID_TOKEN_REQUEST_TOKEN=$STUB_ID_TOKEN_REQUEST_TOKEN
 env SAFEDEP_CLOUD_DATA_ADDR=$STUB_ADDR
 env INSECURE_GRPC_CLIENT_USE_INSECURE_TRANSPORT=true
-exec vet scan . --mode plain --report cloud
+exec vet scan . --mode plain --report cloud --state-dir $WORK/state
 stderr 'vet published the cloud report to http://127\.0\.0\.1:[0-9]+/scans/[0-9a-f]{12}'
 stub calls exchange 1
 stub calls cloudreport 1
@@ -18,11 +20,27 @@ stub calls revoke 1
 stub uploads
 stdout '^scan=[0-9a-f]{12} tenant=acme\.safedep\.io .* done=true$'
 
+exec vet report show last --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet published the cloud report to http://127\.0\.0\.1:[0-9]+/scans/[0-9a-f]{12}'
+stub calls exchange 2
+stub calls cloudreport 2
+stub calls revoke 2
+
 stub fail exchange PermissionDenied
-exec vet scan . --mode plain --report cloud
+exec vet --config $WORK/no-lookups.yml scan . --mode plain --report cloud --state-dir $WORK/state
 stderr '--report cloud: SafeDep Cloud refused the workload identity of the job, so vet sent no report'
-stub calls cloudreport 1
+stub calls exchange 3
+stub calls cloudreport 2
 stub calls cloudreport-complete 1
+
+-- no-lookups.yml --
+plugins:
+  insights:
+    enabled: false
+  malysis:
+    enabled: false
+  tenant-policy:
+    enabled: false
 
 -- proj/package-lock.json --
 {"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"safedep-test-pkg": "0.1.3"}}, "node_modules/safedep-test-pkg": {"version": "0.1.3", "resolved": "https://registry.npmjs.org/safedep-test-pkg/-/safedep-test-pkg-0.1.3.tgz"}}}
