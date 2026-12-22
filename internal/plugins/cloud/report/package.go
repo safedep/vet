@@ -7,6 +7,7 @@ import (
 	vulnerabilityv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vulnerability/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/safedep/vet/v2/internal/plugins/sources/git"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
 )
@@ -79,12 +80,15 @@ func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
 	return out
 }
 
+// packageOf maps the fields of a package. A lockfile can record a resolved
+// URL with the token of a private registry or repository, so vet removes
+// the user and the token of each resolved URL before it sends it.
 func packageOf(e *report.PackageEntry) *cloudreportv1.Package {
 	b := cloudreportv1.Package_builder{
 		Id:       identity(e.ID),
 		Relation: relation(e.Direct), DependencyGroup: dependencyGroup(e.Dev), Change: changes[e.Change],
-		PreviousVersion: e.PreviousVersion, PreviousResolved: e.PreviousResolved, PreviousIntegrity: e.PreviousIntegrity,
-		Line: uint32(e.Line), Resolved: e.Resolved, Integrity: e.Integrity, Local: e.Local, Replaces: e.Replaces,
+		PreviousVersion: e.PreviousVersion, PreviousResolved: git.Redact(e.PreviousResolved), PreviousIntegrity: e.PreviousIntegrity,
+		Line: uint32(e.Line), Resolved: git.Redact(e.Resolved), Integrity: e.Integrity, Local: e.Local, Replaces: e.Replaces,
 		Insight: insight(e.Insight), Malware: malware(e.Malware), Usage: usage(e.Usage),
 		PreviousInsight: insight(e.PreviousInsight),
 		ManifestCount:   uint32(len(e.ManifestIDs)), UseCount: uint32(len(e.Uses)),
@@ -112,7 +116,7 @@ func identity(id model.PackageVersion) *cloudreportv1.PackageIdentity {
 func packageUse(u report.PackageUse) *cloudreportv1.Package_Use {
 	return cloudreportv1.Package_Use_builder{
 		ManifestId: u.ManifestID, Relation: relation(u.Direct), DependencyGroup: dependencyGroup(u.Dev),
-		Change: changes[u.Change], PreviousVersion: u.PreviousVersion, Resolved: u.Resolved,
+		Change: changes[u.Change], PreviousVersion: u.PreviousVersion, Resolved: git.Redact(u.Resolved),
 	}.Build()
 }
 
