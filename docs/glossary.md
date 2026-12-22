@@ -163,6 +163,16 @@ The engine reads the manifests at the base ref, and caches that **base extractio
 `<state dir>/bases`.
 _Avoid_: base (alone), base branch
 
+**Origin URL**:
+The `origin` remote of the git working tree of the target, as `https://<host>/<owner>/<repo>` with no
+user name and no token: `ScanInfo.OriginURL`, from `git.OriginURL`. SafeDep Cloud finds the project of
+a scan by it.
+_Avoid_: remote, repository URL (the target of the git source)
+
+**Repo path**:
+The directory of the target in its git repository, with `/` between the parts: `ScanInfo.RepoPath`. It
+is empty for the root of the repository.
+
 **Change**:
 How pull request mode saw a package, a manifest, an inventory item or a capability change against the
 base ref: `ADDED`, `UPGRADED`, `DOWNGRADED`, `MODIFIED`, `REMOVED`, `UNCHANGED`, or empty in a full

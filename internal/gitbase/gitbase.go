@@ -1,6 +1,7 @@
 // Package gitbase reads the base commit of a git working tree, for pull
 // request mode: the files of the base ref under a directory, and whether a
-// head file still has the content of its base blob.
+// head file still has the content of its base blob. It also reads the HEAD
+// and the origin of the working tree, for the report header.
 package gitbase
 
 import (
@@ -48,23 +49,7 @@ type Tree struct {
 
 // Open resolves rev in the repository of dir.
 func Open(dir, rev string) (*Tree, error) {
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
-	repo, err := gogit.PlainOpenWithOptions(dir, &gogit.PlainOpenOptions{DetectDotGit: true})
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %v", ErrNotRepository, dir, err)
-	}
-	wt, err := repo.Worktree()
-	if err != nil {
-		return nil, err
-	}
-	root, err := filepath.EvalSymlinks(wt.Filesystem.Root())
-	if err != nil {
-		return nil, err
-	}
-	prefix, err := repoPrefix(root, dir)
+	repo, root, prefix, err := workTree(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +66,75 @@ func Open(dir, rev string) (*Tree, error) {
 		return nil, err
 	}
 	return &Tree{Commit: *hash, tree: tree, prefix: prefix, root: root}, nil
+}
+
+// workTree opens the repository of dir. It returns the root of the working
+// tree, with its symbolic links resolved, and the prefix of dir in it.
+func workTree(dir string) (*gogit.Repository, string, string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, "", "", err
+	}
+	repo, err := gogit.PlainOpenWithOptions(dir, &gogit.PlainOpenOptions{DetectDotGit: true})
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %s: %v", ErrNotRepository, dir, err)
+	}
+	wt, err := repo.Worktree()
+	if err != nil {
+		return nil, "", "", err
+	}
+	root, err := filepath.EvalSymlinks(wt.Filesystem.Root())
+	if err != nil {
+		return nil, "", "", err
+	}
+	prefix, err := repoPrefix(root, dir)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return repo, root, prefix, nil
+}
+
+// Head is the commit that the working tree of a directory checks out.
+type Head struct {
+	// Ref is refs/heads/<branch>, or "" when HEAD is detached.
+	Ref string
+	// SHA is the commit of HEAD, or "" in a repository with no commit.
+	SHA string
+	// Origin is the URL of the origin remote as the git config holds it.
+	// It can hold a token.
+	Origin string
+	// RepoPath is the path of the directory in the repository, with "/"
+	// between the parts, or "" for the root.
+	RepoPath string
+}
+
+// ReadHead reads the HEAD and the origin of the repository of dir.
+func ReadHead(dir string) (Head, error) {
+	repo, _, prefix, err := workTree(dir)
+	if err != nil {
+		return Head{}, err
+	}
+	h := Head{RepoPath: strings.TrimSuffix(prefix, "/")}
+	ref, err := repo.Head()
+	switch {
+	case errors.Is(err, plumbing.ErrReferenceNotFound):
+	case err != nil:
+		return Head{}, err
+	default:
+		h.SHA = ref.Hash().String()
+		if ref.Name().IsBranch() {
+			h.Ref = ref.Name().String()
+		}
+	}
+	remote, err := repo.Remote("origin")
+	switch {
+	case errors.Is(err, gogit.ErrRemoteNotFound):
+	case err != nil:
+		return Head{}, err
+	case len(remote.Config().URLs) > 0:
+		h.Origin = remote.Config().URLs[0]
+	}
+	return h, nil
 }
 
 // Root returns the root of the working tree, with its symbolic links

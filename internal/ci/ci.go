@@ -33,6 +33,9 @@ type Context struct {
 	Workspace string
 	// Output is the file of the step outputs, or "".
 	Output string
+	// Ref is the branch or the tag that the run builds, as refs/heads/main
+	// or refs/tags/v1.2.0. It is "" for a pull request.
+	Ref string
 	// Change is the pull request of the run, or nil for a push or a
 	// schedule.
 	Change *Change
@@ -127,6 +130,9 @@ func detectGitHub(getenv func(string) string) (Context, error) {
 		APIURL:     strings.TrimRight(getenv("GITHUB_API_URL"), "/"),
 		Workspace:  getenv("GITHUB_WORKSPACE"),
 		Output:     getenv("GITHUB_OUTPUT"),
+	}
+	if ref := getenv("GITHUB_REF"); strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/") {
+		c.Ref = ref
 	}
 	c.RunID = getenv("GITHUB_RUN_ID")
 	if c.RunID != "" && c.ServerURL != "" && c.Repository != "" {

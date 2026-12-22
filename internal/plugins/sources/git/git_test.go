@@ -45,6 +45,30 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+// TestOriginURL holds the form by which SafeDep Cloud finds the project of
+// a scan. A token of the origin must never reach the report.
+func TestOriginURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/acme/app":                            "https://github.com/acme/app",
+		"https://github.com/acme/app.git":                        "https://github.com/acme/app",
+		"https://x-access-token:ghp_secret@github.com/acme/app/": "https://github.com/acme/app", // trufflehog:ignore
+		"http://GitHub.com/acme/app":                             "https://github.com/acme/app",
+		"git@github.com:acme/app.git":                            "https://github.com/acme/app",
+		"org-123@github.com:acme/app.git":                        "https://github.com/acme/app",
+		"ssh://git@gitlab.example.com:2222/acme/app.git":         "https://gitlab.example.com/acme/app",
+		"ssh://git@bitbucket.org/acme/app":                       "https://bitbucket.org/acme/app",
+		"https://gitlab.com/group/subgroup/app.git":              "",
+		"https://github.com/acme":                                "",
+		"file:///srv/git/acme/app.git":                           "",
+		"/srv/git/acme/app.git":                                  "",
+		"C:/acme/app":                                            "",
+		"":                                                       "",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, OriginURL(in), in)
+	}
+}
+
 type noToken struct{}
 
 func (noToken) Token(context.Context) (string, error) { return "", github.ErrNoToken }
