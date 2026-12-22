@@ -34,8 +34,10 @@ type fakeCloud struct {
 	begin        *controltowerv1.BeginCloudReportUploadResponse
 	beginErrs    []error
 	completeErrs []error
-	// block makes Begin wait until its context ends.
-	block bool
+	// block makes Begin wait until its context ends. onBegin runs in
+	// each Begin.
+	block   bool
+	onBegin func()
 
 	mu        sync.Mutex
 	begins    []*controltowerv1.BeginCloudReportUploadRequest
@@ -56,6 +58,9 @@ func (f *fakeCloud) BeginCloudReportUpload(ctx context.Context, in *controltower
 	f.begins = append(f.begins, in)
 	err := next(&f.beginErrs)
 	f.mu.Unlock()
+	if f.onBegin != nil {
+		f.onBegin()
+	}
 	if f.block {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -309,6 +314,21 @@ func TestUploadRetriesANetworkError(t *testing.T) {
 	require.NotEmpty(t, lines.lines, "vet logs the cause")
 	for _, l := range lines.lines {
 		assert.NotContains(t, l, "s1gn4ture")
+	}
+}
+
+// TestUploadStartsNoStepAfterItsTimeLimit holds that no step starts after
+// the time limit, also when the wait before the next try is zero and ends
+// together with the limit.
+func TestUploadStartsNoStepAfterItsTimeLimit(t *testing.T) {
+	for range 20 {
+		ctx, cancel := context.WithCancel(context.Background())
+		c := &fakeCloud{beginErrs: []error{status.Error(codes.Unavailable, "down"), status.Error(codes.Unavailable, "down")}, onBegin: cancel}
+		u := testUploader(c)
+		u.wait = time.Nanosecond
+		_, err := u.send(ctx, testUpload(t))
+		assert.ErrorIs(t, err, errNoAnswer)
+		assert.Len(t, c.begins, 1)
 	}
 }
 
