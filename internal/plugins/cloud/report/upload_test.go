@@ -196,6 +196,7 @@ func TestUploadOfAScanThatSafeDepCloudHas(t *testing.T) {
 		url       string
 	}{
 		{"a replay", controltowerv1.BeginCloudReportUploadResponse_OUTCOME_REPLAYED, false, 0, 0, "https://app.safedep.io/scans/begin"},
+		{"a replay with a target", controltowerv1.BeginCloudReportUploadResponse_OUTCOME_REPLAYED, true, 0, 0, "https://app.safedep.io/scans/begin"},
 		{"an unknown outcome with a target", controltowerv1.BeginCloudReportUploadResponse_Outcome(9), true, 1, 1, "https://app.safedep.io/scans/done"},
 		{"an unknown outcome with no target", controltowerv1.BeginCloudReportUploadResponse_Outcome(9), false, 0, 0, "https://app.safedep.io/scans/begin"},
 	}
