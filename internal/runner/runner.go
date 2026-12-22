@@ -386,6 +386,9 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if o.Source == nil {
 		co = readCheckout(o.Target, os.Getenv)
 	}
+	if err := bindCloudReport(outs, cl, cmp.Or(o.Kind, report.ScanKindScan), co.origin); err != nil {
+		return err
+	}
 	evaluator, err := newEvaluator(ctx, cfg, gate.FailOn, pol.Source)
 	if err != nil {
 		return err
@@ -443,7 +446,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			return app.UsageError("cache.ttl: "+err.Error(), "Set a duration such as 24h or 7d.")
 		}
 		var credDiags []*report.Diagnostic
-		if needsSafeDep(cfg, o.Kind, cl.Link) {
+		if needsSafeDep(cfg, o.Kind, cl.Link) || cloudReport(outs) != nil {
 			if credDiags, err = exchangeDiagnostics(ctx, creds); err != nil {
 				return err
 			}
@@ -546,7 +549,9 @@ func strictError(err error) error {
 }
 
 // Render prints the stderr summary of a completed scan, writes the report
-// to the destinations, and returns app.ErrGateFailed for a failed gate.
+// to the destinations, and returns app.ErrGateFailed for a failed gate. A
+// failed required publish wins over the gate, so the command exits with
+// code 3: the report did not reach the place that the run must fill.
 func Render(ctx context.Context, r plugin.Report, v *view.Scan, outs []engine.Output) error {
 	s, err := overview.Read(ctx, r)
 	if err != nil {
@@ -562,17 +567,27 @@ func Render(ctx context.Context, r plugin.Report, v *view.Scan, outs []engine.Ou
 	if err := engine.WriteOutputs(ctx, r, outs, output.Stdout()); err != nil {
 		return err
 	}
-	publish(ctx, r, outs)
+	pubErr := publish(ctx, r, outs)
 	v.Finish(r.Header(), r.Trailer(), s)
+	if pubErr != nil {
+		return pubErr
+	}
 	if r.Trailer().Gate.Outcome == report.GateFail {
 		return app.ErrGateFailed
 	}
 	return nil
 }
 
+// requirer is a publisher that an option can make required.
+type requirer interface {
+	Required() bool
+}
+
 // publish runs each sink that publishes the report itself. A failure is a
-// warning: it never changes the exit code, which the gate sets.
-func publish(ctx context.Context, r plugin.Report, outs []engine.Output) {
+// warning that keeps the exit code of the gate. It returns the failure of
+// a required publisher instead.
+func publish(ctx context.Context, r plugin.Report, outs []engine.Output) error {
+	var errs []error
 	for _, o := range outs {
 		p, ok := o.Sink.(plugin.Publisher)
 		if !o.Publish || !ok {
@@ -582,10 +597,16 @@ func publish(ctx context.Context, r plugin.Report, outs []engine.Output) {
 		if where != "" {
 			tui.Info("vet published the %s report to %s", o.Format, where)
 		}
-		if err != nil {
-			tui.Warning("--report %s: %v", o.Format, err)
+		if err == nil {
+			continue
 		}
+		if req, ok := p.(requirer); ok && req.Required() {
+			errs = append(errs, fmt.Errorf("--report %s: %w", o.Format, err))
+			continue
+		}
+		tui.Warning("--report %s: %v", o.Format, err)
 	}
+	return errors.Join(errs...)
 }
 
 // Outputs builds the destinations of -o and --report. The options of a

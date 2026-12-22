@@ -11,6 +11,7 @@ import (
 
 	"github.com/safedep/vet/v2/internal/app"
 	"github.com/safedep/vet/v2/internal/config"
+	"github.com/safedep/vet/v2/internal/credentials"
 	"github.com/safedep/vet/v2/internal/plugins/controls"
 	"github.com/safedep/vet/v2/internal/plugins/policysources/file"
 	"github.com/safedep/vet/v2/internal/plugins/sources/dir"
@@ -18,6 +19,7 @@ import (
 	"github.com/safedep/vet/v2/internal/reportdoc"
 	"github.com/safedep/vet/v2/internal/state"
 	"github.com/safedep/vet/v2/internal/technique"
+	"github.com/safedep/vet/v2/internal/tui"
 	"github.com/safedep/vet/v2/internal/view"
 	"github.com/safedep/vet/v2/plugin"
 	"github.com/safedep/vet/v2/report"
@@ -181,6 +183,8 @@ type ShowOptions struct {
 
 // Show renders a saved report. --fail-on and --policy, or their config
 // keys, apply a new gate in memory. The saved scan does not change.
+// --report cloud sends the report with the gate of its scan, so it takes no
+// new gate.
 func Show(ctx context.Context, a *app.App, o ShowOptions) error {
 	rt, err := a.Config(app.ConfigOptions{StateDir: o.State.StateDir, CacheDir: o.State.CacheDir})
 	if err != nil {
@@ -189,11 +193,6 @@ func Show(ctx context.Context, a *app.App, o ShowOptions) error {
 	if err := rt.RefuseLocked(gateKeys(o.FailOn, o.Policy)...); err != nil {
 		return err
 	}
-	settings, err := policy.ResolveSettings(o.FailOn, o.Policy, rt.Config.Policy)
-	if err != nil {
-		return err
-	}
-	settings.File = rt.ResolvePolicy(settings.File)
 	var extra map[string]map[string]any
 	if o.All {
 		extra = map[string]map[string]any{"table": {"all": true}}
@@ -202,9 +201,44 @@ func Show(ctx context.Context, a *app.App, o ShowOptions) error {
 	if err != nil {
 		return err
 	}
+	send := cloudReport(outs) != nil
+	var settings policy.Settings
+	if send && (o.FailOn != "" || o.Policy != "") {
+		return app.UsageError("--report cloud sends the gate of the saved scan, so it takes no --fail-on or --policy",
+			"Remove --fail-on and --policy, or run vet report show again without --report cloud to see a new gate.")
+	}
+	if !send {
+		if settings, err = policy.ResolveSettings(o.FailOn, o.Policy, rt.Config.Policy); err != nil {
+			return err
+		}
+		settings.File = rt.ResolvePolicy(settings.File)
+	}
 	doc, err := Load(ctx, a, o.Ref, o.State)
 	if err != nil {
 		return err
+	}
+	if err := refuseCloudEndpoint(outs, doc.Header().Scan.Kind); err != nil {
+		return err
+	}
+	if send {
+		cl, err := OpenCloud(rt.Config, credentials.LoadLink())
+		if err != nil {
+			return err
+		}
+		if cl.Creds.Warning != "" {
+			tui.Warning("%s", cl.Creds.Warning)
+		}
+		defer RevokeWorkload(ctx, cl.Creds)
+		h := doc.Header()
+		if err := bindCloudReport(outs, cl, h.Scan.Kind, h.Scan.OriginURL); err != nil {
+			return err
+		}
+		if err := cl.Creds.Exchange(ctx); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			tui.Warning("vet did not get a SafeDep Cloud credential of tenant %s for the workload identity of the job. The error is: %v", cl.Creds.TenantDomain(), err)
+		}
 	}
 	if settings.FailOn != "" || settings.File != "" {
 		var src plugin.PolicySource
