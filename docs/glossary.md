@@ -513,6 +513,13 @@ name. `-o FORMAT` writes to stdout, and `--report FORMAT=PATH` writes to a file.
 `--report FORMAT` with no path, and sends the report to a place of its own, such as a pull request.
 _Avoid_: reporter, exporter
 
+**Cloud report**:
+The report of a scan in the contract that SafeDep Cloud imports: a header frame, record frames and a
+trailer frame, in one gzip stream. The `cloud` format writes it (`internal/plugins/cloud/report`, the
+only package that imports the contract). Its trailer holds a content digest of the records, which
+SafeDep Cloud computes again.
+_Avoid_: cloud export, upload format
+
 **Printer format**:
 The output format of a command that prints data but no report, such as `vet report list` or `vet
 doctor`: `table`, `plain`, `json`, `jsonl`. `internal/tui/printer`. It is not a report format.

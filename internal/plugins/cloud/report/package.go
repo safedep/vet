@@ -1,0 +1,290 @@
+package report
+
+import (
+	"time"
+
+	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
+	vulnerabilityv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vulnerability/v1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/safedep/vet/v2/model"
+	"github.com/safedep/vet/v2/report"
+)
+
+// The record caps of the lists of a package that grow with the scan. A
+// longer list takes more records.
+const (
+	maxManifestIDs     = 2000
+	maxUses            = 400
+	maxVulnerabilities = 20
+)
+
+var (
+	manifestKinds = map[model.ManifestKind]cloudreportv1.Manifest_Kind{
+		model.ManifestKindLockfile:    cloudreportv1.Manifest_KIND_LOCKFILE,
+		model.ManifestKindManifest:    cloudreportv1.Manifest_KIND_MANIFEST,
+		model.ManifestKindWorkflow:    cloudreportv1.Manifest_KIND_WORKFLOW,
+		model.ManifestKindSBOM:        cloudreportv1.Manifest_KIND_SBOM,
+		model.ManifestKindImage:       cloudreportv1.Manifest_KIND_IMAGE,
+		model.ManifestKindPURL:        cloudreportv1.Manifest_KIND_PURL,
+		model.ManifestKindEndpoint:    cloudreportv1.Manifest_KIND_ENDPOINT,
+		model.ManifestKindAgentConfig: cloudreportv1.Manifest_KIND_AGENT_CONFIG,
+		model.ManifestKindFile:        cloudreportv1.Manifest_KIND_FILE,
+		model.ManifestKindModel:       cloudreportv1.Manifest_KIND_MODEL,
+		model.ManifestKindInstalled:   cloudreportv1.Manifest_KIND_INSTALLED,
+	}
+	risks = map[string]vulnerabilityv1.Severity_Risk{
+		"critical": vulnerabilityv1.Severity_RISK_CRITICAL,
+		"high":     vulnerabilityv1.Severity_RISK_HIGH,
+		"medium":   vulnerabilityv1.Severity_RISK_MEDIUM,
+		"low":      vulnerabilityv1.Severity_RISK_LOW,
+	}
+	functionStatuses = map[string]cloudreportv1.PackageSymbolRecord_FunctionReach_Status{
+		model.FunctionCalled:   cloudreportv1.PackageSymbolRecord_FunctionReach_STATUS_CALLED,
+		model.FunctionNotFound: cloudreportv1.PackageSymbolRecord_FunctionReach_STATUS_NOT_FOUND,
+	}
+	coverages = map[string]cloudreportv1.SymbolData_Coverage{
+		model.CoverageExact: cloudreportv1.SymbolData_COVERAGE_EXACT,
+		"broad":             cloudreportv1.SymbolData_COVERAGE_BROAD,
+	}
+)
+
+func manifest(m *model.Manifest) *cloudreportv1.CloudReportRecord {
+	return cloudreportv1.CloudReportRecord_builder{Manifest: cloudreportv1.Manifest_builder{
+		Id: m.ID, Path: m.Path, Ecosystem: m.Ecosystem.Proto(), Kind: manifestKinds[m.Kind],
+		Change: changes[m.Change], LockfileOnly: m.LockfileOnly, Extractor: m.Extractor,
+	}.Build()}.Build()
+}
+
+// packageRecords maps a package entry to its Package record, then the
+// records that hold its lists: its uses, the advisories of its insight and
+// of its previous insight, and its symbol records. They follow the Package
+// record, as the contract orders them.
+func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
+	out := []*cloudreportv1.CloudReportRecord{cloudreportv1.CloudReportRecord_builder{Package: packageOf(e)}.Build()}
+	n := max(chunks(len(e.ManifestIDs), maxManifestIDs), chunks(len(e.Uses), maxUses))
+	for k := range n {
+		out = append(out, cloudreportv1.CloudReportRecord_builder{PackageUses: cloudreportv1.PackageUses_builder{
+			Purl: e.PURL, ManifestIds: window(e.ManifestIDs, k*maxManifestIDs, maxManifestIDs),
+			Uses: mapAll(window(e.Uses, k*maxUses, maxUses), packageUse),
+		}.Build()}.Build())
+	}
+	out = append(out, vulnerabilityRecords(e.PURL, e.Insight, cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_CURRENT)...)
+	out = append(out, vulnerabilityRecords(e.PURL, e.PreviousInsight, cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_PREVIOUS)...)
+	if e.Usage != nil {
+		for _, s := range e.Usage.Symbols {
+			out = append(out, cloudreportv1.CloudReportRecord_builder{PackageSymbolRecord: symbolRecord(e.PURL, s)}.Build())
+		}
+	}
+	return out
+}
+
+func packageOf(e *report.PackageEntry) *cloudreportv1.Package {
+	b := cloudreportv1.Package_builder{
+		Id:       identity(e.ID),
+		Relation: relation(e.Direct), DependencyGroup: dependencyGroup(e.Dev), Change: changes[e.Change],
+		PreviousVersion: e.PreviousVersion, PreviousResolved: e.PreviousResolved, PreviousIntegrity: e.PreviousIntegrity,
+		Line: uint32(e.Line), Resolved: e.Resolved, Integrity: e.Integrity, Local: e.Local, Replaces: e.Replaces,
+		Insight: insight(e.Insight), Malware: malware(e.Malware), Usage: usage(e.Usage),
+		PreviousInsight: insight(e.PreviousInsight),
+		ManifestCount:   uint32(len(e.ManifestIDs)), UseCount: uint32(len(e.Uses)),
+	}
+	if d := e.Declared; d != nil {
+		b.Declared = cloudreportv1.Package_Declaration_builder{Path: d.Path, Line: uint32(d.Line), Field: d.Field, Package: d.Package}.Build()
+	}
+	if a := e.Action; a != nil {
+		reach := cloudreportv1.ActionCommit_REACHABILITY_UNREACHABLE
+		if a.Reachable {
+			reach = cloudreportv1.ActionCommit_REACHABILITY_REACHABLE
+		}
+		b.Action = cloudreportv1.ActionCommit_builder{Reachability: reach, Tags: a.Tags, Ref: a.Ref}.Build()
+	}
+	return b.Build()
+}
+
+func identity(id model.PackageVersion) *cloudreportv1.PackageIdentity {
+	return cloudreportv1.PackageIdentity_builder{
+		Purl: id.PURL(), Ecosystem: id.Ecosystem().Proto(), Name: id.Name(), Version: id.Version(),
+		RawName: id.RawName(), RawVersion: id.RawVersion(),
+	}.Build()
+}
+
+func packageUse(u report.PackageUse) *cloudreportv1.Package_Use {
+	return cloudreportv1.Package_Use_builder{
+		ManifestId: u.ManifestID, Relation: relation(u.Direct), DependencyGroup: dependencyGroup(u.Dev),
+		Change: changes[u.Change], PreviousVersion: u.PreviousVersion, Resolved: u.Resolved,
+	}.Build()
+}
+
+func relation(direct bool) cloudreportv1.Relation {
+	if direct {
+		return cloudreportv1.Relation_RELATION_DIRECT
+	}
+	return cloudreportv1.Relation_RELATION_TRANSITIVE
+}
+
+func dependencyGroup(dev bool) cloudreportv1.DependencyGroup {
+	if dev {
+		return cloudreportv1.DependencyGroup_DEPENDENCY_GROUP_DEVELOPMENT
+	}
+	return cloudreportv1.DependencyGroup_DEPENDENCY_GROUP_PRODUCTION
+}
+
+func insight(in *model.Insight) *cloudreportv1.Insight {
+	if in == nil {
+		return nil
+	}
+	b := cloudreportv1.Insight_builder{
+		Licenses: in.Licenses, PublishedAt: timestamp(in.PublishedAt), SourceRepo: in.SourceRepo,
+		Downloads: in.Downloads, LatestVersion: in.LatestVersion, FirstPublishedAt: timestamp(in.FirstPublishedAt),
+		Stars: in.Stars, VulnerabilityCount: uint32(len(in.Vulnerabilities)),
+	}
+	if in.Deprecated {
+		b.Deprecation = cloudreportv1.Insight_DEPRECATION_DEPRECATED
+	}
+	if in.Provenance {
+		b.Provenance = cloudreportv1.Insight_PROVENANCE_PRESENT
+	}
+	if sc := in.Scorecard; sc != nil {
+		b.Scorecard = cloudreportv1.Scorecard_builder{Score: sc.Score, Checks: sc.Checks}.Build()
+	}
+	return b.Build()
+}
+
+// vulnerabilityRecords maps the advisories of an insight to records of at
+// most 20 advisories.
+func vulnerabilityRecords(purl string, in *model.Insight, kind cloudreportv1.PackageVulnerabilities_InsightKind) []*cloudreportv1.CloudReportRecord {
+	if in == nil {
+		return nil
+	}
+	var out []*cloudreportv1.CloudReportRecord
+	for k := range chunks(len(in.Vulnerabilities), maxVulnerabilities) {
+		out = append(out, cloudreportv1.CloudReportRecord_builder{PackageVulnerabilities: cloudreportv1.PackageVulnerabilities_builder{
+			Purl: purl, Insight: kind, Vulnerabilities: mapAll(window(in.Vulnerabilities, k*maxVulnerabilities, maxVulnerabilities), vulnerability),
+		}.Build()}.Build())
+	}
+	return out
+}
+
+func vulnerability(v model.Vulnerability) *cloudreportv1.Vulnerability {
+	return cloudreportv1.Vulnerability_builder{
+		Id: v.ID, Aliases: v.Aliases, Summary: v.Summary, Risk: risks[v.Severity], Cvss: v.CVSS, FixedVersions: v.Fixed,
+	}.Build()
+}
+
+func malware(m *model.MalwareAnalysis) *cloudreportv1.MalwareAnalysis {
+	if m == nil {
+		return nil
+	}
+	verdict := cloudreportv1.MalwareAnalysis_VERDICT_BENIGN
+	if m.Malicious {
+		verdict = cloudreportv1.MalwareAnalysis_VERDICT_MALICIOUS
+	}
+	verification := cloudreportv1.MalwareAnalysis_VERIFICATION_UNVERIFIED
+	if m.Verified {
+		verification = cloudreportv1.MalwareAnalysis_VERIFICATION_VERIFIED
+	}
+	return cloudreportv1.MalwareAnalysis_builder{
+		Verdict: verdict, Verification: verification, Confidence: confidences[m.Confidence],
+		Summary: m.Summary, ReportUrl: m.ReportURL, AnalysisId: m.AnalysisID,
+	}.Build()
+}
+
+func usage(u *model.Usage) *cloudreportv1.Usage {
+	if u == nil {
+		return nil
+	}
+	var limits []cloudreportv1.Usage_AnalysisLimit
+	for _, l := range []struct {
+		on    bool
+		limit cloudreportv1.Usage_AnalysisLimit
+	}{
+		{u.Incomplete, cloudreportv1.Usage_ANALYSIS_LIMIT_TIME_BUDGET},
+		{u.UnreadFiles, cloudreportv1.Usage_ANALYSIS_LIMIT_UNREAD_FILES},
+		{u.NoSourceFiles, cloudreportv1.Usage_ANALYSIS_LIMIT_NO_SOURCE_FILES},
+	} {
+		if l.on {
+			limits = append(limits, l.limit)
+		}
+	}
+	return cloudreportv1.Usage_builder{
+		Imported: u.Imported, Files: u.Files, TestOnly: u.TestOnly, Limits: limits, DynamicImport: u.DynamicImport,
+		Imports: mapAll(u.Imports, func(s model.ImportSite) *cloudreportv1.SourceLocation { return location(s.File, s.Line, 0) }),
+		Calls: mapAll(u.Calls, func(c model.CallSite) *cloudreportv1.Usage_CallSite {
+			return cloudreportv1.Usage_CallSite_builder{Location: location(c.File, c.Line, 0), Callee: c.Callee}.Build()
+		}),
+		Dynamic: mapAll(u.Dynamic, func(d model.DynamicSite) *cloudreportv1.Usage_DynamicSite {
+			return cloudreportv1.Usage_DynamicSite_builder{Location: location(d.File, d.Line, 0), Kind: d.Kind}.Build()
+		}),
+		FileCount: uint32(len(u.Files)), CallCount: uint32(len(u.Calls)), DynamicCount: uint32(len(u.Dynamic)),
+		SymbolRecordCount: uint32(len(u.Symbols)),
+	}.Build()
+}
+
+func symbolRecord(purl string, s model.SymbolRecord) *cloudreportv1.PackageSymbolRecord {
+	verification := cloudreportv1.PackageSymbolRecord_VERIFICATION_UNVERIFIED
+	if s.Verified {
+		verification = cloudreportv1.PackageSymbolRecord_VERIFICATION_VERIFIED
+	}
+	b := cloudreportv1.PackageSymbolRecord_builder{
+		Purl: purl, Advisory: s.Advisory, Verification: verification,
+		Data:     symbolData(s.Record, s.Coverage, s.Source, s.License),
+		FixSites: s.FixSites, FixSiteCount: uint32(len(s.FixSites)), Keys: s.Keys, KeyCount: uint32(len(s.Keys)),
+	}
+	if r := s.Reach; r != nil {
+		b.Reach = cloudreportv1.PackageSymbolRecord_FunctionReach_builder{
+			Status: functionStatuses[r.Status], Cause: r.Cause, Path: mapAll(r.Path, pathHop), TestOnly: r.TestOnly,
+			PathLength: uint32(len(r.Path)),
+		}.Build()
+	}
+	return b.Build()
+}
+
+func symbolData(record, coverage, source, license string) *cloudreportv1.SymbolData {
+	return cloudreportv1.SymbolData_builder{Record: record, Coverage: coverages[coverage], Source: source, License: license}.Build()
+}
+
+func pathHop(h model.PathHop) *cloudreportv1.PathHop {
+	return cloudreportv1.PathHop_builder{
+		Function: h.Function, Location: location(h.File, h.Line, 0), Root: h.Root, Edge: h.Edge,
+		Confidence: confidences[h.Confidence],
+	}.Build()
+}
+
+// location returns the source location of a file, or nil with no file.
+func location(file string, line, column int) *cloudreportv1.SourceLocation {
+	if file == "" {
+		return nil
+	}
+	return cloudreportv1.SourceLocation_builder{File: file, Line: uint32(line), Column: uint32(column)}.Build()
+}
+
+func timestamp(t *time.Time) *timestamppb.Timestamp {
+	if t == nil {
+		return nil
+	}
+	return timestamppb.New(*t)
+}
+
+// chunks returns the number of records that n items take, at most size in
+// each record.
+func chunks(n, size int) int { return (n + size - 1) / size }
+
+// window returns the items of s from i, at most n of them.
+func window[T any](s []T, i, n int) []T {
+	if i >= len(s) {
+		return nil
+	}
+	return s[i:min(i+n, len(s))]
+}
+
+func mapAll[T, U any](s []T, f func(T) U) []U {
+	if len(s) == 0 {
+		return nil
+	}
+	out := make([]U, len(s))
+	for i, v := range s {
+		out[i] = f(v)
+	}
+	return out
+}

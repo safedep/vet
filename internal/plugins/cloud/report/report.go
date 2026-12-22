@@ -1,12 +1,11 @@
-// Package report is the SafeDep Cloud report sink. It is a stub.
-//
-// gap G9: the sink maps the report records to the safedep/api findings
-// contract, which does not exist yet. Until it does, the sink decodes its
-// options, and Check refuses it, so a scan that asks for it stops with a
-// usage error before it starts.
+// Package report is the SafeDep Cloud report sink. It maps the vet report to
+// the cloud report contract of safedep/api: a gzip stream of frames that
+// SafeDep Cloud imports. It is the only vet package that imports that
+// contract. --report cloud=PATH writes the stream to a file.
 package report
 
 import (
+	"compress/gzip"
 	"context"
 	"io"
 
@@ -14,25 +13,23 @@ import (
 
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
 	"github.com/safedep/vet/v2/plugin"
+	"github.com/safedep/vet/v2/report"
 )
 
 // Name is the format name: --report cloud=PATH.
 const Name = "cloud"
 
-// CodeUnavailable is the error code of a request for the stub. The command
-// exits with code 2.
-const CodeUnavailable = "usage_cloud_unavailable"
+// CodeEndpointAudit is the error code of a cloud report of an endpoint
+// audit. The command exits with code 2.
+const CodeEndpointAudit = "usage_cloud_endpoint_audit"
 
 // Options are the options of the sink, plugins.cloud.options.
 type Options struct {
-	// Upload sends the report to SafeDep Cloud. Without it, the sink writes
-	// the framed protobuf stream to the --report path.
-	Upload bool `json:"upload"`
 	// Project names the SafeDep Cloud project of the report.
 	Project string `json:"project"`
 }
 
-// Sink is the stub sink.
+// Sink writes the cloud report.
 type Sink struct{ opts Options }
 
 // New decodes the options.
@@ -44,21 +41,23 @@ func New(cfg plugin.Config) (plugin.Sink, error) {
 	return Sink{opts: o}, nil
 }
 
-// Check reports that the sink cannot run yet.
-func (Sink) Check() error { return ErrUnavailable() }
-
-// Write writes nothing.
-func (Sink) Write(context.Context, plugin.Report, io.Writer) error { return ErrUnavailable() }
+// Write writes the cloud report as one gzip stream: the bytes that an
+// upload sends.
+func (Sink) Write(ctx context.Context, r plugin.Report, w io.Writer) error {
+	if r.Header().Scan.Kind == report.ScanKindEndpoint {
+		const msg = "the SafeDep Cloud report of an endpoint audit is not available yet"
+		return usefulerror.NewUsefulError().
+			WithCode(CodeEndpointAudit).
+			WithHumanError(msg).
+			WithHelp("Remove the cloud format from vet endpoint audit. vet scan writes a cloud report.").
+			WithMsg(msg)
+	}
+	zw := gzip.NewWriter(w)
+	if _, err := encode(ctx, r, zw); err != nil {
+		return err
+	}
+	return zw.Close()
+}
 
 // OptionsSchema returns the JSON Schema of the options.
 func (Sink) OptionsSchema() []byte { return optschema.Of(&Options{}) }
-
-// ErrUnavailable is the error that a request for the sink gets.
-func ErrUnavailable() error {
-	const msg = "the SafeDep Cloud report plugin is not available yet"
-	return usefulerror.NewUsefulError().
-		WithCode(CodeUnavailable).
-		WithHumanError(msg).
-		WithHelp("Remove the cloud format. Use --report json=PATH or --report jsonl=PATH for a local report.").
-		WithMsg(msg)
-}

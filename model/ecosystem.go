@@ -65,6 +65,10 @@ func (e Ecosystem) Valid() bool {
 	return ok
 }
 
+// Proto returns the SafeDep API value of the ecosystem, or
+// ECOSYSTEM_UNSPECIFIED for an ecosystem that vet does not read.
+func (e Ecosystem) Proto() packagev1.Ecosystem { return ecosystems[e] }
+
 // ecosystemOf returns the ecosystem of a SafeDep API value, or an error for
 // a value that vet does not read.
 func ecosystemOf(value packagev1.Ecosystem) (Ecosystem, error) {

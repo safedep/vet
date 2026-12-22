@@ -12,6 +12,7 @@ import (
 
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/golden"
+	cloudreport "github.com/safedep/vet/v2/internal/plugins/cloud/report"
 	"github.com/safedep/vet/v2/internal/plugins/sinks"
 	"github.com/safedep/vet/v2/internal/tui/output"
 	"github.com/safedep/vet/v2/model"
@@ -117,6 +118,12 @@ func TestSinksGolden(t *testing.T) {
 	modes := map[string]output.Mode{"rich": output.Rich, "plain": output.Plain}
 
 	for _, spec := range sinks.Builtin() {
+		// The cloud report is binary, and its scan id must be 12 hex
+		// characters. internal/plugins/cloud/report holds a golden of each
+		// of its frames as JSON.
+		if spec.Name == cloudreport.Name {
+			continue
+		}
 		for name, build := range reports {
 			for modeName, mode := range modes {
 				if spec.Name != "table" && modeName == "plain" {

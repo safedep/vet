@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/safedep/vet/v2/internal/app"
 	"github.com/safedep/vet/v2/internal/tui/output"
 	"github.com/safedep/vet/v2/plugin"
 )
@@ -86,6 +87,20 @@ func TestDestinations(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// TestDestinationsRefusesTheCloudFormatOnStdout holds that the binary cloud
+// report never goes to a terminal or a text pipe. A file takes it.
+func TestDestinationsRefusesTheCloudFormatOnStdout(t *testing.T) {
+	_, err := Builtin().Destinations("cloud", nil, output.Plain)
+	ue, ok := usefulerror.AsUsefulError(err)
+	require.True(t, ok)
+	assert.Equal(t, CodeCloudStdout, ue.Code())
+	assert.Equal(t, app.ExitUsage, app.ExitCode(err))
+
+	got, err := Builtin().Destinations("table", []string{"cloud=out.pb.gz"}, output.Plain)
+	require.NoError(t, err)
+	assert.Equal(t, []Destination{{Format: "table"}, {Format: "cloud", Path: "out.pb.gz"}}, got)
 }
 
 func TestNew(t *testing.T) {
