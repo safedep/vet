@@ -121,7 +121,7 @@ func (r redactor) command(cmd string) string {
 			b.WriteString(out[i])
 		}
 		last = w.end
-		if out[i] != texts[i] && strings.Contains(cmd[w.start:w.end], "$(") && closing >= last {
+		if out[i] != texts[i] && opensSubstitution(cmd[w.start:w.end]) && closing >= last {
 			return b.String() + " " + redacted
 		}
 	}
@@ -334,9 +334,9 @@ type word struct {
 	redirect   bool
 }
 
-// expansion is a command substitution, a process substitution, a subshell or
-// a parameter expansion that is open in a command line, with the quote that was open around it and
-// the byte that ends it.
+// expansion is a command substitution, a process substitution, a subshell, a
+// parameter expansion or an array subscript that is open in a command line,
+// with the quote that was open around it and the byte that ends it.
 type expansion struct {
 	quote, end byte
 }
@@ -364,7 +364,10 @@ var closer = map[byte]byte{'(': ')', '{': '}'}
 // redirection. A backslash and a newline in the number of a file descriptor,
 // as in 2\<newline>>x, do not change the number. A parameter expansion,
 // ${...}, is also a part of its word, as in API_TOKEN=${VALUE:-a <token>}.
-// The first "}" out of quotes ends it, as in bash.
+// The first "}" out of quotes ends it, as in bash. The subscript after a
+// name, as in API_TOKEN[1 + 1]=<token>, is a part of its word up to its
+// "]", with the brackets in it, as in API_TOKEN[INDEX[1 + 1]]=<token>. bash splits such a word when it is not an assignment, so vet keeps
+// more in one word than bash does, and it never keeps less.
 func shellWords(s string) []word {
 	var words []word
 	var b strings.Builder
@@ -400,7 +403,9 @@ func shellWords(s string) []word {
 				quote = 0
 			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && strings.IndexByte("$<>", s[i-1]) < 0:
 				outer = append(outer, expansion{end: ')'})
-			case (c == ')' || c == '}') && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
+			case c == '[' && quote == 0 && (top && isName(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']'):
+				outer = append(outer, expansion{end: ']'})
+			case strings.IndexByte(")}]", c) >= 0 && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
 				quote = outer[len(outer)-1].quote
 				outer = outer[:len(outer)-1]
 			case c == '`':
@@ -533,7 +538,8 @@ func mapParts(s, seps string, f func(string) string) string {
 // GITHUB_TOKEN=<token>. A URL with a query is not a pair. bash also takes
 // API_TOKEN+=<token>, which appends to a variable, and KEYS[$i]=<key>, which
 // sets an element of an array. The "=" of an element comes after its
-// subscript, so in OPTS[https://h/?a=b]=<value> the value is <value>. vet
+// subscript, so in OPTS[https://h/?a=b]=<value> the value is <value>. A
+// subscript can hold brackets, as in API_TOKEN[INDEX[0]]=<token>. vet
 // keeps the name of a pair, so it hides a subscript that is not a name, such
 // as $i or the URL in OPTS[https://user:***@db].
 func cutPair(arg string) (name, value string, ok bool) {
@@ -545,7 +551,11 @@ func cutPair(arg string) (name, value string, ok bool) {
 		}
 		return name, value, true
 	}
-	subscript, rest, _ := strings.Cut(rest, "]")
+	end := closingBracket(rest)
+	if end < 0 {
+		return "", "", false
+	}
+	subscript, rest := rest[:end], rest[end+1:]
 	op, value, assigned := strings.Cut(rest, "=")
 	if !assigned || op != "" && op != "+" || !isName(variable) {
 		return "", "", false
@@ -554,6 +564,24 @@ func cutPair(arg string) (name, value string, ok bool) {
 		subscript = redacted
 	}
 	return variable + "[" + subscript + "]" + op, value, true
+}
+
+// closingBracket returns the index of the "]" that ends a subscript after
+// its "[", or -1. It counts the brackets in the subscript, as bash does.
+func closingBracket(s string) int {
+	depth := 1
+	for i := range len(s) {
+		switch s[i] {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // headerName returns the name of a header line, such as
@@ -567,6 +595,14 @@ func headerName(arg string) (string, bool) {
 		return "", false
 	}
 	return name, true
+}
+
+// opensSubstitution reports a word that holds the start of a command or a
+// process substitution, whose end vet cannot always find.
+func opensSubstitution(word string) bool {
+	return slices.ContainsFunc([]string{"$(", "<(", ">("}, func(open string) bool {
+		return strings.Contains(word, open)
+	})
 }
 
 // isName reports a name of letters, digits, "-", "_" and ".".
