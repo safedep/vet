@@ -330,10 +330,11 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 
 vet splits a command line in the command field into words, as a shell does with quotes, `$'...'`,
 backslashes, a backslash at the end of a line and command substitutions such as `$(...)`, so the
-name of the server stays. vet decodes the escapes in `$'...'` as bash does, so `$'--tok\x65n'` is
-`--token`. vet cannot always find the end of a command substitution, as in
-`$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)` comes later in the line,
-vet also removes the rest of the line.
+name of the server stays. A word also ends at each of the shell operators `|`, `&`, `;`, `(`, `)`,
+`<` and `>`, so in `true|API_TOKEN=<token> server` vet removes `<token>`. vet decodes the escapes in
+`$'...'` as bash does, so `$'--tok\x65n'` is `--token`. vet cannot always find the end of a command
+substitution, as in `$(case x in x) ...;; esac)`. When a word with a secret holds `$(` and a `)` comes
+later in the line, vet also removes the rest of the line.
 
 The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
 `cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet

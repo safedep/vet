@@ -318,8 +318,10 @@ type word struct {
 	start, end int
 }
 
-// shellWords splits a command line into words at white space, as a shell
-// does. A part in quotes keeps its white space and loses its quotes. A
+// shellWords splits a command line into words at white space and at the
+// shell operators "|", "&", ";", "(", ")", "<" and ">", as a shell does, so
+// true|API_TOKEN=<token> server has the word API_TOKEN=<token>. A part in
+// quotes keeps its white space and its operators and loses its quotes. A
 // backslash keeps the next character, so abc\ def is one word. In double
 // quotes, a backslash keeps only a quote, a backslash, a "$" or a "`". In
 // $'...', vet decodes each escape as bash does, so $'--tok\x65n' is --token
@@ -343,6 +345,14 @@ func shellWords(s string) []word {
 			i++
 			continue
 		}
+		if quote == 0 && len(outer) == 0 && !tick && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
+			if start >= 0 {
+				words = append(words, word{text: b.String(), start: start, end: i})
+				b.Reset()
+				start = -1
+			}
+			continue
+		}
 		if quote != '\'' && quote != '$' {
 			switch {
 			case c == '$' && i+1 < len(s) && s[i+1] == '(':
@@ -356,14 +366,6 @@ func shellWords(s string) []word {
 			case c == '`':
 				tick = !tick
 			}
-		}
-		if quote == 0 && len(outer) == 0 && !tick && strings.IndexByte(" \t\r\n\v\f", c) >= 0 {
-			if start >= 0 {
-				words = append(words, word{text: b.String(), start: start, end: i})
-				b.Reset()
-				start = -1
-			}
-			continue
 		}
 		if start < 0 {
 			start = i
@@ -486,11 +488,14 @@ func cutPair(arg string) (name, value string, ok bool) {
 
 // variable returns the name of a shell variable in the name of an
 // assignment. bash also takes API_TOKEN+=<token>, which appends to the
-// variable, and KEYS[0]=<key>, which sets an element of an array.
+// variable, and KEYS[0]=<key>, which sets an element of an array. vet keeps
+// the name of a pair, so it takes only a subscript that is a name. A
+// subscript with a URL, such as [https://user:***@db], then goes through
+// the URL rule, which removes its password.
 func variable(name string) string {
 	name = strings.TrimSuffix(name, "+")
-	if i := strings.IndexByte(name, '['); i > 0 {
-		return name[:i]
+	if base, subscript, ok := strings.Cut(name, "["); ok && isName(strings.TrimSuffix(subscript, "]")) {
+		return base
 	}
 	return name
 }
