@@ -160,7 +160,63 @@
   },
   {
     "record": {
+      "manifest": {
+        "ecosystem": "ECOSYSTEM_NPM",
+        "id": "m-2",
+        "kind": "KIND_LOCKFILE",
+        "path": "apps/web/package-lock.json"
+      }
+    }
+  },
+  {
+    "record": {
+      "manifest": {
+        "ecosystem": "ECOSYSTEM_GITHUB_ACTIONS",
+        "id": "m-3",
+        "kind": "KIND_WORKFLOW",
+        "path": ".github/workflows/ci.yml"
+      }
+    }
+  },
+  {
+    "record": {
       "package": {
+        "action": {
+          "reachability": "REACHABILITY_REACHABLE",
+          "ref": "v4.2.2",
+          "tags": [
+            "v4.2.2"
+          ]
+        },
+        "dependencyGroup": "DEPENDENCY_GROUP_PRODUCTION",
+        "id": {
+          "ecosystem": "ECOSYSTEM_GITHUB_ACTIONS",
+          "name": "actions/checkout",
+          "purl": "pkg:githubactions/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+          "rawName": "actions/checkout",
+          "rawVersion": "11bd71901bbe5b1630ceea73d27597364c9af683",
+          "version": "11bd71901bbe5b1630ceea73d27597364c9af683"
+        },
+        "line": 12,
+        "manifestCount": 1,
+        "relation": "RELATION_DIRECT"
+      }
+    }
+  },
+  {
+    "record": {
+      "packageUses": {
+        "manifestIds": [
+          "m-3"
+        ],
+        "purl": "pkg:githubactions/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+      }
+    }
+  },
+  {
+    "record": {
+      "package": {
+        "change": "CHANGE_UPGRADED",
         "declared": {
           "field": "dependencies",
           "line": 5,
@@ -202,8 +258,13 @@
           "verdict": "VERDICT_MALICIOUS",
           "verification": "VERIFICATION_VERIFIED"
         },
-        "manifestCount": 1,
+        "manifestCount": 2,
+        "previousInsight": {
+          "vulnerabilityCount": 1
+        },
+        "previousVersion": "1.4.0",
         "relation": "RELATION_DIRECT",
+        "resolved": "https://registry.npmjs.org/evil-colors/-/evil-colors-1.4.1.tgz",
         "usage": {
           "callCount": 1,
           "calls": [
@@ -215,6 +276,16 @@
               }
             }
           ],
+          "dynamic": [
+            {
+              "kind": "require",
+              "location": {
+                "file": "src/plugins.js",
+                "line": 4
+              }
+            }
+          ],
+          "dynamicCount": 1,
           "fileCount": 1,
           "files": [
             "src/index.js"
@@ -230,7 +301,8 @@
             "ANALYSIS_LIMIT_TIME_BUDGET"
           ],
           "symbolRecordCount": 1
-        }
+        },
+        "useCount": 2
       }
     }
   },
@@ -238,9 +310,26 @@
     "record": {
       "packageUses": {
         "manifestIds": [
-          "m-1"
+          "m-1",
+          "m-2"
         ],
-        "purl": "pkg:npm/evil-colors@1.4.1"
+        "purl": "pkg:npm/evil-colors@1.4.1",
+        "uses": [
+          {
+            "change": "CHANGE_UPGRADED",
+            "dependencyGroup": "DEPENDENCY_GROUP_PRODUCTION",
+            "manifestId": "m-1",
+            "previousVersion": "1.4.0",
+            "relation": "RELATION_DIRECT",
+            "resolved": "https://registry.npmjs.org/evil-colors/-/evil-colors-1.4.1.tgz"
+          },
+          {
+            "dependencyGroup": "DEPENDENCY_GROUP_DEVELOPMENT",
+            "manifestId": "m-2",
+            "relation": "RELATION_TRANSITIVE",
+            "resolved": "https://registry.npmjs.org/evil-colors/-/evil-colors-1.4.1.tgz"
+          }
+        ]
       }
     }
   },
@@ -261,6 +350,22 @@
             "id": "GHSA-xxxx-yyyy-zzzz",
             "risk": "RISK_HIGH",
             "summary": "Prototype pollution"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "record": {
+      "packageVulnerabilities": {
+        "insight": "INSIGHT_KIND_PREVIOUS",
+        "purl": "pkg:npm/evil-colors@1.4.1",
+        "vulnerabilities": [
+          {
+            "cvss": 5.3,
+            "id": "GHSA-prev-0000-0001",
+            "risk": "RISK_MEDIUM",
+            "summary": "Regular expression denial of service"
           }
         ]
       }
@@ -328,15 +433,47 @@
     "record": {
       "inventoryItem": {
         "client": "claude-code",
+        "details": {
+          "config_version": "2"
+        },
+        "enablement": "ENABLEMENT_ENABLED",
+        "identity": "mcp-filesystem-1",
         "kind": "KIND_MCP_SERVER",
-        "name": "filesystem"
+        "mcpServer": {
+          "allowedToolCount": 1,
+          "allowedTools": [
+            "read_file"
+          ],
+          "argCount": 3,
+          "args": [
+            "-y",
+            "@modelcontextprotocol/server-filesystem",
+            "/work"
+          ],
+          "command": "npx",
+          "envNameCount": 1,
+          "envNames": [
+            "FS_ROOT"
+          ],
+          "transport": "TRANSPORT_STDIO"
+        },
+        "name": "filesystem",
+        "path": ".mcp.json",
+        "scope": "INVENTORY_SCOPE_PROJECT",
+        "source": "src-1",
+        "type": "INVENTORY_ITEM_KIND_MCP_SERVER",
+        "user": {
+          "name": "dev",
+          "uid": "1000"
+        },
+        "version": "0.6.2"
       }
     }
   },
   {
     "record": {
       "codeCapability": {
-        "cryptoAssetCount": 1,
+        "cryptoAssetCount": 2,
         "description": "MD5 message digest",
         "id": "crypto.md5",
         "occurrenceCount": 1,
@@ -389,6 +526,42 @@
         ],
         "rule": "classical/md5",
         "status": "CRYPTO_STATUS_BROKEN"
+      }
+    }
+  },
+  {
+    "record": {
+      "cryptoAsset": {
+        "algorithm": {
+          "keyBits": 2048,
+          "name": "RSA",
+          "operation": "OPERATION_OTHER",
+          "parameter": "2048"
+        },
+        "assetId": "e1d35daff7950a043f0646e027bd0272b46478fb2cc8c750000d751e87635546",
+        "capabilityId": "crypto.md5",
+        "deprecatedAfter": 2030,
+        "disallowedAfter": 2035,
+        "keyRole": "KEY_ROLE_CA",
+        "library": "cryptography 43.0.1",
+        "occurrenceCount": 1,
+        "occurrences": [
+          {
+            "function": "make_ca",
+            "occurrence": {
+              "callee": "hashlib//md5",
+              "language": "python",
+              "location": {
+                "column": 9,
+                "file": "src/cache.py",
+                "line": 3
+              }
+            },
+            "test": true
+          }
+        ],
+        "rule": "nist/rsa-2048",
+        "status": "CRYPTO_STATUS_QUANTUM_VULNERABLE"
       }
     }
   },
@@ -491,6 +664,10 @@
           },
           "relation": "RELATION_TRANSITIVE"
         },
+        "remediation": {
+          "summary": "Wait for the cooldown to end.",
+          "waitUntil": "2026-01-09T00:00:00Z"
+        },
         "severity": "SEVERITY_HIGH",
         "suppression": {
           "reason": "Reviewed",
@@ -504,6 +681,7 @@
     "record": {
       "finding": {
         "advisory": "GHSA-xxxx-yyyy-zzzz",
+        "change": "CHANGE_UPGRADED",
         "confidence": "CONFIDENCE_HIGH",
         "controlId": "vulnerability",
         "family": "vulnerability",
@@ -608,6 +786,22 @@
   },
   {
     "record": {
+      "finding": {
+        "application": {
+          "root": ".",
+          "signatureId": "openai.client"
+        },
+        "confidence": "CONFIDENCE_HIGH",
+        "controlId": "ai-bom",
+        "family": "reputation",
+        "id": "f-1b95c92ec20eecf9",
+        "severity": "SEVERITY_INFO",
+        "title": "The change adds a use of OpenAI SDK Chat Completions"
+      }
+    }
+  },
+  {
+    "record": {
       "diagnostic": {
         "code": "enrich_unavailable",
         "component": "insights",
@@ -619,7 +813,7 @@
   },
   {
     "trailer": {
-      "contentDigest": "nHT4/aAySx8sxhduO4J1Mg7ufQlRauw5Hu9GHjFkLAA=",
+      "contentDigest": "PCayD/i+YUt3J8e4jdvfxqizOM00VqMb1AfWXrScjms=",
       "finishedAt": "2026-01-02T03:05:00Z",
       "gate": {
         "failOn": "high",
@@ -631,26 +825,28 @@
           "no-malware"
         ]
       },
-      "recordCount": "27",
+      "recordCount": "34",
       "summary": {
         "byFamily": {
           "crypto": 1,
           "malware": 1,
+          "reputation": 1,
           "vulnerability": 1,
           "workflow": 1
         },
         "bySeverity": {
           "critical": 1,
           "high": 1,
+          "info": 1,
           "low": 1,
           "medium": 1
         },
         "capabilities": 2,
         "diagnostics": 1,
-        "findings": 4,
+        "findings": 5,
         "inventory": 1,
-        "manifests": 1,
-        "packages": 2,
+        "manifests": 3,
+        "packages": 3,
         "suppressed": 1
       }
     }
