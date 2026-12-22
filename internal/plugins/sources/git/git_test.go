@@ -57,10 +57,13 @@ func TestOriginURL(t *testing.T) {
 		"org-123@github.com:acme/app.git":                        "https://github.com/acme/app",
 		"ssh://git@gitlab.example.com:2222/acme/app.git":         "https://gitlab.example.com/acme/app",
 		"ssh://git@bitbucket.org/acme/app":                       "https://bitbucket.org/acme/app",
+		"ssh://git@[2001:db8::1]:2222/acme/app.git":              "https://[2001:db8::1]/acme/app",
+		"https://git.example.com/acme/repo%23name.git":           "https://git.example.com/acme/repo%23name",
 		"https://gitlab.com/group/subgroup/app.git":              "",
 		"https://github.com/acme":                                "",
 		"file:///srv/git/acme/app.git":                           "",
 		"/srv/git/acme/app.git":                                  "",
+		"/srv/git:acme/app":                                      "",
 		"C:/acme/app":                                            "",
 		"github.com:x-access-token:ghp_secret@acme/app":          "", // trufflehog:ignore
 		"": "",

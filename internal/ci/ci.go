@@ -34,8 +34,8 @@ type Context struct {
 	// Output is the file of the step outputs, or "".
 	Output string
 	// Ref is the branch or the tag of the run, as refs/heads/main or
-	// refs/tags/v1.2.0, or "". A pull request run has no such ref, except
-	// pull_request_target, which names the base branch.
+	// refs/tags/v1.2.0, or "". A pull request run has no ref, because the
+	// ref of pull_request_target names the base branch.
 	Ref string
 	// Change is the pull request of the run, or nil for a push or a
 	// schedule.
@@ -132,7 +132,8 @@ func detectGitHub(getenv func(string) string) (Context, error) {
 		Workspace:  getenv("GITHUB_WORKSPACE"),
 		Output:     getenv("GITHUB_OUTPUT"),
 	}
-	if ref := getenv("GITHUB_REF"); strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/") {
+	pullRequest := strings.HasPrefix(getenv("GITHUB_EVENT_NAME"), "pull_request")
+	if ref := getenv("GITHUB_REF"); !pullRequest && (strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/")) {
 		c.Ref = ref
 	}
 	c.RunID = getenv("GITHUB_RUN_ID")
@@ -140,7 +141,7 @@ func detectGitHub(getenv func(string) string) (Context, error) {
 		c.RunURL = c.ServerURL + "/" + c.Repository + "/actions/runs/" + c.RunID
 	}
 	path := getenv("GITHUB_EVENT_PATH")
-	if path == "" || !strings.HasPrefix(getenv("GITHUB_EVENT_NAME"), "pull_request") {
+	if path == "" || !pullRequest {
 		return c, nil
 	}
 	data, err := os.ReadFile(path)

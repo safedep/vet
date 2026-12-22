@@ -49,10 +49,9 @@ func readCheckout(target string, getenv func(string) string) checkout {
 		return c
 	}
 	// A CI checkout often has a detached HEAD. The ref of a push or a tag
-	// run then names the branch or the tag. The ref of a pull request run
-	// can name the base branch, as with pull_request_target, so a pull
-	// request scan keeps no ref and SafeDep Cloud uses its number.
-	if head.Ref == "" && run.Change == nil {
+	// run then names the branch or the tag. A pull request run has no ref,
+	// so SafeDep Cloud uses its number.
+	if head.Ref == "" {
 		head.Ref = run.Ref
 	}
 	c.head, c.origin = head, git.OriginURL(head.Origin)

@@ -221,14 +221,20 @@ func OriginURL(repoURL string) string {
 		if err != nil || u.Scheme == "file" {
 			return ""
 		}
-		host, path = u.Hostname(), u.Path
+		// The escaped path keeps a reserved character, such as %23, in the
+		// name of the repository.
+		host, path = u.Hostname(), u.EscapedPath()
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
 	} else {
-		// The scp form, [user@]host:owner/repo. A one-letter host is the
-		// drive of a Windows path, as in C:/repos/app. A path with "@" or
-		// ":" is not this form, and can hold a token.
+		// The scp form, [user@]host:owner/repo. As in git, a slash before
+		// the colon makes a local path. A one-letter host is the drive of a
+		// Windows path, as in C:/repos/app. A path with "@" or ":" is not
+		// this form, and can hold a token.
 		authority, p, ok := strings.Cut(repoURL, ":")
 		host, path = authority[strings.LastIndex(authority, "@")+1:], p
-		if !ok || len(host) == 1 || strings.ContainsAny(path, "@:") {
+		if !ok || len(host) == 1 || strings.ContainsAny(authority, `/\`) || strings.ContainsAny(path, "@:") {
 			return ""
 		}
 	}
