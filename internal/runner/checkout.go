@@ -3,6 +3,7 @@ package runner
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/safedep/dry/log"
 
@@ -50,10 +51,12 @@ func readCheckout(target string, getenv func(string) string) checkout {
 	}
 	// A CI checkout often has a detached HEAD. The ref of a push or a tag
 	// run then names the branch or the tag. A pull request run has no ref,
-	// so SafeDep Cloud uses its number.
-	if head.Ref == "" {
+	// so SafeDep Cloud uses its number. The ref names a branch of the
+	// repository of the run, and a workflow can check out another one.
+	origin := git.OriginURL(head.Origin)
+	if head.Ref == "" && strings.EqualFold(origin, run.ServerURL+"/"+run.Repository) {
 		head.Ref = run.Ref
 	}
-	c.head, c.origin = head, git.OriginURL(head.Origin)
+	c.head, c.origin = head, origin
 	return c
 }

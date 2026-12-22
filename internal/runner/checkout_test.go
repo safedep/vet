@@ -59,6 +59,11 @@ func TestReadCheckout(t *testing.T) {
 			name: "a detached HEAD of a pull request whose event vet cannot read keeps no ref", detached: true,
 			env: with(map[string]string{"GITHUB_EVENT_NAME": "pull_request_target", "GITHUB_REF": "refs/heads/main"}), wantCI: githubRun,
 		},
+		{
+			name: "a detached HEAD of another repository than the run's keeps no ref", detached: true,
+			env:    with(map[string]string{"GITHUB_REPOSITORY": "other/lib", "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/tags/v1.2.0"}),
+			wantCI: &report.CIRun{Platform: "github", RunURL: "https://github.com/other/lib/actions/runs/99"},
+		},
 		{name: "a detached HEAD outside CI has no ref", detached: true},
 	}
 	for _, tc := range cases {
