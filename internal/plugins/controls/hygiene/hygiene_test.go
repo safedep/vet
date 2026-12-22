@@ -171,3 +171,47 @@ func TestOptions(t *testing.T) {
 	_, err = hygiene.New(plugin.MapConfig(map[string]any{"nope": 1}))
 	assert.Error(t, err)
 }
+
+// TestNonRegistryFindingsHoldNoToken holds that a finding on a git or URL
+// source shows the URL with no user and no token. A lockfile, a
+// package.json and a requirements.txt can hold the token of a private
+// repository or index, and the finding goes into each report.
+func TestNonRegistryFindingsHoldNoToken(t *testing.T) {
+	const (
+		resolved = "git+https://x-access-token:s3cr3t@github.com/acme/private.git#abc" // trufflehog:ignore
+		spec     = "git+https://x-access-token:s3cr3t@github.com/a/b.git#v1"           // trufflehog:ignore
+		direct   = "pkg @ git+https://user:s3cr3t@host.example/x/y"                    // trufflehog:ignore
+		short    = "-i https://user:s3cr3t@host.example/simple"                        // trufflehog:ignore
+		index    = "--index-url https://user:s3cr3t@host.example/simple"               // trufflehog:ignore
+	)
+	root := fstest.MapFS{
+		"package-lock.json": {Data: []byte(`{"lockfileVersion": 3, "packages": {}}`)},
+		"package.json":      {Data: []byte("{\n  \"dependencies\": {\n    \"b\": \"" + spec + "\"\n  }\n}\n")},
+		"requirements.txt":  {Data: []byte(index + "\n" + short + "\n" + direct + "\n")},
+	}
+	lock := &model.Manifest{
+		ID: "m", Path: "package-lock.json", Kind: model.ManifestKindLockfile, Root: root,
+		Packages: []*model.Package{{ID: npm("private", "1.0.0"), Resolved: resolved}},
+	}
+	req := &model.Manifest{ID: "r", Path: "requirements.txt", Kind: model.ManifestKindManifest, Extractor: "python/requirements", Root: root}
+	c, err := hygiene.New(plugin.MapConfig(nil))
+	require.NoError(t, err)
+
+	var titles []string
+	for _, m := range []*model.Manifest{lock, req} {
+		for _, f := range plugintest.TestControl(t, c, m, nil) {
+			text := f.Title + f.Description
+			if f.Locus != nil {
+				text += f.Locus.Snippet
+			}
+			assert.NotContains(t, text, "s3cr3t", f.Title)
+			titles = append(titles, f.Title)
+		}
+	}
+	assert.ElementsMatch(t, []string{
+		"private comes from git+https://github.com/acme/private.git#abc",
+		"b comes from git+https://github.com/a/b.git#v1",
+		"-i https://host.example/simple comes from -i https://host.example/simple",
+		"pkg @ git+https://host.example/x/y comes from pkg @ git+https://host.example/x/y",
+	}, titles)
+}

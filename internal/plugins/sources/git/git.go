@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -208,6 +209,13 @@ func Redact(target string) string {
 	}
 	return scheme + "://" + authority + "/" + path
 }
+
+// urlInText matches a URL in a line of text. It ends at a space or a quote.
+var urlInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>` + "`" + `]+`)
+
+// RedactText removes the user name and the password from each URL in a
+// text, such as a line of requirements.txt that a finding shows.
+func RedactText(s string) string { return urlInText.ReplaceAllStringFunc(s, Redact) }
 
 // LocalPath returns the path of a file:// URL. It takes a Windows path in
 // both forms, file://C:\repo and file:///C:/repo, which url.Parse rejects.
