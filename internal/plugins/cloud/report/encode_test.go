@@ -289,3 +289,34 @@ func TestRecordsSplitALongListAfterItsOwner(t *testing.T) {
 		require.NoError(t, fw.record(rec), "each record passes the rules of the contract")
 	}
 }
+
+// TestRecordsKeepNoTokenOfAResolvedURL holds that a lockfile URL of a
+// private registry or repository reaches SafeDep Cloud with no user and no
+// token. A lockfile can record the token that installed the package.
+func TestRecordsKeepNoTokenOfAResolvedURL(t *testing.T) {
+	const (
+		registry = "https://ci:s3cr3t-token@registry.example.com/left-pad/-/left-pad-1.3.0.tgz" // trufflehog:ignore
+		repo     = "git+https://x-access-token:ghp_s3cr3t@github.com/acme/private.git#abc"     // trufflehog:ignore
+	)
+	e := &report.PackageEntry{
+		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: []string{"m-1", "m-2"},
+		Uses: []report.PackageUse{{ManifestID: "m-1", Resolved: registry}, {ManifestID: "m-2", Resolved: repo}},
+		Package: model.Package{
+			ID:       model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"),
+			Resolved: registry, PreviousResolved: repo,
+		},
+	}
+	got := records(&report.Record{Kind: report.KindPackage, Package: e})
+	require.Len(t, got, 2)
+	p, uses := got[0].GetPackage(), got[1].GetPackageUses().GetUses()
+	assert.Equal(t, "https://registry.example.com/left-pad/-/left-pad-1.3.0.tgz", p.GetResolved())
+	assert.Equal(t, "git+https://github.com/acme/private.git#abc", p.GetPreviousResolved())
+	require.Len(t, uses, 2)
+	assert.Equal(t, "https://registry.example.com/left-pad/-/left-pad-1.3.0.tgz", uses[0].GetResolved())
+	assert.Equal(t, "git+https://github.com/acme/private.git#abc", uses[1].GetResolved())
+	for _, rec := range got {
+		b, err := proto.Marshal(rec)
+		require.NoError(t, err)
+		assert.NotContains(t, string(b), "s3cr3t")
+	}
+}
