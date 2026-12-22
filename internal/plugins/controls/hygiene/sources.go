@@ -136,7 +136,7 @@ func fileFinding(p string, data []byte, name, spec string) finding.Finding {
 		line = bytes.Count(data[:i], []byte("\n")) + 1
 		snippet = strings.TrimSpace(strings.Split(string(data), "\n")[line-1])
 	}
-	info := infos[4]
+	info := infoOf(IDNonRegistry)
 	// A spec or a line can hold the URL of a private index or repository
 	// with its token. The finding shows the URL with no user and no token.
 	f := finding.ForFile(finding.Meta{

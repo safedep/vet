@@ -239,10 +239,19 @@ func TestNonRegistryFindingIDsStayTheSame(t *testing.T) {
 	c, err := hygiene.New(plugin.MapConfig(nil))
 	require.NoError(t, err)
 
+	var info plugin.ControlInfo
+	for _, i := range c.(*hygiene.Control).Controls() {
+		if i.ID == hygiene.IDNonRegistry {
+			info = i
+		}
+	}
 	var got [][2]string
 	for _, m := range []*model.Manifest{lock, req} {
 		for _, f := range plugintest.TestControl(t, c, m, nil) {
 			got = append(got, [2]string{string(f.Subject.Kind) + " " + f.Title, f.ID})
+			assert.Equal(t, info.Family, f.Family, f.Title)
+			assert.Equal(t, info.Severity, f.Severity, f.Title)
+			assert.Equal(t, info.Description, f.Description, f.Title)
 		}
 	}
 	assert.ElementsMatch(t, [][2]string{
