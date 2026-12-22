@@ -572,6 +572,9 @@
         "advisory": {
           "type": "string"
         },
+        "malware": {
+          "$ref": "#/$defs/Malware"
+        },
         "reach": {
           "$ref": "#/$defs/Reach"
         },
@@ -1038,6 +1041,20 @@
       "type": "object",
       "required": [
         "path"
+      ]
+    },
+    "Malware": {
+      "properties": {
+        "analysis_id": {
+          "type": "string"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "verified"
       ]
     },
     "MalwareAnalysis": {
