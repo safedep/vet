@@ -483,16 +483,8 @@ func TestAliasTarget(t *testing.T) {
 // a private registry shows the URL with no user and no token. The finding
 // goes into each report, the pull request comment and the cloud report.
 func TestFindingsHoldNoTokenOfAResolvedURL(t *testing.T) {
-	const lock = `{
-  "lockfileVersion": 3,
-  "packages": {
-    "node_modules/evil": {
-      "version": "1.0.0",
-      "resolved": "https://ci:s3cr3t@evil.example.com/not-evil/-/not-evil-1.0.0.tgz"
-    }
-  }
-}
-` // trufflehog:ignore
+	const resolved = "https://ci:s3cr3t@evil.example.com/not-evil/-/not-evil-1.0.0.tgz" // trufflehog:ignore
+	const lock = `{"lockfileVersion": 3, "packages": {"node_modules/evil": {"version": "1.0.0", "resolved": "` + resolved + `"}}}`
 	c, err := New(plugin.MapConfig(nil))
 	require.NoError(t, err)
 	npm := &model.Manifest{
