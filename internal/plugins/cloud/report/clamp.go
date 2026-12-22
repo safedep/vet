@@ -14,7 +14,11 @@ import (
 // value, such as the snippet of a finding, must not stop the report, so
 // vet sends the first part of it. A list keeps its first items, and the
 // mapper sets the count field of a list that has one. A map key keeps its
-// value, because a cut key can name another entry.
+// value, because a cut key can name another entry. The clamp does not cut
+// the number of pairs of a map. vet writes few pairs to each map.
+//
+// The clamp writes into the message. The header builder copies each slice
+// and map of the vet report, so the other sinks read the whole values.
 func clamp(m protoreflect.Message) {
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules)
@@ -30,7 +34,7 @@ func clamp(m protoreflect.Message) {
 				case protoreflect.MessageKind, protoreflect.GroupKind:
 					clamp(l.Get(i).Message())
 				case protoreflect.StringKind:
-					l.Set(i, protoreflect.ValueOfString(cut(l.Get(i).String(), items.GetMaxBytes(), items.HasMaxBytes())))
+					l.Set(i, protoreflect.ValueOfString(cut(l.Get(i).String(), items)))
 				}
 			}
 		case fd.IsMap():
@@ -41,27 +45,26 @@ func clamp(m protoreflect.Message) {
 				case protoreflect.MessageKind, protoreflect.GroupKind:
 					clamp(mv.Message())
 				case protoreflect.StringKind:
-					mp.Set(k, protoreflect.ValueOfString(cut(mv.String(), values.GetMaxBytes(), values.HasMaxBytes())))
+					mp.Set(k, protoreflect.ValueOfString(cut(mv.String(), values)))
 				}
 				return true
 			})
 		case fd.Kind() == protoreflect.MessageKind || fd.Kind() == protoreflect.GroupKind:
 			clamp(m.Mutable(fd).Message())
 		case fd.Kind() == protoreflect.StringKind:
-			if s := rules.GetString(); s.HasMaxBytes() {
-				m.Set(fd, protoreflect.ValueOfString(cut(v.String(), s.GetMaxBytes(), true)))
-			}
+			m.Set(fd, protoreflect.ValueOfString(cut(v.String(), rules.GetString())))
 		}
 		return true
 	})
 }
 
-// cut returns the first max bytes of s that end at a whole UTF-8 character.
-func cut(s string, max uint64, bounded bool) string {
-	if !bounded || uint64(len(s)) <= max {
+// cut returns the first max_bytes of s that end at a whole UTF-8
+// character, or s when r sets no max_bytes.
+func cut(s string, r *validate.StringRules) string {
+	if !r.HasMaxBytes() || uint64(len(s)) <= r.GetMaxBytes() {
 		return s
 	}
-	n := int(max)
+	n := int(r.GetMaxBytes())
 	for n > 0 && !utf8.RuneStart(s[n]) {
 		n--
 	}

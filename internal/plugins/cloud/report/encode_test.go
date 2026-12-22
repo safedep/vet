@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/safedep/vet/v2/internal/golden"
 	"github.com/safedep/vet/v2/plugin/plugintest"
@@ -149,12 +150,25 @@ func TestEncodeCutsAValueOverItsBound(t *testing.T) {
 	for i := range rules {
 		rules[i] = "rule"
 	}
+	longName := strings.Repeat("r", 300)
+	rules[0] = longName
 	r.TrailerValue.Gate.Rules = rules
+	r.HeaderValue.Scan.Preset = longName
+	r.HeaderValue.Scan.Skipped = []string{longName}
+	r.HeaderValue.Scan.Reach.Versions["reach"] = longName
 	var b bytes.Buffer
-	_, err := encode(context.Background(), r, &b)
+	h, err := encode(context.Background(), r, &b)
 	require.NoError(t, err)
 
 	frames := decode(t, b.Bytes())
+	// The reader refuses an upload whose stream header differs from the
+	// header of Begin, so Begin must send the cut header.
+	assert.True(t, proto.Equal(h, frames[0].GetHeader()), "encode returns the header that it wrote")
+	assert.Len(t, h.GetPreset(), 256)
+	// The other sinks of the scan read the same report after this sink.
+	assert.Equal(t, longName, r.TrailerValue.Gate.Rules[0], "the cut leaves the vet report whole")
+	assert.Equal(t, longName, r.HeaderValue.Scan.Skipped[0], "the cut leaves the vet report whole")
+	assert.Equal(t, longName, r.HeaderValue.Scan.Reach.Versions["reach"], "the cut leaves the vet report whole")
 	var msg string
 	for _, f := range frames {
 		if f.GetRecord().HasDiagnostic() {
