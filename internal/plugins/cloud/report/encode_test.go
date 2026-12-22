@@ -29,12 +29,21 @@ import (
 
 // sampleReport is the sample report with a header that names each field
 // that the cloud report header carries, and with a record of each kind that
-// the cloud report holds: advisories, a symbol record, a crypto asset and a
-// finding with a reach and a gate record.
+// the cloud report holds: advisories of the insight and of the previous
+// insight, a package in two manifests with a use for each, a GitHub Actions
+// commit, a symbol record, crypto assets, an inventory item with each
+// detail, and findings with a reach, a gate record, a wait and an
+// application subject. The vulnerability and the malware finding name a
+// package of the report, so SafeDep Cloud links them.
 func sampleReport() *plugintest.MemState {
 	r := plugintest.SampleReport()
 	m := r.ManifestList[0]
 	evil := m.Packages[0]
+	evil.Change, evil.PreviousVersion = model.ChangeUpgraded, "1.4.0"
+	evil.Resolved = "https://registry.npmjs.org/evil-colors/-/evil-colors-1.4.1.tgz"
+	evil.PreviousInsight = &model.Insight{Vulnerabilities: []model.Vulnerability{{
+		ID: "GHSA-prev-0000-0001", Summary: "Regular expression denial of service", Severity: "medium", CVSS: 5.3,
+	}}}
 	published := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
 	evil.Insight = &model.Insight{
 		Licenses: []string{"MIT"}, PublishedAt: &published, SourceRepo: "github.com/evil/colors",
@@ -50,6 +59,7 @@ func sampleReport() *plugintest.MemState {
 	evil.Usage = &model.Usage{
 		Imported: true, Files: []string{"src/index.js"}, Imports: []model.ImportSite{{File: "src/index.js", Line: 1}},
 		Calls: []model.CallSite{{File: "src/index.js", Line: 9, Callee: "colors.red"}}, Incomplete: true,
+		Dynamic: []model.DynamicSite{{File: "src/plugins.js", Line: 4, Kind: "require"}},
 		Symbols: []model.SymbolRecord{{
 			Advisory: "GHSA-xxxx-yyyy-zzzz", Record: "sym-1", Coverage: model.CoverageExact, Verified: true,
 			FixSites: []string{"lib/merge.js//merge"},
@@ -72,13 +82,47 @@ func sampleReport() *plugintest.MemState {
 	md5.CryptoAssets = []report.CryptoAsset{{
 		Algorithm: "MD5", Operation: "hash", Library: "stdlib", Status: finding.CryptoBroken, Rule: "classical/md5",
 		Occurrences: []report.CryptoOccurrence{{Occurrence: md5.Occurrences[0], Function: "key", NotSecurity: true}},
+	}, {
+		Algorithm: "RSA", Parameter: "2048", KeyBits: 2048, Operation: "wrap", Root: true, Library: "cryptography 43.0.1",
+		Status: finding.CryptoQuantumVulnerable, Rule: "nist/rsa-2048", DeprecatedAfter: 2030, DisallowedAfter: 2035,
+		Occurrences: []report.CryptoOccurrence{{Occurrence: md5.Occurrences[0], Function: "make_ca", Test: true}},
 	}}
+	wait := time.Date(2026, 1, 9, 0, 0, 0, 0, time.UTC)
+	r.FindingList[2].Remediation = &finding.Remediation{Summary: "Wait for the cooldown to end.", WaitUntil: &wait}
+	ai := finding.ForApplication(finding.Meta{
+		ControlID: "ai-bom", Family: finding.FamilyReputation, Severity: finding.SeverityInfo,
+		Title: "The change adds a use of OpenAI SDK Chat Completions",
+	}, ".", "openai.client")
+	enabled := true
+	r.InventoryList[0] = &report.InventoryItem{
+		Kind: report.InventoryMCPServer, Name: "filesystem", Version: "0.6.2", Path: ".mcp.json", Client: "claude-code",
+		Scope: "project", Type: report.InventoryTypeMCPServer, Identity: "mcp-filesystem-1", Source: "src-1",
+		User: &report.InventoryUser{Name: "dev", UID: "1000"}, Enabled: &enabled,
+		MCPServer: &report.InventoryMCP{
+			Transport: "stdio", Command: "npx", Args: []string{"-y", "@modelcontextprotocol/server-filesystem", "/work"},
+			EnvNames: []string{"FS_ROOT"}, AllowedTools: []string{"read_file"},
+		},
+		Details: map[string]string{"config_version": "2"},
+	}
 	weak := finding.ForFile(finding.Meta{
 		ControlID: "crypto-broken", Family: finding.FamilyCrypto, Severity: finding.SeverityLow,
 		Confidence: finding.ConfidenceMedium, Title: "MD5 (hash) is broken",
 	}, finding.Locus{Path: "src/cache.py", StartLine: 3, EndLine: 3}, finding.Key{})
 	weak.Crypto = &finding.Crypto{Algorithm: "MD5", Operation: "hash", Status: finding.CryptoBroken, Rule: "classical/md5", Use: "security"}
-	r.FindingList = append(r.FindingList, &vuln, &weak)
+	r.FindingList = append(r.FindingList, &vuln, &weak, &ai)
+	nested := *evil
+	nested.Direct, nested.Dev, nested.Change, nested.PreviousVersion = false, true, model.ChangeNone, ""
+	r.ManifestList = append(r.ManifestList, &model.Manifest{
+		ID: "m-2", Path: "apps/web/package-lock.json", Ecosystem: model.EcosystemNpm, Kind: model.ManifestKindLockfile,
+		Packages: []*model.Package{&nested},
+	}, &model.Manifest{
+		ID: "m-3", Path: ".github/workflows/ci.yml", Ecosystem: model.EcosystemGitHubActions, Kind: model.ManifestKindWorkflow,
+		Packages: []*model.Package{{
+			ID:     model.MustPackageVersion(model.EcosystemGitHubActions, "actions/checkout", "11bd71901bbe5b1630ceea73d27597364c9af683"),
+			Direct: true, Line: 12,
+			Enrichment: model.Enrichment{Action: &model.ActionCommit{Reachable: true, Tags: []string{"v4.2.2"}, Ref: "v4.2.2"}},
+		}},
+	})
 	h := *r.Header()
 	h.Scan = report.ScanInfo{
 		ID: "3f2a9c1d8e70", Kind: report.ScanKindScan, Mode: report.ScanModeDelta,
@@ -383,7 +427,9 @@ func TestEncodeLeavesOutABadValueOfOutsideData(t *testing.T) {
 		if rec.GetPackage().GetId().GetName() == "evil-colors" {
 			scorecard = rec.GetPackage().GetInsight().HasScorecard()
 		}
-		advisories = append(advisories, rec.GetPackageVulnerabilities().GetVulnerabilities()...)
+		if rec.GetPackageVulnerabilities().GetInsight() == cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_CURRENT {
+			advisories = append(advisories, rec.GetPackageVulnerabilities().GetVulnerabilities()...)
+		}
 	}
 	assert.False(t, scorecard, "a score over 10 is out")
 	require.Len(t, advisories, 2, "the advisory with no id is out")
