@@ -57,7 +57,7 @@ inputs:
     description: Keep the vet cache directory between runs with actions/cache, so a scan reads unchanged source files and package data from the cache
     default: "true"
   cloud:
-    description: auto, true or false. true sends the report of the scan to SafeDep Cloud with the credentials of tenant-id and api-key. auto and false send nothing.
+    description: auto, true or false. true sends the report of the scan to SafeDep Cloud with the credentials of tenant-id and api-key, and needs tenant-id. auto and false send nothing in this release.
     default: auto
 
 outputs:
