@@ -13,9 +13,9 @@ vet report show [ID|FILE] [--fail-on SEVERITY|attacks] [--policy FILE|NAME] [--r
 ## Description
 
 `vet report show` renders a saved scan in any `-o` format, and writes `--report` files, with no new
-scan and no call to SafeDep, unless `--report cloud` sends the report. The default is the last completed scan of the current directory. When
-the current directory has no scan, vet looks at each parent directory in turn, as git looks for
-`.git`.
+scan and no call to SafeDep, unless `--report cloud` sends the report. The default is the last
+completed scan of the current directory. When the current directory has no scan, vet looks at each
+parent directory in turn, as git looks for `.git`.
 
 The argument names another report:
 
