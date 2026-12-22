@@ -33,8 +33,10 @@ type Finding struct {
 	Attack *Attack `json:"attack,omitempty"`
 	// Advisory is the id of the advisory of a vulnerability finding.
 	Advisory string `json:"advisory,omitempty"`
-	// Malware is the analysis of a finding of the malware control.
-	Malware *Malware `json:"malware,omitempty"`
+	// Malware is the SafeDep Threat Intel analysis of a finding of the
+	// malware control. SafeDep Cloud records the malicious package of a
+	// scan by its analysis id.
+	Malware *model.MalwareAnalysis `json:"malware,omitempty"`
 	// The engine sets Reach on a vulnerability finding of a scan with
 	// source code. A control cannot set it.
 	Reach *Reach `json:"reach,omitempty"`
@@ -124,14 +126,6 @@ const (
 	// not-called for it.
 	ReachUnprovenLanguage ReachCause = "unproven-language"
 )
-
-// Malware is the SafeDep Threat Intel analysis of a malware finding. SafeDep
-// Cloud names the analysis by its id in the malicious package record of the
-// scan.
-type Malware struct {
-	AnalysisID string `json:"analysis_id,omitempty"`
-	Verified   bool   `json:"verified"`
-}
 
 // Reach is the reach of the package of a finding.
 type Reach struct {
