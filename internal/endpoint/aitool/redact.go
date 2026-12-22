@@ -371,7 +371,8 @@ var closer = map[byte]byte{'(': ')', '{': '}', '[': ']'}
 // ${...}, is also a part of its word, as in API_TOKEN=${VALUE:-a <token>}.
 // The first "}" out of quotes ends it, as in bash. An arithmetic expansion,
 // $[...], is a part of its word in the same way, as in
-// API_TOKEN=$[1 + 2]<token>. The subscript after a
+// API_TOKEN=$[1 + 2]<token>. A "$" after a backslash is text, so \$[x]
+// starts no expansion. The subscript after a
 // name, as in API_TOKEN[1 + 1]=<token>, is a part of its word up to its
 // "]", with the brackets in it, as in API_TOKEN[INDEX[1 + 1]]=<token>. bash splits such a word when it is not an assignment, so vet keeps
 // more in one word than bash does, and it never keeps less.
@@ -383,6 +384,7 @@ func shellWords(s string) []word {
 	var outer []expansion
 	tick, nul, redirect := false, false, false
 	var name namePrefix
+	opener := -1
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if quote != '\'' && quote != '$' && c == '\\' && i+1 < len(s) && s[i+1] == '\n' {
@@ -410,9 +412,10 @@ func shellWords(s string) []word {
 			case process || c == '$' && i+1 < len(s) && strings.IndexByte("({[", s[i+1]) >= 0:
 				outer = append(outer, expansion{quote: quote, end: closer[s[i+1]]})
 				quote = 0
-			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && strings.IndexByte("$<>", s[i-1]) < 0:
+				opener = i + 1
+			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && i != opener:
 				outer = append(outer, expansion{end: ')'})
-			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']' && s[i-1] != '$'):
+			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']' && i != opener):
 				outer = append(outer, expansion{end: ']'})
 			case strings.IndexByte(")}]", c) >= 0 && len(outer) > 0 && outer[len(outer)-1].end == c && quote == 0:
 				quote = outer[len(outer)-1].quote
