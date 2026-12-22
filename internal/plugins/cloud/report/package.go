@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"time"
 
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
@@ -63,13 +64,7 @@ func manifest(m *model.Manifest) *cloudreportv1.CloudReportRecord {
 // record, as the contract orders them.
 func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
 	out := []*cloudreportv1.CloudReportRecord{cloudreportv1.CloudReportRecord_builder{Package: packageOf(e)}.Build()}
-	n := max(chunks(len(e.ManifestIDs), maxManifestIDs), chunks(len(e.Uses), maxUses))
-	for k := range n {
-		out = append(out, cloudreportv1.CloudReportRecord_builder{PackageUses: cloudreportv1.PackageUses_builder{
-			Purl: e.PURL, ManifestIds: window(e.ManifestIDs, k*maxManifestIDs, maxManifestIDs),
-			Uses: mapAll(window(e.Uses, k*maxUses, maxUses), packageUse),
-		}.Build()}.Build())
-	}
+	out = append(out, packageUses(e)...)
 	out = append(out, vulnerabilityRecords(e.PURL, e.Insight, cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_CURRENT)...)
 	out = append(out, vulnerabilityRecords(e.PURL, e.PreviousInsight, cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_PREVIOUS)...)
 	if e.Usage != nil {
@@ -83,6 +78,34 @@ func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
 // packageOf maps the fields of a package. A lockfile can record a resolved
 // URL with the token of a private registry or repository, so vet removes
 // the user and the token of each resolved URL before it sends it.
+// packageUses maps the manifest ids and the uses of a package to records.
+// SafeDep Cloud joins each use with the manifest ids of its own record, so
+// a record holds the uses of its ids. The uses are parallel to the ids:
+// with uses, a record holds 400 ids and their uses. With no uses, it holds
+// 2,000 ids.
+func packageUses(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
+	record := func(ids []string, uses []report.PackageUse) *cloudreportv1.CloudReportRecord {
+		return cloudreportv1.CloudReportRecord_builder{PackageUses: cloudreportv1.PackageUses_builder{
+			Purl: e.PURL, ManifestIds: ids, Uses: mapAll(uses, packageUse),
+		}.Build()}.Build()
+	}
+	var out []*cloudreportv1.CloudReportRecord
+	if len(e.Uses) == 0 {
+		for ids := range slices.Chunk(e.ManifestIDs, maxManifestIDs) {
+			out = append(out, record(ids, nil))
+		}
+		return out
+	}
+	for uses := range slices.Chunk(e.Uses, maxUses) {
+		ids := make([]string, len(uses))
+		for i, u := range uses {
+			ids[i] = u.ManifestID
+		}
+		out = append(out, record(ids, uses))
+	}
+	return out
+}
+
 func packageOf(e *report.PackageEntry) *cloudreportv1.Package {
 	b := cloudreportv1.Package_builder{
 		Id:       identity(e.ID),
@@ -162,9 +185,9 @@ func vulnerabilityRecords(purl string, in *model.Insight, kind cloudreportv1.Pac
 		return nil
 	}
 	var out []*cloudreportv1.CloudReportRecord
-	for k := range chunks(len(in.Vulnerabilities), maxVulnerabilities) {
+	for vs := range slices.Chunk(in.Vulnerabilities, maxVulnerabilities) {
 		out = append(out, cloudreportv1.CloudReportRecord_builder{PackageVulnerabilities: cloudreportv1.PackageVulnerabilities_builder{
-			Purl: purl, Insight: kind, Vulnerabilities: mapAll(window(in.Vulnerabilities, k*maxVulnerabilities, maxVulnerabilities), vulnerability),
+			Purl: purl, Insight: kind, Vulnerabilities: mapAll(vs, vulnerability),
 		}.Build()}.Build())
 	}
 	return out
@@ -268,18 +291,6 @@ func timestamp(t *time.Time) *timestamppb.Timestamp {
 		return nil
 	}
 	return timestamppb.New(*t)
-}
-
-// chunks returns the number of records that n items take, at most size in
-// each record.
-func chunks(n, size int) int { return (n + size - 1) / size }
-
-// window returns the items of s from i, at most n of them.
-func window[T any](s []T, i, n int) []T {
-	if i >= len(s) {
-		return nil
-	}
-	return s[i:min(i+n, len(s))]
 }
 
 func mapAll[T, U any](s []T, f func(T) U) []U {

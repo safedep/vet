@@ -235,51 +235,80 @@ func TestEncodeCutsAValueOverItsBound(t *testing.T) {
 // TestRecordsSplitALongListAfterItsOwner holds the lists that grow with the
 // scan. A longer list takes more records, each record right after its
 // owner, and the owner counts all the items. SafeDep Cloud refuses a record
-// that does not follow its owner.
+// that does not follow its owner, and it joins a use only with the manifest
+// ids of the same record.
 func TestRecordsSplitALongListAfterItsOwner(t *testing.T) {
-	e := &report.PackageEntry{
-		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: make([]string, 2001), Uses: make([]report.PackageUse, 801),
-		Package: model.Package{
-			ID:      model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"),
-			Insight: &model.Insight{Vulnerabilities: make([]model.Vulnerability, 21)},
-		},
+	entry := func(ids, uses int) *report.PackageEntry {
+		e := &report.PackageEntry{
+			PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: make([]string, ids), Uses: make([]report.PackageUse, uses),
+			Package: model.Package{
+				ID:      model.MustPackageVersion(model.EcosystemNpm, "left-pad", "1.3.0"),
+				Insight: &model.Insight{Vulnerabilities: make([]model.Vulnerability, 21)},
+			},
+		}
+		for i := range e.ManifestIDs {
+			e.ManifestIDs[i] = fmt.Sprintf("m-%d", i)
+		}
+		for i := range e.Uses {
+			e.Uses[i] = report.PackageUse{ManifestID: e.ManifestIDs[i], Direct: i%2 == 0}
+		}
+		for i := range e.Insight.Vulnerabilities {
+			e.Insight.Vulnerabilities[i] = model.Vulnerability{ID: fmt.Sprintf("GHSA-%d", i)}
+		}
+		return e
 	}
-	for i := range e.ManifestIDs {
-		e.ManifestIDs[i] = fmt.Sprintf("m-%d", i)
-	}
-	for i := range e.Uses {
-		e.Uses[i] = report.PackageUse{ManifestID: e.ManifestIDs[i]}
-	}
-	for i := range e.Insight.Vulnerabilities {
-		e.Insight.Vulnerabilities[i] = model.Vulnerability{ID: fmt.Sprintf("GHSA-%d", i)}
-	}
-	got := records(&report.Record{Kind: report.KindPackage, Package: e})
-	require.Len(t, got, 6)
-	assert.Equal(t, uint32(2001), got[0].GetPackage().GetManifestCount())
-	assert.Equal(t, uint32(801), got[0].GetPackage().GetUseCount())
-	assert.Equal(t, uint32(21), got[0].GetPackage().GetInsight().GetVulnerabilityCount())
-	var sizes [][2]int
-	for _, rec := range got[1:4] {
-		sizes = append(sizes, [2]int{len(rec.GetPackageUses().GetManifestIds()), len(rec.GetPackageUses().GetUses())})
-	}
-	assert.Equal(t, [][2]int{{2000, 400}, {1, 400}, {0, 1}}, sizes, "the uses take more records than the manifest ids")
-	assert.Equal(t, "m-2000", got[2].GetPackageUses().GetManifestIds()[0])
-	assert.Equal(t, "m-800", got[3].GetPackageUses().GetUses()[0].GetManifestId())
-	assert.Len(t, got[4].GetPackageVulnerabilities().GetVulnerabilities(), 20)
-	assert.Equal(t, "GHSA-20", got[5].GetPackageVulnerabilities().GetVulnerabilities()[0].GetId())
 	fw := &frameWriter{w: io.Discard}
-	for _, rec := range got {
-		require.NoError(t, fw.record(rec), "each record passes the rules of the contract")
+	cases := []struct {
+		name       string
+		ids, uses  int
+		want       [][2]int
+		firstIDs   []string
+		useCounted uint32
+	}{
+		{"ids alone take 2,000 in a record", 2001, 0, [][2]int{{2000, 0}, {1, 0}}, []string{"m-0", "m-2000"}, 0},
+		{"ids with uses take 400 in a record", 801, 801, [][2]int{{400, 400}, {400, 400}, {1, 1}}, []string{"m-0", "m-400", "m-800"}, 801},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := records(&report.Record{Kind: report.KindPackage, Package: entry(tc.ids, tc.uses)})
+			n := len(tc.want)
+			require.Len(t, got, 1+n+2)
+			assert.Equal(t, uint32(tc.ids), got[0].GetPackage().GetManifestCount())
+			assert.Equal(t, tc.useCounted, got[0].GetPackage().GetUseCount())
+			assert.Equal(t, uint32(21), got[0].GetPackage().GetInsight().GetVulnerabilityCount())
+			var sizes [][2]int
+			var first []string
+			for _, rec := range got[1 : 1+n] {
+				pu := rec.GetPackageUses()
+				sizes = append(sizes, [2]int{len(pu.GetManifestIds()), len(pu.GetUses())})
+				first = append(first, pu.GetManifestIds()[0])
+				for i, u := range pu.GetUses() {
+					assert.Equal(t, pu.GetManifestIds()[i], u.GetManifestId(), "a use belongs to an id of its own record")
+				}
+			}
+			assert.Equal(t, tc.want, sizes)
+			assert.Equal(t, tc.firstIDs, first)
+			assert.Len(t, got[1+n].GetPackageVulnerabilities().GetVulnerabilities(), 20)
+			assert.Equal(t, "GHSA-20", got[2+n].GetPackageVulnerabilities().GetVulnerabilities()[0].GetId())
+			for _, rec := range got {
+				require.NoError(t, fw.record(rec), "each record passes the rules of the contract")
+			}
+		})
 	}
 
 	calls := make([]report.CryptoOccurrence, 201)
 	for i := range calls {
 		calls[i] = report.CryptoOccurrence{Occurrence: report.Occurrence{File: "a.py", Line: i + 1}}
 	}
-	c := &report.Capability{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{{Algorithm: "MD5", Operation: "hash", Occurrences: calls}}}
-	got = records(&report.Record{Kind: report.KindCapability, Capability: c})
-	require.Len(t, got, 3)
-	assert.Equal(t, uint32(1), got[0].GetCodeCapability().GetCryptoAssetCount())
+	c := &report.Capability{ID: "crypto.md5", CryptoAssets: []report.CryptoAsset{
+		{Algorithm: "MD5", Operation: "hash", Occurrences: calls},
+		{Algorithm: "SHA1", Operation: "hash"},
+	}}
+	got := records(&report.Record{Kind: report.KindCapability, Capability: c})
+	require.Len(t, got, 4)
+	assert.Equal(t, uint32(2), got[0].GetCodeCapability().GetCryptoAssetCount())
+	assert.Equal(t, "SHA1", got[3].GetCryptoAsset().GetAlgorithm().GetName(), "an asset with no call has a record")
+	assert.Empty(t, got[3].GetCryptoAsset().GetOccurrences())
 	assert.Len(t, got[1].GetCryptoAsset().GetOccurrences(), 200)
 	assert.Len(t, got[2].GetCryptoAsset().GetOccurrences(), 1)
 	assert.Equal(t, uint32(201), got[2].GetCryptoAsset().GetOccurrenceCount())

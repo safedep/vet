@@ -3,6 +3,7 @@ package report
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
 
@@ -35,8 +36,13 @@ func capabilityRecords(c *report.Capability) []*cloudreportv1.CloudReportRecord 
 		OccurrenceCount: uint32(len(c.Occurrences)), CryptoAssetCount: uint32(len(c.CryptoAssets)),
 	}.Build()}.Build()}
 	for _, a := range c.CryptoAssets {
-		for k := range max(chunks(len(a.Occurrences), maxCryptoCalls), 1) {
-			out = append(out, cloudreportv1.CloudReportRecord_builder{CryptoAsset: cryptoAsset(c.ID, &a, window(a.Occurrences, k*maxCryptoCalls, maxCryptoCalls))}.Build())
+		// An asset with no call still gets its record.
+		calls := slices.Collect(slices.Chunk(a.Occurrences, maxCryptoCalls))
+		if len(calls) == 0 {
+			calls = [][]report.CryptoOccurrence{nil}
+		}
+		for _, part := range calls {
+			out = append(out, cloudreportv1.CloudReportRecord_builder{CryptoAsset: cryptoAsset(c.ID, &a, part)}.Build())
 		}
 	}
 	return out
