@@ -7,6 +7,7 @@ import (
 
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
 	"buf.build/go/protovalidate"
+	"github.com/safedep/dry/log"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
@@ -61,6 +62,10 @@ func records(rec *report.Record) []*cloudreportv1.CloudReportRecord {
 	case report.KindCapability:
 		return capabilityRecords(rec.Capability)
 	case report.KindFinding:
+		if p := rec.Finding.Subject.Package; p != nil && p.PURL == "" {
+			log.Warnf("cloud report: vet leaves out the finding %s, because its package %s has no PURL", rec.Finding.ID, p.Name)
+			return nil
+		}
 		return one(cloudreportv1.CloudReportRecord_builder{Finding: findingOf(rec.Finding)})
 	case report.KindDiagnostic:
 		return one(cloudreportv1.CloudReportRecord_builder{Diagnostic: diagnostic(rec.Diagnostic)})

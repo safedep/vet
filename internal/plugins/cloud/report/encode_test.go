@@ -325,7 +325,7 @@ func TestRecordsSplitALongListAfterItsOwner(t *testing.T) {
 func TestRecordsKeepNoTokenOfAResolvedURL(t *testing.T) {
 	const (
 		registry = "https://ci:s3cr3t-token@registry.example.com/left-pad/-/left-pad-1.3.0.tgz" // trufflehog:ignore
-		repo     = "git+https://x-access-token:ghp_s3cr3t@github.com/acme/private.git#abc"     // trufflehog:ignore
+		repo     = "git+https://x-access-token:ghp_s3cr3t@github.com/acme/private.git#abc"      // trufflehog:ignore
 	)
 	e := &report.PackageEntry{
 		PURL: "pkg:npm/left-pad@1.3.0", ManifestIDs: []string{"m-1", "m-2"},
@@ -348,4 +348,47 @@ func TestRecordsKeepNoTokenOfAResolvedURL(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, string(b), "s3cr3t")
 	}
+}
+
+// TestEncodeLeavesOutABadValueOfOutsideData holds that one bad value from
+// a manifest or an advisory database never stops the report. vet leaves
+// out the package, the advisory or the score, and sends the rest.
+func TestEncodeLeavesOutABadValueOfOutsideData(t *testing.T) {
+	r := sampleReport()
+	m := r.ManifestList[0]
+	evil := m.Packages[0]
+	evil.Insight.Scorecard.Score = 11
+	evil.Insight.Vulnerabilities = append(evil.Insight.Vulnerabilities,
+		model.Vulnerability{Summary: "an advisory with no id"},
+		model.Vulnerability{ID: "GHSA-cvss-over-ten", CVSS: 12},
+	)
+	noPURL := &model.Package{ID: model.MustPackageVersion(model.EcosystemNpm, "a//b", "1.0.0"), Direct: true}
+	require.Empty(t, noPURL.ID.PURL())
+	m.Packages = append(m.Packages, noPURL)
+	f := finding.ForPackage(finding.Meta{
+		ControlID: "hygiene", Family: finding.FamilyHygiene, Severity: finding.SeverityLow, Title: "a//b",
+	}, m.Path, noPURL, finding.Key{})
+	r.FindingList = append(r.FindingList, &f)
+
+	var b bytes.Buffer
+	_, err := encode(context.Background(), r, &b)
+	require.NoError(t, err)
+
+	var advisories []*cloudreportv1.Vulnerability
+	var scorecard bool
+	for _, fr := range decode(t, b.Bytes()) {
+		rec := fr.GetRecord()
+		assert.NotEqual(t, "a//b", rec.GetPackage().GetId().GetName(), "the package with no PURL is out")
+		assert.NotEqual(t, f.ID, rec.GetFinding().GetId(), "the finding on the package with no PURL is out")
+		if rec.GetPackage().GetId().GetName() == "evil-colors" {
+			scorecard = rec.GetPackage().GetInsight().HasScorecard()
+		}
+		advisories = append(advisories, rec.GetPackageVulnerabilities().GetVulnerabilities()...)
+	}
+	assert.False(t, scorecard, "a score over 10 is out")
+	require.Len(t, advisories, 2, "the advisory with no id is out")
+	assert.Equal(t, "GHSA-cvss-over-ten", advisories[1].GetId())
+	assert.Zero(t, advisories[1].GetCvss(), "a CVSS score over 10 is out")
+	assert.InDelta(t, 7.5, advisories[0].GetCvss(), 0.001)
+	assert.InDelta(t, 12, evil.Insight.Vulnerabilities[2].CVSS, 0.001, "the vet report keeps its value")
 }
