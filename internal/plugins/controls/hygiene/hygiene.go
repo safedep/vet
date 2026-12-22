@@ -196,16 +196,21 @@ func relicensed(prev, next spdxlicense.Declared) bool {
 }
 
 func packageFinding(id string, m *model.Manifest, p *model.Package, discriminator, title, fix string) finding.Finding {
-	var info plugin.ControlInfo
-	for _, i := range infos {
-		if i.ID == id {
-			info = i
-		}
-	}
+	info := infoOf(id)
 	f := finding.ForPackage(finding.Meta{
 		ControlID: id, Family: info.Family, Severity: info.Severity, Confidence: finding.ConfidenceHigh,
 		Title: title, Description: info.Description,
 	}, m.Path, p, finding.Key{Discriminator: discriminator})
 	f.Remediation = &finding.Remediation{Summary: fix}
 	return f
+}
+
+// infoOf returns the control info of a finding id.
+func infoOf(id string) plugin.ControlInfo {
+	for _, i := range infos {
+		if i.ID == id {
+			return i
+		}
+	}
+	return plugin.ControlInfo{}
 }
