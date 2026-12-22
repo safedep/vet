@@ -27,12 +27,11 @@ import (
 // tries of Begin keep a later vet report show under the cap of 5 attempts
 // of one scan id.
 const (
-	tries         = 3
-	firstWait     = time.Second
-	uploadTime    = 10 * time.Minute
-	rpcDeadline   = 30 * time.Second
-	putDeadline   = 5 * time.Minute
-	contentLength = "Content-Length"
+	tries       = 3
+	firstWait   = time.Second
+	uploadTime  = 10 * time.Minute
+	rpcDeadline = 30 * time.Second
+	putDeadline = 5 * time.Minute
 )
 
 // upload is one cloud report to send: the gzip file and what Begin needs.
@@ -120,11 +119,10 @@ func (u *uploader) put(ctx context.Context, t *controltowerv1.BeginCloudReportUp
 	if err != nil {
 		return err
 	}
+	// net/http sends req.ContentLength and ignores a Content-Length header.
 	req.ContentLength = up.size
 	for name, value := range t.GetHeaders() {
-		if http.CanonicalHeaderKey(name) != contentLength {
-			req.Header.Set(name, value)
-		}
+		req.Header.Set(name, value)
 	}
 	resp, err := u.http.Do(req)
 	if err != nil {
@@ -164,9 +162,6 @@ func (u *uploader) retry(ctx context.Context, step func(context.Context) error) 
 		}
 		if err = step(ctx); err == nil || !transient(err) {
 			return err
-		}
-		if ctx.Err() != nil {
-			break
 		}
 	}
 	return errors.Join(errNoAnswer, err)
