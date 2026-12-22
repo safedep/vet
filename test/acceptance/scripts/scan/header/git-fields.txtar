@@ -31,5 +31,16 @@ jsonq stdout header.scan.git_ref refs/tags/v1.2.0
 jsonq stdout header.scan.ci.platform github
 jsonq stdout header.scan.ci.run_url https://github.com/acme/app/actions/runs/99
 
+# GitLab CI gives the tag of its run the same way.
+env GITHUB_ACTIONS=
+env GITLAB_CI=true
+env CI_PIPELINE_URL=https://gitlab.example.com/acme/app/-/pipelines/7
+env CI_PROJECT_URL=https://github.com/acme/app
+env CI_COMMIT_TAG=v1.3.0
+exec vet scan . --mode plain -o json
+jsonq stdout header.scan.git_ref refs/tags/v1.3.0
+jsonq stdout header.scan.ci.platform gitlab
+jsonq stdout header.scan.ci.run_url https://gitlab.example.com/acme/app/-/pipelines/7
+
 -- repo/apps/web/package-lock.json --
 {"name": "web", "lockfileVersion": 3, "packages": {"": {"name": "web"}}}

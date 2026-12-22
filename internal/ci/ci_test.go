@@ -140,6 +140,7 @@ func TestDetectOtherPlatforms(t *testing.T) {
 				{"a branch", map[string]string{"BRANCH_NAME": "main"}, "https://ci.example.com/job/app/5/", "refs/heads/main", 0},
 				{"a tag", map[string]string{"BRANCH_NAME": "v1.2.0", "TAG_NAME": "v1.2.0"}, "https://ci.example.com/job/app/5/", "refs/tags/v1.2.0", 0},
 				{"a pull request", map[string]string{"BRANCH_NAME": "PR-34", "CHANGE_ID": "34"}, "https://ci.example.com/job/app/5/", "", 34},
+				{"a pull request whose id is not a number", map[string]string{"BRANCH_NAME": "PR-x", "CHANGE_ID": "x"}, "https://ci.example.com/job/app/5/", "", 0},
 				{"a job with no branch", nil, "https://ci.example.com/job/app/5/", "", 0},
 			},
 		},

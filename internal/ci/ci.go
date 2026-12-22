@@ -201,10 +201,16 @@ func azureRunURL(getenv func(string) string) string {
 func (p platformEnv) context(getenv func(string) string) Context {
 	c := Context{Platform: p.platform, RunURL: p.runURL(getenv), RepositoryURL: getenv(p.repository)}
 	for _, name := range p.pullRequests {
-		if n, err := strconv.Atoi(getenv(name)); err == nil && n > 0 {
-			c.Change = &Change{Number: n}
-			return c
+		v := getenv(name)
+		if v == "" || v == "false" {
+			continue
 		}
+		// A set value marks a pull request run, also when its id is not a
+		// number, so the run takes no ref.
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			c.Change = &Change{Number: n}
+		}
+		return c
 	}
 	switch {
 	case p.ref != "":

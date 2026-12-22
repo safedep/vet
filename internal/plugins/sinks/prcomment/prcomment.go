@@ -189,10 +189,8 @@ func (s *Sink) Publish(ctx context.Context, r plugin.Report) (string, error) {
 		return "", err
 	}
 	c.links = linksOf(run, r.Header().Scan.Target)
-	if run.Platform == ci.PlatformGitHub {
-		if err := githubci.Annotate(s.annotations, c.annotations()); err != nil {
-			log.Warnf("pr-comment: write the annotations: %v", err)
-		}
+	if err := githubci.Annotate(s.annotations, c.annotations()); err != nil {
+		log.Warnf("pr-comment: write the annotations: %v", err)
 	}
 	cm, err := s.commenter(ctx, run)
 	if err != nil {
