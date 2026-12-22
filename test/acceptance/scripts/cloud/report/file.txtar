@@ -1,6 +1,6 @@
 # --report cloud=PATH writes the cloud report to a file: the gzip stream
-# that an upload sends. It sends nothing. -o cloud exits 2, because the
-# cloud report is binary and stdout is for text.
+# that an upload sends. -o cloud exits 2, because the cloud report is
+# binary and stdout is for text.
 cd proj
 exec vet scan . --mode plain --report cloud=$WORK/out.pb.gz
 exists $WORK/out.pb.gz
