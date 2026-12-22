@@ -49,7 +49,7 @@ type Registry []Spec
 func Builtin() Registry {
 	return Registry{
 		{Name: bitbucket.Name, Description: "a Bitbucket Code Insights report and its annotations", New: bitbucket.New},
-		{Name: cloudreport.Name, Description: "the report for SafeDep Cloud, as a gzip stream of protobuf frames", New: cloudreport.New},
+		{Name: cloudreport.Name, Description: "the report for SafeDep Cloud, as a gzip stream of protobuf frames", New: cloudreport.New, Publishes: true},
 		{Name: cyclonedx.Name, Description: "a CycloneDX 1.7 BOM of the packages, their vulnerabilities and the code capabilities, with crypto assets", New: cyclonedx.New},
 		{Name: gitlab.Name, Description: "a GitLab dependency scanning report of the package findings", New: gitlab.New},
 		{Name: json.Name, Description: "the report as one JSON document", New: json.New},
