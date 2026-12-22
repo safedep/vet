@@ -233,11 +233,12 @@ func Show(ctx context.Context, a *app.App, o ShowOptions) error {
 		if err := bindCloudReport(outs, cl, h.Scan.Kind, h.Scan.OriginURL); err != nil {
 			return err
 		}
-		if err := cl.Creds.Exchange(ctx); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			tui.Warning("vet did not get a SafeDep Cloud credential of tenant %s for the workload identity of the job. The error is: %v", cl.Creds.TenantDomain(), err)
+		diags, err := exchangeDiagnostics(ctx, cl.Creds)
+		if err != nil {
+			return err
+		}
+		for _, d := range diags {
+			tui.Warning("%s", d.Message)
 		}
 	}
 	if settings.FailOn != "" || settings.File != "" {

@@ -49,7 +49,6 @@ type upload struct {
 // object to the signed URL, then Complete.
 type uploader struct {
 	client controltowerv1grpc.CloudReportServiceClient
-	http   *http.Client
 	// tenant names the tenant of the credentials in a message.
 	tenant string
 	// wait is the wait before the second try of a step. It doubles for
@@ -127,7 +126,7 @@ func (u *uploader) put(ctx context.Context, t *controltowerv1.BeginCloudReportUp
 	for name, value := range t.GetHeaders() {
 		req.Header.Set(name, value)
 	}
-	resp, err := u.http.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
@@ -203,10 +202,6 @@ func (u *uploader) failure(err error) error {
 		if reason, ok := usefulerror.ReasonOf(err); ok && reason == errorv1.ErrorReason_ERROR_REASON_ENTITLEMENT_NOT_AVAILABLE {
 			return fmt.Errorf("the plan of %s has no cloud report upload", u.tenant)
 		}
-	}
-	var pe putError
-	if errors.As(err, &pe) {
-		return pe
 	}
 	if st, ok := status.FromError(err); ok {
 		return fmt.Errorf("SafeDep Cloud refused the report: %s", st.Message())

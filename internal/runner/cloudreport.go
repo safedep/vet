@@ -83,6 +83,6 @@ func bindCloudReport(outs []engine.Output, cl *Cloud, kind report.ScanKind, orig
 		}
 		return err
 	}
-	s.Bind(cloudreport.Target{APIURL: cl.APIURL, Creds: creds})
+	s.Bind(cl.APIURL, creds)
 	return nil
 }
