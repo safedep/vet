@@ -135,7 +135,7 @@ func testUpload(t *testing.T) upload {
 }
 
 func testUploader(c *fakeCloud) *uploader {
-	return &uploader{client: c, http: http.DefaultClient, tenant: "acme.safedep.io", wait: time.Millisecond, maxTime: time.Minute}
+	return &uploader{client: c, tenant: "acme.safedep.io", wait: time.Millisecond, maxTime: time.Minute}
 }
 
 // TestUploadSendsTheReport holds the three steps of an upload: Begin with

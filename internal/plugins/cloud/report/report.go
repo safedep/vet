@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 
 	controltowerv1grpc "buf.build/gen/go/safedep/api/grpc/go/safedep/services/controltower/v1/controltowerv1grpc"
@@ -46,18 +45,14 @@ type Options struct {
 	Required bool `json:"required"`
 }
 
-// Target is the SafeDep Cloud of an upload: the API and the credentials of
-// the run.
-type Target struct {
-	APIURL string
-	Creds  *credentials.Result
-}
-
 // Sink writes the cloud report, and sends it once the runner binds it to
 // SafeDep Cloud.
 type Sink struct {
-	opts   Options
-	target *Target
+	opts Options
+	// apiURL and creds are the SafeDep Cloud of the run. creds is nil
+	// until the runner binds the sink.
+	apiURL string
+	creds  *credentials.Result
 }
 
 // New decodes the options.
@@ -75,17 +70,18 @@ func (s *Sink) Project() string { return s.opts.Project }
 // Required reports whether a failed upload fails the run.
 func (s *Sink) Required() bool { return s.opts.Required }
 
-// Bind gives the sink the SafeDep Cloud that --report cloud sends to. The
-// runner binds the sink after it checks the run, before the scan.
-func (s *Sink) Bind(t Target) { s.target = &t }
+// Bind gives the sink the API and the credentials of the run, which
+// --report cloud sends to. The runner binds the sink after it checks the
+// run, before the scan.
+func (s *Sink) Bind(apiURL string, creds *credentials.Result) { s.apiURL, s.creds = apiURL, creds }
 
 // Publish sends the cloud report to SafeDep Cloud and returns the URL of the
 // scan in the app.
 func (s *Sink) Publish(ctx context.Context, r plugin.Report) (string, error) {
-	if s.target == nil {
+	creds := s.creds
+	if creds == nil {
 		return "", errors.New("vet did not open SafeDep Cloud for the cloud report")
 	}
-	creds := s.target.Creds
 	if creds.Refused() {
 		return "", errors.New("SafeDep Cloud refused the workload identity of the job, so vet sent no report")
 	}
@@ -101,7 +97,7 @@ func (s *Sink) Publish(ctx context.Context, r plugin.Report) (string, error) {
 		}
 	}()
 	up.project, up.version = s.opts.Project, s.opts.Version
-	ep, err := grpcdial.Cloud(s.target.APIURL, creds)
+	ep, err := grpcdial.Cloud(s.apiURL, creds)
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +111,7 @@ func (s *Sink) Publish(ctx context.Context, r plugin.Report) (string, error) {
 		}
 	}()
 	u := &uploader{
-		client: controltowerv1grpc.NewCloudReportServiceClient(conn), http: http.DefaultClient,
+		client: controltowerv1grpc.NewCloudReportServiceClient(conn),
 		tenant: creds.TenantDomain(), wait: firstWait, maxTime: uploadTime,
 	}
 	url, err := u.send(ctx, up)
