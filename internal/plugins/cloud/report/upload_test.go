@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	controltowerv1grpc "buf.build/gen/go/safedep/api/grpc/go/safedep/services/controltower/v1/controltowerv1grpc"
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
 	controltowerv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/services/controltower/v1"
+	"github.com/safedep/dry/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -269,15 +271,45 @@ func TestUploadRetries(t *testing.T) {
 	}
 }
 
+// logLines is a dry/log Logger that keeps each line.
+type logLines struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logLines) add(msg string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, fmt.Sprintf(msg, args...))
+}
+func (l *logLines) Infof(msg string, args ...any)  { l.add(msg, args...) }
+func (l *logLines) Warnf(msg string, args ...any)  { l.add(msg, args...) }
+func (l *logLines) Errorf(msg string, args ...any) { l.add(msg, args...) }
+func (l *logLines) Debugf(msg string, args ...any) { l.add(msg, args...) }
+func (l *logLines) Fatalf(msg string, args ...any) { l.add(msg, args...) }
+func (l *logLines) With(map[string]any) log.Logger { return l }
+
 // TestUploadRetriesANetworkError holds that a PUT that reaches no server
-// counts as an error that a second try can fix.
+// counts as an error that a second try can fix. The signed URL is a
+// credential until it expires, so neither the error nor a log line holds
+// its query.
 func TestUploadRetriesANetworkError(t *testing.T) {
+	lines := &logLines{}
+	log.SetGlobal(lines)
+	t.Cleanup(func() { log.SetGlobal(log.NewNopLogger()) })
 	st := newStorage(t)
 	st.Close()
-	c := &fakeCloud{begin: newAttempt(st.URL)}
+	begin := newAttempt(st.URL)
+	begin.GetPutTarget().SetUrl(st.URL + "/object?X-Amz-Signature=s1gn4ture")
+	c := &fakeCloud{begin: begin}
 	_, err := testUploader(c).send(context.Background(), testUpload(t))
 	assert.ErrorIs(t, err, errNoAnswer)
+	assert.NotContains(t, err.Error(), "s1gn4ture")
 	assert.Empty(t, c.completes)
+	require.NotEmpty(t, lines.lines, "vet logs the cause")
+	for _, l := range lines.lines {
+		assert.NotContains(t, l, "s1gn4ture")
+	}
 }
 
 // TestUploadStopsAtItsTimeLimit holds that the whole upload stops at its
