@@ -478,17 +478,30 @@ func mapParts(s, seps string, f func(string) string) string {
 // GITHUB_TOKEN=<token>. A URL with a query is not a pair.
 func cutPair(arg string) (name, value string, ok bool) {
 	name, value, ok = strings.Cut(arg, "=")
-	if !ok || !isName(name) {
+	if !ok || !isName(variable(name)) {
 		return "", "", false
 	}
 	return name, value, true
 }
 
+// variable returns the name of a shell variable in the name of an
+// assignment. bash also takes API_TOKEN+=<token>, which appends to the
+// variable, and KEYS[0]=<key>, which sets an element of an array.
+func variable(name string) string {
+	name = strings.TrimSuffix(name, "+")
+	if i := strings.IndexByte(name, '['); i > 0 {
+		return name[:i]
+	}
+	return name
+}
+
 // headerName returns the name of a header line, such as
 // "Authorization: Bearer <token>". The name can be any HTTP field name, such
-// as X+Api+Key.
+// as X+Api+Key. vet also takes white space around the name, as in
+// "X-API-Key : <key>", because curl sends such a line as it is.
 func headerName(arg string) (string, bool) {
 	name, _, ok := strings.Cut(arg, ":")
+	name = strings.TrimSpace(name)
 	if !ok || !isFieldName(name) {
 		return "", false
 	}
@@ -513,12 +526,13 @@ func isHeaderFlag(arg string) bool {
 }
 
 // isHeaderOperand reports an argument that a header flag takes. curl sends
-// a header line that starts with "-", such as -X-Tenant:<tenant>, as it is.
-// Any other argument that starts with "-", such as --listen=h:8080, is the
-// next flag.
+// a header line that starts with "-", such as -X-Tenant:<tenant>, as it is,
+// also with white space in its name. An argument that starts with "-" and
+// has no ":", such as --verbose, or a "=" before its ":", such as
+// --listen=h:8080, is the next flag.
 func isHeaderOperand(arg string) bool {
 	name, _, ok := strings.Cut(arg, ":")
-	return !strings.HasPrefix(arg, "-") || ok && isFieldName(name)
+	return !strings.HasPrefix(arg, "-") || ok && !strings.Contains(name, "=")
 }
 
 // isFieldName reports an HTTP field name, as RFC 9110 gives it. It can hold

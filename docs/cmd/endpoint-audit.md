@@ -304,7 +304,8 @@ goes into the report or to SafeDep Cloud, vet removes each value that a name mar
 writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
 
 - The value of a flag or a variable whose name holds a secret word, such as `--github-token=<token>`,
-  `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes each pair of a list or a
+  `--api-token <token>` and `GITHUB_TOKEN=<token>`. This includes the bash forms
+  `GITHUB_TOKEN+=<token>` and `KEYS[0]=<key>`, and each pair of a list or a
   connection string, such as `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`.
   vet splits a list only at its strongest separator, in the order `;`, `&`, `,`. A password in
   `Server=db;Pwd=<password>` can then hold a `&` or a `,`.
@@ -314,10 +315,11 @@ writes `<REDACTED>` in place of the value, or `REDACTED` in a URL. vet removes:
   letters, digits, `-` and `_` stays. vet removes any other header name with its value, such as
   `X.Api.Key` in `--headers X.Api.Key <key>` or `Bearer abc` in `--header "Bearer abc:def"`, because
   the name can be a token. When the name of the flag also holds a secret word, as in
-  `--auth-header <header>`, vet removes all of the header.
+  `--auth-header <header>`, vet removes all of the header. An argument that starts with `-` is the
+  next flag when it has no `:`, or a `=` before its `:`, such as `--listen=0.0.0.0:8080`.
 - The value of a header line whose name holds a secret word, such as `X-API-Key: <key>`. When the
-  name holds any character other than letters, digits, `-` and `_`, such as `X+Api+Key: <key>`, vet
-  removes all of the line.
+  name holds any character other than letters, digits, `-` and `_`, such as `X+Api+Key: <key>` or
+  `X-API-Key : <key>`, vet removes all of the line.
 - All of a JSON text, and all of a shell script that holds a secret word. A shell script is an
   argument with white space and a quote, a `=`, a `$`, a `|`, a `;`, a `&` or a flag. vet cannot
   split such an argument into names and values. A path with a space is not a shell script.
