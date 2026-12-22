@@ -250,8 +250,8 @@ func TestRecordsSplitALongListAfterItsOwner(t *testing.T) {
 	for i := range e.Uses {
 		e.Uses[i] = report.PackageUse{ManifestID: e.ManifestIDs[i]}
 	}
-	for i := range e.Package.Insight.Vulnerabilities {
-		e.Package.Insight.Vulnerabilities[i] = model.Vulnerability{ID: fmt.Sprintf("GHSA-%d", i)}
+	for i := range e.Insight.Vulnerabilities {
+		e.Insight.Vulnerabilities[i] = model.Vulnerability{ID: fmt.Sprintf("GHSA-%d", i)}
 	}
 	got := records(&report.Record{Kind: report.KindPackage, Package: e})
 	require.Len(t, got, 6)
