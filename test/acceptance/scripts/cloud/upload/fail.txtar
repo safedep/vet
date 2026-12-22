@@ -1,0 +1,88 @@
+# A failed upload is a warning, and the exit code follows the gate. With
+# plugins.cloud.options.required: true, a failed upload exits 3, also when
+# the gate fails. vet tries Begin 3 times when SafeDep Cloud does not
+# answer, and once when it refuses.
+[!git] skip 'needs git'
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+cd repo
+exec git -c user.email=t@example.com -c user.name=t init -q -b main
+exec git remote add origin https://github.com/acme/app.git
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+
+stub fail cloudreport Unavailable
+exec vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr '--report cloud: SafeDep Cloud did not answer\. Send the report again with: vet report show [0-9a-f]{12} --report cloud'
+stub calls cloudreport 3
+
+stub fail cloudreport NotEntitled
+execexit 1 vet scan . --mode plain --report cloud --fail-on critical --state-dir $WORK/state
+stderr '--report cloud: the plan of acme\.safedep\.io has no cloud report upload'
+stub calls cloudreport 4
+
+execexit 3 vet --config $WORK/required.yml scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'the plan of acme\.safedep\.io has no cloud report upload'
+execexit 3 vet --config $WORK/required.yml scan . --mode plain --report cloud --fail-on critical --state-dir $WORK/state
+stub calls cloudreport 6
+
+# The storage refuses the object: vet does not call Complete.
+stub fail cloudreport OK
+stub fail cloudreport-put Unavailable
+exec vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'SafeDep Cloud did not answer'
+stub calls cloudreport-put 3
+stub calls cloudreport-complete 0
+stub fail cloudreport-put OK
+stub uploads
+! stdout 'done=true'
+
+# vet checks the run before the scan, and a run that cannot send exits 2
+# and sends nothing.
+env SAFEDEP_API_KEY=
+env SAFEDEP_TENANT_ID=
+execexit 2 vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet has no SafeDep Cloud credentials'
+stderr 'safedep auth login'
+env SAFEDEP_API_KEY=sk_test
+env SAFEDEP_TENANT_ID=acme.safedep.io
+
+cd $WORK/no-origin
+execexit 2 vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'SafeDep Cloud cannot name the project'
+stderr 'plugins.cloud.options.project'
+env VET_PLUGINS_CLOUD_OPTIONS_PROJECT=web
+exec vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet published the cloud report'
+
+# SafeDep Cloud takes no report of an endpoint audit yet. vet refuses
+# a cloud upload and a cloud file of an audit before the audit runs.
+execexit 2 vet endpoint audit --mode plain --report cloud --state-dir $WORK/state
+stderr 'usage_cloud_endpoint_audit'
+! stdout .
+execexit 2 vet endpoint audit --mode plain --report cloud=$WORK/audit.pb.gz --state-dir $WORK/state
+stderr 'usage_cloud_endpoint_audit'
+! stderr 'report_write_failed'
+! stdout .
+! exists $WORK/audit.pb.gz
+
+mkdir $WORK/home/.config/safedep '$WORK/home/Library/Application Support/safedep' $WORK/home/AppData/Roaming/safedep
+cp $WORK/cloud-off.yml $WORK/home/.config/safedep/cloud.yml
+cp $WORK/cloud-off.yml '$WORK/home/Library/Application Support/safedep/cloud.yml'
+cp $WORK/cloud-off.yml $WORK/home/AppData/Roaming/safedep/cloud.yml
+execexit 2 vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet sends nothing to SafeDep Cloud, because .*cloud\.yml sets cloud\.enabled: false'
+stub calls cloudreport 8
+
+-- required.yml --
+plugins:
+  cloud:
+    options:
+      required: true
+-- cloud-off.yml --
+cloud:
+  enabled: false
+-- repo/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"safedep-test-pkg": "0.1.3"}}, "node_modules/safedep-test-pkg": {"version": "0.1.3", "resolved": "https://registry.npmjs.org/safedep-test-pkg/-/safedep-test-pkg-0.1.3.tgz"}}}
+-- no-origin/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"safedep-test-pkg": "0.1.3"}}, "node_modules/safedep-test-pkg": {"version": "0.1.3", "resolved": "https://registry.npmjs.org/safedep-test-pkg/-/safedep-test-pkg-0.1.3.tgz"}}}

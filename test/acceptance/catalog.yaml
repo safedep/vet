@@ -939,6 +939,30 @@
   tier: P1
   guarantee: "vet scan --report cloud=PATH writes the cloud report to the file. -o cloud exits 2 with usage_cloud_stdout, because the cloud report is binary."
   labels: [cloud, output]
+- id: cloud/upload/send
+  title: "cloud report: the upload"
+  category: cloud
+  tier: P0
+  guarantee: "vet scan --report cloud sends the report with Begin, a PUT of the gzip stream to the signed URL, and Complete, and prints the URL of the scan. --report cloud=PATH calls no upload. vet report show --report cloud sends a saved scan again with the gate of the scan, and SafeDep Cloud replays it with no second object. It refuses --fail-on and --policy with exit 2. The project and version options name the project and the version."
+  labels: [cloud, output]
+- id: cloud/upload/fail
+  title: "cloud report: a failed upload"
+  category: cloud
+  tier: P0
+  guarantee: "A failed upload is a warning and the exit code follows the gate. With plugins.cloud.options.required, it exits 3, also when the gate fails. vet tries 3 times when SafeDep Cloud does not answer and names the vet report show command, and once on a refusal. A run with no credentials, with no origin and no project option, or with the cloud config off exits 2 before the scan and sends nothing. vet endpoint audit with --report cloud or --report cloud=PATH exits 2 with usage_cloud_endpoint_audit before the audit runs."
+  labels: [cloud, gate]
+- id: cloud/upload/workload
+  title: "cloud report: a workload credential"
+  category: cloud
+  tier: P1
+  guarantee: "In a GitHub Actions job, vet scan --report cloud sends the report with the workload credential and needs no origin and no project option. When SafeDep Cloud refuses the workload identity, vet warns and makes no upload call."
+  labels: [cloud, ci]
+- id: cloud/upload/profile
+  title: "cloud report: the shared login"
+  category: cloud
+  tier: P1
+  guarantee: "vet scan --report cloud sends with the API key that safedep auth login saves in the shared keychain profile, with no vet auth login. A profile with the OAuth tokens and no API key exits 2 with usage_cloud_credentials."
+  labels: [cloud, auth]
 # --- 4.8 Other surfaces: vet endpoint audit ---
 - id: endpoint/audit/inventory
   title: "endpoint audit: inventory and packages"
