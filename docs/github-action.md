@@ -81,6 +81,7 @@ Then, in the settings of the repository:
 | `tenant-id` | empty | The domain of your SafeDep Cloud tenant, such as `acme.safedep.io`. With no `api-key`, vet exchanges the ID token of the job. See [SafeDep Cloud](#safedep-cloud) |
 | `api-key` | empty | A SafeDep Cloud API key of the tenant. It needs `tenant-id`, and it takes precedence over the ID token |
 | `cache` | `true` | Keep the vet cache directory between runs with `actions/cache`. A scan then reads the unchanged source files and package data from the cache |
+| `cloud` | `auto` | `auto`, `true` or `false`. `true` sends the report of the scan to SafeDep Cloud. `auto` and `false` send nothing. See [SafeDep Cloud](#safedep-cloud) |
 
 The action has two cooldowns for two different things:
 
@@ -304,6 +305,18 @@ The action hides the key in the log. `api-key` with no `tenant-id` fails the ste
 ```
 
 The action gives the credentials to vet only. Later steps of the job do not get them.
+
+`cloud: true` sends the report of the scan to SafeDep Cloud with these credentials
+(`vet scan --report cloud`). The job log prints the URL of the scan. A failed upload is a warning,
+and the gate sets the exit code. A pull request from a fork has no credentials, so it sends nothing.
+`auto` and `false` send nothing.
+
+```yaml
+      - uses: safedep/vet@<commit SHA> # <release tag>
+        with:
+          tenant-id: acme.safedep.io
+          cloud: true
+```
 
 Under a workload credential, `vet endpoint audit` names the endpoint `gh:` and the repository, as
 SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoint_id` or

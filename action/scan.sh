@@ -5,8 +5,8 @@
 #
 # Environment: ACTION_FAIL_ON, ACTION_POLICY, ACTION_COMMENT,
 # ACTION_COMMENT_PROXY, ACTION_COMMENT_DIAGNOSTICS, ACTION_SARIF, ACTION_ARGS, ACTION_CACHE_DIR,
-# ACTION_REPORT_ARTIFACT, ACTION_TENANT_ID, ACTION_API_KEY, GH_TOKEN and the
-# variables of GitHub Actions.
+# ACTION_REPORT_ARTIFACT, ACTION_TENANT_ID, ACTION_API_KEY, ACTION_CLOUD,
+# GH_TOKEN and the variables of GitHub Actions.
 set -euo pipefail
 
 # GitHub hides the key in each later line of the log.
@@ -63,6 +63,11 @@ esac
 if [ -n "${ACTION_REPORT_ARTIFACT:-}" ] && ! [[ $ACTION_REPORT_ARTIFACT =~ ^[A-Za-z0-9._-]+$ ]]; then
   fail "The report-artifact input is not valid: '$ACTION_REPORT_ARTIFACT'. Use only A-Z, a-z, 0-9, ., _ and -"
 fi
+# auto and false send nothing yet, because vet has no automatic upload.
+case ${ACTION_CLOUD:=auto} in
+  auto | true | false) ;;
+  *) fail "The cloud input is not valid: '$ACTION_CLOUD'. Use auto, true or false" ;;
+esac
 case ${ACTION_FAIL_ON:=attacks} in
   none) ;;
   *) args+=(--fail-on "$ACTION_FAIL_ON") ;;
@@ -188,6 +193,12 @@ elif [ -n "$tenant" ]; then
       fail "The tenant-id input with no api-key input needs an ID token of GitHub. Give the job the permission id-token: write, or set the api-key input"
     fi
   fi
+fi
+
+# A fork run has no credentials, and the warning above says so. vet then
+# sends no report.
+if [ "$ACTION_CLOUD" = true ] && [ "$cloud" != none ]; then
+  args+=(--report cloud)
 fi
 
 code=0

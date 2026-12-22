@@ -686,6 +686,43 @@ func TestScan(t *testing.T) {
 			output:   "::warning::GitHub gives no ID token to a pull request from a fork",
 		},
 		{
+			name:  "cloud true with tenant-id sends the report to SafeDep Cloud",
+			event: "push",
+			env: map[string]string{
+				"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "acme.safedep.io", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example",
+			},
+			args:  []string{"--report\ncloud\n"},
+			cloud: "tenant=acme.safedep.io key=unset",
+		},
+		{
+			name:   "cloud auto sends nothing",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "auto", "ACTION_TENANT_ID": "acme.safedep.io", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example"},
+			noArgs: []string{"--report\ncloud"},
+		},
+		{
+			name:   "cloud false sends nothing",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "false", "ACTION_TENANT_ID": "acme.safedep.io", "ACTION_API_KEY": "sfd_secret"},
+			noArgs: []string{"--report\ncloud"},
+		},
+		{
+			name:     "cloud true in a pull request from a fork warns and sends nothing",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "acme.safedep.io"},
+			noArgs:   []string{"--report\ncloud"},
+			cloud:    "tenant=unset key=unset",
+			output:   "::warning::GitHub gives no ID token to a pull request from a fork",
+		},
+		{
+			name:   "a cloud input that is not valid fails",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "yes"},
+			exit:   1,
+			output: "The cloud input is not valid: 'yes'. Use auto, true or false",
+		},
+		{
 			name:   "tenant-id with no ID token outside a fork fails and names the permission",
 			event:  "pull_request",
 			env:    map[string]string{"ACTION_TENANT_ID": "acme.safedep.io"},
