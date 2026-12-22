@@ -1,6 +1,7 @@
 package report
 
 import (
+	"maps"
 	"slices"
 
 	controltowerv1pb "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/controltower/v1"
@@ -37,7 +38,7 @@ func header(h *report.Header) *cloudreportv1.CloudReportHeader {
 		Continued:        s.Continued,
 		Reach:            reach(s.Reach),
 		Preset:           s.Preset,
-		SkippedEnrichers: s.Skipped,
+		SkippedEnrichers: slices.Clone(s.Skipped),
 		BaseRef:          s.BaseRef,
 		GitRef:           s.GitRef,
 		GitSha:           s.GitSHA,
@@ -107,7 +108,7 @@ func reach(r *report.ReachInfo) *cloudreportv1.ReachInfo {
 		return nil
 	}
 	b := cloudreportv1.ReachInfo_builder{
-		Level: reachLevels[r.Level], Status: reachStatuses[r.Status], SymbolData: r.SymbolData, Versions: r.Versions,
+		Level: reachLevels[r.Level], Status: reachStatuses[r.Status], SymbolData: r.SymbolData, Versions: maps.Clone(r.Versions),
 	}
 	if r.Symbols != nil {
 		b.Symbols = cloudreportv1.ReachInfo_SymbolBundle_builder{Id: r.Symbols.ID, Records: uint32(r.Symbols.Records)}.Build()
@@ -185,7 +186,7 @@ func trailer(t *report.Trailer) *cloudreportv1.CloudReportTrailer {
 		}.Build(),
 		Gate: cloudreportv1.Gate_builder{
 			Outcome: gateOutcomes[t.Gate.Outcome], FailOn: string(t.Gate.FailOn), Policy: t.Gate.Policy,
-			Rules: t.Gate.Rules, PolicyChanged: t.Gate.PolicyChanged,
+			Rules: slices.Clone(t.Gate.Rules), PolicyChanged: t.Gate.PolicyChanged,
 			FailedFindingCount: uint32(len(t.Gate.FindingIDs)), RuleCount: uint32(len(t.Gate.Rules)),
 		}.Build(),
 		FinishedAt: timestamppb.New(t.FinishedAt),
