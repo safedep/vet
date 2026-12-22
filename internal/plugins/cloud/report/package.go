@@ -6,6 +6,7 @@ import (
 
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
 	vulnerabilityv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vulnerability/v1"
+	"github.com/safedep/dry/log"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/safedep/vet/v2/internal/plugins/sources/git"
@@ -63,6 +64,13 @@ func manifest(m *model.Manifest) *cloudreportv1.CloudReportRecord {
 // of its previous insight, and its symbol records. They follow the Package
 // record, as the contract orders them.
 func packageRecords(e *report.PackageEntry) []*cloudreportv1.CloudReportRecord {
+	// A package with a name that has no PURL, such as a name with "//",
+	// comes from a manifest. SafeDep Cloud cannot join it, so vet sends
+	// the rest of the report without it.
+	if e.PURL == "" {
+		log.Warnf("cloud report: vet leaves out the package %s, because it has no PURL", e.ID)
+		return nil
+	}
 	out := []*cloudreportv1.CloudReportRecord{cloudreportv1.CloudReportRecord_builder{Package: packageOf(e)}.Build()}
 	out = append(out, packageUses(e)...)
 	out = append(out, vulnerabilityRecords(e.PURL, e.Insight, cloudreportv1.PackageVulnerabilities_INSIGHT_KIND_CURRENT)...)
@@ -112,8 +120,8 @@ func packageOf(e *report.PackageEntry) *cloudreportv1.Package {
 		Relation: relation(e.Direct), DependencyGroup: dependencyGroup(e.Dev), Change: changes[e.Change],
 		PreviousVersion: e.PreviousVersion, PreviousResolved: git.Redact(e.PreviousResolved), PreviousIntegrity: e.PreviousIntegrity,
 		Line: uint32(e.Line), Resolved: git.Redact(e.Resolved), Integrity: e.Integrity, Local: e.Local, Replaces: e.Replaces,
-		Insight: insight(e.Insight), Malware: malware(e.Malware), Usage: usage(e.Usage),
-		PreviousInsight: insight(e.PreviousInsight),
+		Insight: insight(e.PURL, e.Insight), Malware: malware(e.Malware), Usage: usage(e.Usage),
+		PreviousInsight: insight(e.PURL, e.PreviousInsight),
 		ManifestCount:   uint32(len(e.ManifestIDs)), UseCount: uint32(len(e.Uses)),
 	}
 	if d := e.Declared; d != nil {
@@ -157,7 +165,7 @@ func dependencyGroup(dev bool) cloudreportv1.DependencyGroup {
 	return cloudreportv1.DependencyGroup_DEPENDENCY_GROUP_PRODUCTION
 }
 
-func insight(in *model.Insight) *cloudreportv1.Insight {
+func insight(purl string, in *model.Insight) *cloudreportv1.Insight {
 	if in == nil {
 		return nil
 	}
@@ -173,7 +181,11 @@ func insight(in *model.Insight) *cloudreportv1.Insight {
 		b.Provenance = cloudreportv1.Insight_PROVENANCE_PRESENT
 	}
 	if sc := in.Scorecard; sc != nil {
-		b.Scorecard = cloudreportv1.Scorecard_builder{Score: sc.Score, Checks: sc.Checks}.Build()
+		if inRange(sc.Score) {
+			b.Scorecard = cloudreportv1.Scorecard_builder{Score: sc.Score, Checks: sc.Checks}.Build()
+		} else {
+			log.Warnf("cloud report: vet leaves out the scorecard of %s, because its score %v is not from 0 to 10", purl, sc.Score)
+		}
 	}
 	return b.Build()
 }
@@ -185,13 +197,35 @@ func vulnerabilityRecords(purl string, in *model.Insight, kind cloudreportv1.Pac
 		return nil
 	}
 	var out []*cloudreportv1.CloudReportRecord
-	for vs := range slices.Chunk(in.Vulnerabilities, maxVulnerabilities) {
+	for vs := range slices.Chunk(advisories(purl, in.Vulnerabilities), maxVulnerabilities) {
 		out = append(out, cloudreportv1.CloudReportRecord_builder{PackageVulnerabilities: cloudreportv1.PackageVulnerabilities_builder{
 			Purl: purl, Insight: kind, Vulnerabilities: mapAll(vs, vulnerability),
 		}.Build()}.Build())
 	}
 	return out
 }
+
+// advisories returns the advisories that SafeDep Cloud takes. An advisory
+// comes from a database outside vet. vet leaves out an advisory with no id,
+// and a CVSS score that is not from 0 to 10.
+func advisories(purl string, vs []model.Vulnerability) []model.Vulnerability {
+	out := make([]model.Vulnerability, 0, len(vs))
+	for _, v := range vs {
+		if v.ID == "" {
+			log.Warnf("cloud report: vet leaves out an advisory of %s, because it has no id", purl)
+			continue
+		}
+		if !inRange(v.CVSS) {
+			log.Warnf("cloud report: vet leaves out the CVSS score %v of %s on %s, because it is not from 0 to 10", v.CVSS, v.ID, purl)
+			v.CVSS = 0
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// inRange reports a score from 0 to 10. NaN is not in the range.
+func inRange(score float64) bool { return score >= 0 && score <= 10 }
 
 func vulnerability(v model.Vulnerability) *cloudreportv1.Vulnerability {
 	return cloudreportv1.Vulnerability_builder{
