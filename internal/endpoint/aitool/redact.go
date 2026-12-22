@@ -362,9 +362,11 @@ var closer = map[byte]byte{'(': ')', '{': '}', '[': ']'}
 // $'...', vet decodes each escape as bash does, so $'--tok\x65n' is --token
 // and $'a\' b' is one word. A NUL ends the text of its $'...', as in bash,
 // so $'--to\0x'ken is --token. bash reads $"..." as "..." when it has no
-// translation, so $"--api-key" is --api-key. A backslash and a newline out of single quotes
-// join two lines, so they are not a part of a word. A command substitution,
-// $(...) or `...`, is a part of its word with its white space, as in
+// translation, so $"--api-key" is --api-key. A backslash and a newline out
+// of single quotes join two lines, so they are not a part of a word. They
+// also join a "$", a "<" or a ">" to the next character, as in
+// $\<newline>(printf abc). A command substitution, $(...) or `...`, is a
+// part of its word with its white space, as in
 // --token $(printf abc). Quotes start again in $(...), as in a shell. A ")"
 // in quotes there, or the ")" of a subshell, as in $( (a); b), does not end
 // it. The quotes around "$(...)" go on after it. A process substitution,
@@ -395,9 +397,13 @@ func shellWords(s string) []word {
 			i++
 			continue
 		}
+		next := i + 1
+		if c == '$' || c == '<' || c == '>' {
+			next = afterJoins(s, next)
+		}
 		top := quote == 0 && len(outer) == 0 && !tick
 		compound := top && c == '(' && assign.opens(b.String())
-		process := quote == 0 && (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '('
+		process := quote == 0 && (c == '<' || c == '>') && next < len(s) && s[next] == '('
 		if top && !compound && !process && strings.IndexByte(" \t\r\n\v\f|&;()<>", c) >= 0 {
 			isRedirect := c == '<' || c == '>'
 			descriptor := start >= 0 && isRedirect && isDescriptor(strings.ReplaceAll(s[start:i], "\\\n", ""))
@@ -414,10 +420,10 @@ func shellWords(s string) []word {
 		}
 		if quote != '\'' && quote != '$' {
 			switch {
-			case process || c == '$' && i+1 < len(s) && strings.IndexByte("({[", s[i+1]) >= 0:
-				outer = append(outer, expansion{quote: quote, end: closer[s[i+1]]})
+			case process || c == '$' && next < len(s) && strings.IndexByte("({[", s[next]) >= 0:
+				outer = append(outer, expansion{quote: quote, end: closer[s[next]]})
 				quote = 0
-				opener = i + 1
+				opener = next
 			case compound || c == '(' && len(outer) > 0 && outer[len(outer)-1].end == ')' && quote == 0 && i != opener:
 				outer = append(outer, expansion{end: ')'})
 			case c == '[' && quote == 0 && (top && name.of(b.String()) || len(outer) > 0 && outer[len(outer)-1].end == ']' && i != opener):
@@ -453,12 +459,12 @@ func shellWords(s string) []word {
 			case !nul:
 				b.WriteByte(c)
 			}
-		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '\'':
+		case quote == 0 && c == '$' && next < len(s) && s[next] == '\'':
 			quote = '$'
-			i++
-		case quote == 0 && c == '$' && i+1 < len(s) && s[i+1] == '"':
+			i = next
+		case quote == 0 && c == '$' && next < len(s) && s[next] == '"':
 			quote = '"'
-			i++
+			i = next
 		case c == '\\' && i+1 < len(s) && (quote == 0 || strings.IndexByte("\"\\$`", s[i+1]) >= 0):
 			i++
 			b.WriteByte(s[i])
@@ -474,6 +480,16 @@ func shellWords(s string) []word {
 		words = append(words, word{text: b.String(), start: start, end: len(s), redirect: redirect})
 	}
 	return words
+}
+
+// afterJoins returns the index of the first byte from i on that is not in a
+// backslash and a newline. bash removes each such pair before it reads the
+// line.
+func afterJoins(s string, i int) int {
+	for i+1 < len(s) && s[i] == '\\' && s[i+1] == '\n' {
+		i += 2
+	}
+	return i
 }
 
 // assignment tracks a word that is a shell assignment with a compound
@@ -643,8 +659,10 @@ func headerName(arg string) (string, bool) {
 }
 
 // opensSubstitution reports a word that holds the start of a command or a
-// process substitution, whose end vet cannot always find.
+// process substitution, whose end vet cannot always find. bash joins the
+// lines first, as in $\<newline>(printf abc).
 func opensSubstitution(word string) bool {
+	word = strings.ReplaceAll(word, "\\\n", "")
 	return slices.ContainsFunc([]string{"$(", "<(", ">("}, func(open string) bool {
 		return strings.Contains(word, open)
 	})
