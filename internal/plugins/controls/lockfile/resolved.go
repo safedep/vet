@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/plugins/sources/git"
 	"github.com/safedep/vet/v2/model"
 )
 
@@ -23,13 +24,13 @@ func (c *Control) resolvedEntries(m *model.Manifest) []finding.Finding {
 		if !c.trustedSource(p.ID.Ecosystem(), raw) {
 			out = append(out, c.packageFinding(IDUntrustedRegistry, m, p, key,
 				fmt.Sprintf("%s resolves from an untrusted host", name),
-				fmt.Sprintf("The lockfile installs %s from %s. The host is not a trusted registry.", name, raw)))
+				fmt.Sprintf("The lockfile installs %s from %s. The host is not a trusted registry.", name, git.Redact(raw))))
 			continue
 		}
 		if p.ID.Ecosystem() == model.EcosystemNpm && !c.followsConvention(raw, name, "") {
 			out = append(out, c.packageFinding(IDPathMismatch, m, p, key,
 				fmt.Sprintf("%s resolves from the URL of another package", name),
-				fmt.Sprintf("The lockfile installs %s from %s. The URL path does not match the package name.", name, raw)))
+				fmt.Sprintf("The lockfile installs %s from %s. The URL path does not match the package name.", name, git.Redact(raw))))
 		}
 	}
 	return out
@@ -93,7 +94,7 @@ func (c *Control) packageFinding(id string, m *model.Manifest, p *model.Package,
 		ControlID: id, Family: finding.FamilyLockfile, Severity: finding.SeverityHigh,
 		Confidence: finding.ConfidenceMedium, Title: title, Description: desc,
 	}, m.Path, p, key)
-	f.Evidence = []finding.Evidence{{Source: "lockfile", Summary: p.Resolved}}
+	f.Evidence = []finding.Evidence{{Source: "lockfile", Summary: git.Redact(p.Resolved)}}
 	f.References = []string{cweURL}
 	f.Remediation = &finding.Remediation{
 		Summary: remediation(id),
