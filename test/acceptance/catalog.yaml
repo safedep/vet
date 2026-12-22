@@ -949,13 +949,13 @@
   title: "cloud report: a failed upload"
   category: cloud
   tier: P0
-  guarantee: "A failed upload is a warning and the exit code follows the gate. With plugins.cloud.options.required, it exits 3, also when the gate fails. vet tries 3 times when SafeDep Cloud does not answer and names the vet report show command, and once on a refusal. A run with no credentials, with no origin and no project option, or with the cloud config off exits 2 before the scan and sends nothing. vet endpoint audit with --report cloud or --report cloud=PATH exits 2 with usage_cloud_endpoint_audit before the audit runs."
+  guarantee: "A failed upload is a warning and the exit code follows the gate. With plugins.cloud.options.required, it exits 3, also when the gate fails. vet tries 3 times when SafeDep Cloud does not answer and names the vet report show command, and once on a refusal. A run with no credentials, with no origin and no project option, with a cloud config for another tenant (usage_cloud_tenant), or with the cloud config off exits 2 before the scan and sends nothing. vet endpoint audit with --report cloud or --report cloud=PATH exits 2 with usage_cloud_endpoint_audit before the audit runs."
   labels: [cloud, gate]
 - id: cloud/upload/workload
   title: "cloud report: a workload credential"
   category: cloud
   tier: P1
-  guarantee: "In a GitHub Actions job, vet scan --report cloud sends the report with the workload credential and needs no origin and no project option. When SafeDep Cloud refuses the workload identity, vet warns and makes no upload call."
+  guarantee: "In a GitHub Actions job, vet scan --report cloud and vet report show --report cloud send the report with the workload credential, need no origin and no project option, and revoke the credential at the end. vet runs the exchange before the scan, also with no SafeDep enricher. When SafeDep Cloud refuses the workload identity, vet warns and makes no upload call."
   labels: [cloud, ci]
 - id: cloud/upload/profile
   title: "cloud report: the shared login"
