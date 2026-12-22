@@ -16,13 +16,15 @@ import (
 // scan. SafeDep Cloud places a scan in a project and a version by them.
 type checkout struct {
 	head gitbase.Head
-	ci   *report.CIRun
+	// origin is the origin of head in the form of git.OriginURL, with no
+	// token.
+	origin string
+	ci     *report.CIRun
 }
 
 // readCheckout reads the CI run of the scan and, for a directory target,
-// its git working tree. An empty target reads the CI run only. A failure
-// does not stop the scan, because the fields only place the scan in
-// SafeDep Cloud.
+// its git working tree. A failure does not stop the scan, because the
+// fields only place the scan in SafeDep Cloud.
 func readCheckout(target string, getenv func(string) string) checkout {
 	run, onCI, err := ci.Detect(getenv)
 	if err != nil {
@@ -35,7 +37,7 @@ func readCheckout(target string, getenv func(string) string) checkout {
 			c.ci.PullRequest = run.Change.Number
 		}
 	}
-	if info, err := os.Stat(target); target == "" || err != nil || !info.IsDir() {
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
 		return c
 	}
 	head, err := gitbase.ReadHead(target)
@@ -46,12 +48,13 @@ func readCheckout(target string, getenv func(string) string) checkout {
 		log.Warnf("vet could not read the git working tree of %s: %v", target, err)
 		return c
 	}
-	// A CI checkout often has a detached HEAD. The ref of the run then
-	// names the branch or the tag.
-	if head.Ref == "" {
+	// A CI checkout often has a detached HEAD. The ref of a push or a tag
+	// run then names the branch or the tag. The ref of a pull request run
+	// can name the base branch, as with pull_request_target, so a pull
+	// request scan keeps no ref and SafeDep Cloud uses its number.
+	if head.Ref == "" && run.Change == nil {
 		head.Ref = run.Ref
 	}
-	head.Origin = git.OriginURL(head.Origin)
-	c.head = head
+	c.head, c.origin = head, git.OriginURL(head.Origin)
 	return c
 }

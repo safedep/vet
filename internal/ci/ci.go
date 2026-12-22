@@ -33,8 +33,9 @@ type Context struct {
 	Workspace string
 	// Output is the file of the step outputs, or "".
 	Output string
-	// Ref is the branch or the tag that the run builds, as refs/heads/main
-	// or refs/tags/v1.2.0. It is "" for a pull request.
+	// Ref is the branch or the tag of the run, as refs/heads/main or
+	// refs/tags/v1.2.0, or "". A pull request run has no such ref, except
+	// pull_request_target, which names the base branch.
 	Ref string
 	// Change is the pull request of the run, or nil for a push or a
 	// schedule.

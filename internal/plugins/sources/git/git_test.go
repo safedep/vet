@@ -62,7 +62,8 @@ func TestOriginURL(t *testing.T) {
 		"file:///srv/git/acme/app.git":                           "",
 		"/srv/git/acme/app.git":                                  "",
 		"C:/acme/app":                                            "",
-		"":                                                       "",
+		"github.com:x-access-token:ghp_secret@acme/app":          "", // trufflehog:ignore
+		"": "",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, OriginURL(in), in)
