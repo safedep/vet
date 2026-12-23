@@ -381,6 +381,53 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// fakePowerShell stands in for Expand-Archive. It logs the archive, the
+// destination and the command, and writes a vet that prints the archive.
+const fakePowerShell = `#!/usr/bin/env bash
+printf 'zip=%s dest=%s %s\n' "$ZIP" "$DEST" "$*" >"$FAKE/powershell"
+printf '#!/bin/sh\necho %s\n' "$(basename "$ZIP")" >"$DEST/vet"
+chmod +x "$DEST/vet"
+`
+
+// A Windows runner has no unzip in the bash of Git for Windows. The action
+// must extract the zip release with PowerShell, or it cannot install vet.
+func TestInstallExtractsTheWindowsZipWithPowerShell(t *testing.T) {
+	needTools(t, "jq", "awk", "mktemp")
+	needOneOf(t, "sha256sum", "shasum")
+	const (
+		tag = "v2.0.0-alpha.20261002000000"
+		zip = "vet_Windows_x86_64.zip"
+	)
+	actionDir, fake, bin := installFixture(t, time.Now().UTC(), "", []release{{tag: tag, prerelease: true, age: 72 * time.Hour}})
+	data := "zip bytes"
+	sum := sha256.Sum256([]byte(data))
+	writeFile(t, filepath.Join(fake, "assets", tag, zip), data, 0o644)
+	writeFile(t, filepath.Join(fake, "assets", tag, "checksums.txt"), hex.EncodeToString(sum[:])+"  "+zip+"\n", 0o644)
+	writeFile(t, filepath.Join(bin, "powershell.exe"), fakePowerShell, 0o755)
+	writeFile(t, filepath.Join(bin, "cygpath"), "#!/bin/sh\necho \"$2\"\n", 0o755)
+
+	runner := t.TempDir()
+	path := filepath.Join(runner, "path")
+	out, code := run(t, runner, map[string]string{
+		"PATH":        bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"FAKE":        fake,
+		"RUNNER_OS":   "Windows",
+		"RUNNER_ARCH": "X64",
+		"RUNNER_TEMP": runner,
+		"GITHUB_PATH": path,
+	}, filepath.Join(actionDir, "install.sh"))
+	require.Equal(t, 0, code, out)
+
+	dirs, err := os.ReadFile(path)
+	require.NoError(t, err)
+	got, err := exec.Command(filepath.Join(strings.TrimSpace(string(dirs)), "vet")).Output()
+	require.NoError(t, err)
+	assert.Equal(t, zip, strings.TrimSpace(string(got)))
+	call, err := os.ReadFile(filepath.Join(fake, "powershell"))
+	require.NoError(t, err)
+	assert.Contains(t, string(call), "Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST -Force")
+}
+
 func needOneOf(t *testing.T, tools ...string) {
 	t.Helper()
 	for _, tool := range tools {
