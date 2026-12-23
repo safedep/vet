@@ -135,11 +135,13 @@ func (u *uploader) put(ctx context.Context, t *controltowerv1.BeginCloudReportUp
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
-		return err
-	}
+	// The status comes first. A broken body read is a network error that
+	// vet retries, and it must not hide a refusal.
 	if resp.StatusCode/100 != 2 {
 		return putError{status: resp.StatusCode}
+	}
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		return err
 	}
 	return nil
 }
