@@ -716,6 +716,24 @@ func TestScan(t *testing.T) {
 			output:   "::warning::GitHub gives no ID token to a pull request from a fork",
 		},
 		{
+			// A tenant-id from a secret is empty in a fork run, as is a
+			// SafeDep key in the environment of the job.
+			name:     "cloud true in a pull request from a fork with an empty tenant-id warns and sends nothing",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "", "SAFEDEP_API_KEY": ""},
+			noArgs:   []string{"--report\ncloud"},
+			output:   "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud",
+		},
+		{
+			name:     "cloud true in a fork job with a SafeDep key in the environment sends the report",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "SAFEDEP_API_KEY": "sfd_job", "SAFEDEP_TENANT_ID": "job.safedep.io"},
+			args:     []string{"--report\ncloud\n"},
+			cloud:    "tenant=job.safedep.io key=sfd_job",
+		},
+		{
 			name:   "a cloud input that is not valid fails",
 			event:  "push",
 			env:    map[string]string{"ACTION_CLOUD": "yes"},
