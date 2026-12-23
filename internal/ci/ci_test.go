@@ -59,6 +59,33 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+// TestDetectRefOfABranchOrATag holds the ref that names the version of a
+// scan in SafeDep Cloud when the checkout has a detached HEAD. The merge ref
+// of a pull request names no version. The ref of pull_request_target names
+// the base branch, also when vet cannot read the event.
+func TestDetectRefOfABranchOrATag(t *testing.T) {
+	cases := []struct{ event, file, ref, want string }{
+		{event: "push", file: "push.json", ref: "refs/heads/main", want: "refs/heads/main"},
+		{event: "push", file: "push.json", ref: "refs/tags/v1.2.0", want: "refs/tags/v1.2.0"},
+		{event: "push", file: "push.json", ref: "refs/pull/7/merge"},
+		{event: "push", file: "push.json", ref: ""},
+		{event: "pull_request_target", file: "missing.json", ref: "refs/heads/main"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.event+" "+tc.ref, func(t *testing.T) {
+			env := githubEnv(tc.event, tc.file)
+			c, ok, _ := Detect(func(k string) string {
+				if k == "GITHUB_REF" {
+					return tc.ref
+				}
+				return env(k)
+			})
+			require.True(t, ok)
+			assert.Equal(t, tc.want, c.Ref)
+		})
+	}
+}
+
 func TestDetectBadEvent(t *testing.T) {
 	_, ok, err := Detect(githubEnv("pull_request", "missing.json"))
 	assert.True(t, ok)

@@ -209,6 +209,42 @@ func Redact(target string) string {
 	return scheme + "://" + authority + "/" + path
 }
 
+// OriginURL returns a repository URL as https://<host>/<owner>/<repo>, the
+// form by which SafeDep Cloud finds the project of a scan. It takes the
+// HTTPS, SSH and scp forms, and drops the user name, the token, the port and
+// ".git". It returns "" for a URL whose path is not exactly an owner and a
+// repository, such as a GitLab subgroup, and for a local repository.
+func OriginURL(repoURL string) string {
+	var host, path string
+	if strings.Contains(repoURL, "://") {
+		u, err := url.Parse(repoURL)
+		if err != nil || u.Scheme == "file" {
+			return ""
+		}
+		// The escaped path keeps a reserved character, such as %23, in the
+		// name of the repository.
+		host, path = u.Hostname(), u.EscapedPath()
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+	} else {
+		// The scp form, [user@]host:owner/repo. As in git, a slash before
+		// the colon makes a local path. A one-letter host is the drive of a
+		// Windows path, as in C:/repos/app. A path with "@" or ":" is not
+		// this form, and can hold a token.
+		authority, p, ok := strings.Cut(repoURL, ":")
+		host, path = authority[strings.LastIndex(authority, "@")+1:], p
+		if !ok || len(host) == 1 || strings.ContainsAny(authority, `/\`) || strings.ContainsAny(path, "@:") {
+			return ""
+		}
+	}
+	parts := strings.Split(trimGit(strings.Trim(path, "/")), "/")
+	if host == "" || len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	return "https://" + strings.ToLower(host) + "/" + parts[0] + "/" + parts[1]
+}
+
 // LocalPath returns the path of a file:// URL. It takes a Windows path in
 // both forms, file://C:\repo and file:///C:/repo, which url.Parse rejects.
 func LocalPath(repoURL string) (string, bool) {

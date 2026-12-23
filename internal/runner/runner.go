@@ -227,6 +227,10 @@ type hashed struct {
 	// crypto asset.
 	CryptoProfile string `json:"crypto_profile,omitempty"`
 	CryptoRules   int    `json:"crypto_rules,omitempty"`
+	// A stopped scan of another commit or branch does not continue,
+	// because its header names that commit and that branch.
+	GitRef string `json:"git_ref,omitempty"`
+	GitSHA string `json:"git_sha,omitempty"`
 }
 
 // withCrypto adds the crypto profile and the rules version, when the scan
@@ -378,6 +382,10 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 	if err != nil {
 		return err
 	}
+	var co checkout
+	if o.Source == nil {
+		co = readCheckout(o.Target, os.Getenv)
+	}
 	evaluator, err := newEvaluator(ctx, cfg, gate.FailOn, pol.Source)
 	if err != nil {
 		return err
@@ -457,7 +465,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			BaseRef: o.BaseRef, Exclude: exclude, API: cl.APIURL, Anonymous: creds.Anonymous(),
 			Tenant: creds.TenantDomain(), Enrichers: enricherIDs(set), Packages: string(packages), TrustActionsLock: trustLock, Reach: code.reach.Level, Budget: code.budget,
 			Entrypoints: code.config.Entrypoints, EntrypointsOnly: code.config.EntrypointsOnly,
-			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin,
+			SymbolsBundle: code.config.SymbolsBundle, SymbolsPin: code.config.SymbolsPin, GitRef: co.head.Ref, GitSHA: co.head.SHA,
 		}.withCrypto(cryptoInfo))
 		if err != nil {
 			return err
@@ -478,6 +486,7 @@ func Scan(ctx context.Context, a *app.App, o Options) error {
 			},
 			Enrichers: enricherSpecs(set), Controls: engineControls(ctrls), Exclude: exclude,
 			Kind: kind, Mode: mode, BaseRef: o.BaseRef, OptionsHash: hash, VetVersion: version.Version(), TrustActionsLock: trustLock,
+			GitRef: co.head.Ref, GitSHA: co.head.SHA, OriginURL: co.origin, RepoPath: co.head.RepoPath, CI: co.ci,
 			Resume: o.Resume, Fresh: o.Fresh, ContinueWithin: within, Strict: o.Strict || cfg.Scan.Strict,
 			Diagnostics: append(append(pol.diagnostics(), credDiags...), cryptoDiagnostics(cryptoInfo, cryptoOff, code.on)...),
 			BatchSize:   100, Observer: v, Opened: notContinued, Reach: code.reach, Crypto: cryptoInfo, Preset: o.Preset, Skipped: skipped,
