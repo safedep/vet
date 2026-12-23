@@ -308,15 +308,20 @@ The action gives the credentials to vet only. Later steps of the job do not get 
 
 `cloud: true` sends the report of the scan to SafeDep Cloud with these credentials
 (`vet scan --report cloud`). The job log prints the URL of the scan. A failed upload is a warning,
-and the gate sets the exit code. With no credentials, vet stops before the scan with exit code 2.
+and the gate sets the exit code. When the vet config sets `plugins.cloud.options.required: true`, a
+failed upload fails the job. With no credentials, vet stops before the scan with exit code 2.
+
+The `cloud` input does not change `args`. If `args` already holds `--report cloud`, remove it when
+you set `cloud: true`. vet refuses a report format that it gets twice, and stops before the scan.
 
 Set `tenant-id` to choose the tenant. With no `tenant-id`, vet uses a credential that the runner
 already has, such as the `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID` environment variables or a vet
 login. vet then sends the report to the tenant of that credential.
 
 GitHub gives a pull request from a fork no ID token and no secrets, so a fork run sends nothing. A
-fork job that gets a credential in another way, such as a `pull_request_target` workflow with an API
-key, sends the report.
+fork job that gets an API key in the `SAFEDEP_API_KEY` environment variable, such as a
+`pull_request_target` workflow, sends the report. In a fork run, the action looks only at that
+variable. It does not send with a vet login that the runner holds.
 
 `auto` and `false` send nothing in this release. A later release makes `auto` send the report.
 
