@@ -209,6 +209,31 @@ warnings of the code analysis, as a stale symbol bundle or a dependency with no 
 It also includes the `enrich_not_sent` warnings, so `--strict` fails each scan that holds a Hugging
 Face model. SafeDep did not check the model, and `--strict` fails on each gap in the checks.
 
+`--report cloud` sends the report to SafeDep Cloud, and vet prints the URL of the scan in the app.
+It needs credentials: the profile of `safedep auth login`, an API key of `vet auth login`, or a
+workload credential in a GitHub Actions job. vet checks the run before the scan, and exits 2 with no
+scan when SafeDep Cloud cannot take the report:
+
+| Code | Cause |
+| --- | --- |
+| `usage_cloud_credentials` | The run has no credentials. A profile with the OAuth tokens of the user and no API key counts as no credentials. |
+| `usage_cloud_project` | The target has no git origin of the form `https://host/owner/repo`, and `plugins.cloud.options.project` is not set. A GitLab subgroup needs the option. A workload credential needs neither. |
+| `usage_cloud_off` | The SafeDep cloud config turns vet off. The message names the file and the key. |
+| `usage_cloud_tenant` | The SafeDep cloud config names another tenant than the login. |
+| `usage_cloud_endpoint_audit` | `vet endpoint audit` has no cloud report yet, also with `--report cloud=PATH`. |
+
+The options are under `plugins.cloud.options`, or in `VET_PLUGINS_CLOUD_OPTIONS_<OPTION>`:
+
+| Option | Use |
+| --- | --- |
+| `project` | The name of the project in SafeDep Cloud. Without it, SafeDep Cloud names the project by the origin. |
+| `version` | The project version. Without it, SafeDep Cloud takes the branch, the tag or the pull request of the scan. vet reads them on GitHub Actions. On another CI platform, a build with a detached HEAD has no branch, so set `VET_PLUGINS_CLOUD_OPTIONS_VERSION` there. |
+| `required` | `true` makes a failed upload exit 3, also when the gate fails. Without it, a failed upload is a warning. |
+
+vet tries each step of the upload 3 times when SafeDep Cloud does not answer, for at most 10
+minutes. When the tries run out, the warning names the command that sends the saved scan again:
+`vet report show SCAN_ID --report cloud`. SafeDep Cloud keeps one report for each scan id.
+
 vet saves each scan in the state directory. `vet report show` renders it again with no new scan. A
 scan that a signal stops saves its progress, and the next `vet scan` of the target continues it. A
 newer scan of the target supersedes the stopped scan, and only `--resume` continues it.
@@ -228,6 +253,7 @@ vet scan oci://alpine:3.20 --ephemeral
 vet scan /srv/app --packages installed
 vet scan . --preset cbom
 vet scan pkg:npm/left-pad@1.3.0 -o jsonl
+vet scan . --report cloud
 ```
 
 ## Exit codes
@@ -236,6 +262,6 @@ vet scan pkg:npm/left-pad@1.3.0 -o jsonl
 | --- | --- |
 | 0 | The scan completed, and the gate passed or no gate is set. |
 | 1 | The gate failed. The report is complete and written. |
-| 2 | A flag, the target, the config, the credentials or the policy is not valid. No scan ran. |
-| 3 | The scan or a report write failed, or `--strict` found a diagnostic. |
+| 2 | A flag, the target, the config, the credentials or the policy is not valid, or `--report cloud` cannot send. No scan ran. |
+| 3 | The scan or a report write failed, a required upload failed, or `--strict` found a diagnostic. |
 | 130 | A signal stopped the scan. vet saved the progress, and the next `vet scan` continues it. |

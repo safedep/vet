@@ -1,0 +1,38 @@
+# safedep auth login saves the OAuth tokens of the user and an API key in
+# the keychain profile that every SafeDep tool reads. vet scan --report
+# cloud sends with that API key, with no vet auth login. A profile with the
+# tokens and no API key counts as no credentials, because the upload takes
+# an API key. The harness keeps the profile in cloud.keychain_file.
+[!git] skip 'needs git'
+cd repo
+exec git -c user.email=t@example.com -c user.name=t init -q -b main
+exec git remote add origin https://github.com/acme/app.git
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+
+cp $WORK/tokens-only.json $WORK/home/keychain.json
+execexit 2 vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet has no SafeDep Cloud credentials'
+stub calls cloudreport 0
+
+cp $WORK/cli-login.json $WORK/home/keychain.json
+exec vet scan . --mode plain --report cloud --state-dir $WORK/state
+stderr 'vet published the cloud report'
+stub uploads
+stdout '^scan=[0-9a-f]{12} tenant=acme\.safedep\.io .* done=true$'
+
+-- tokens-only.json --
+{
+  "default/token": "stub-access-token",
+  "default/refresh_token": "stub-refresh-token",
+  "default/tenant_domain": "acme.safedep.io"
+}
+-- cli-login.json --
+{
+  "default/token": "stub-access-token",
+  "default/refresh_token": "stub-refresh-token",
+  "default/tenant_domain": "acme.safedep.io",
+  "default/api_key": "sk_test_cli"
+}
+-- repo/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"safedep-test-pkg": "0.1.3"}}, "node_modules/safedep-test-pkg": {"version": "0.1.3", "resolved": "https://registry.npmjs.org/safedep-test-pkg/-/safedep-test-pkg-0.1.3.tgz"}}}

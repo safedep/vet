@@ -30,6 +30,8 @@ func TestOptions(t *testing.T) {
 	}{
 		{name: "no options"},
 		{name: "project", opts: map[string]any{"project": "web"}},
+		{name: "version and required", opts: map[string]any{"version": "main", "required": true}},
+		{name: "required takes a bool", opts: map[string]any{"required": "yes"}, err: true},
 		{name: "the upload option is gone", opts: map[string]any{"upload": true}, err: true},
 		{name: "unknown option", opts: map[string]any{"bucket": "x"}, err: true},
 	}
@@ -41,7 +43,10 @@ func TestOptions(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.NotNil(t, s)
+			sink, ok := s.(*Sink)
+			require.True(t, ok)
+			assert.Equal(t, tc.opts["project"] != nil, sink.Project() != "")
+			assert.Equal(t, tc.opts["required"] == true, sink.Required())
 		})
 	}
 }
@@ -53,7 +58,9 @@ func TestOptionsSchema(t *testing.T) {
 	require.True(t, ok)
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(sc.OptionsSchema(), &schema))
-	assert.Contains(t, schema["properties"], "project")
+	for _, key := range []string{"project", "version", "required"} {
+		assert.Contains(t, schema["properties"], key)
+	}
 	assert.NotContains(t, schema["properties"], "upload")
 }
 
