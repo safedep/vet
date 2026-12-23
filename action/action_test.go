@@ -381,6 +381,53 @@ func TestInstall(t *testing.T) {
 	}
 }
 
+// fakePowerShell stands in for Expand-Archive. It logs the archive, the
+// destination and the command, and writes a vet that prints the archive.
+const fakePowerShell = `#!/usr/bin/env bash
+printf 'zip=%s dest=%s %s\n' "$ZIP" "$DEST" "$*" >"$FAKE/powershell"
+printf '#!/bin/sh\necho %s\n' "$(basename "$ZIP")" >"$DEST/vet"
+chmod +x "$DEST/vet"
+`
+
+// A Windows runner has no unzip in the bash of Git for Windows. The action
+// must extract the zip release with PowerShell, or it cannot install vet.
+func TestInstallExtractsTheWindowsZipWithPowerShell(t *testing.T) {
+	needTools(t, "jq", "awk", "mktemp")
+	needOneOf(t, "sha256sum", "shasum")
+	const (
+		tag = "v2.0.0-alpha.20261002000000"
+		zip = "vet_Windows_x86_64.zip"
+	)
+	actionDir, fake, bin := installFixture(t, time.Now().UTC(), "", []release{{tag: tag, prerelease: true, age: 72 * time.Hour}})
+	data := "zip bytes"
+	sum := sha256.Sum256([]byte(data))
+	writeFile(t, filepath.Join(fake, "assets", tag, zip), data, 0o644)
+	writeFile(t, filepath.Join(fake, "assets", tag, "checksums.txt"), hex.EncodeToString(sum[:])+"  "+zip+"\n", 0o644)
+	writeFile(t, filepath.Join(bin, "powershell.exe"), fakePowerShell, 0o755)
+	writeFile(t, filepath.Join(bin, "cygpath"), "#!/bin/sh\necho \"$2\"\n", 0o755)
+
+	runner := t.TempDir()
+	path := filepath.Join(runner, "path")
+	out, code := run(t, runner, map[string]string{
+		"PATH":        bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"FAKE":        fake,
+		"RUNNER_OS":   "Windows",
+		"RUNNER_ARCH": "X64",
+		"RUNNER_TEMP": runner,
+		"GITHUB_PATH": path,
+	}, filepath.Join(actionDir, "install.sh"))
+	require.Equal(t, 0, code, out)
+
+	dirs, err := os.ReadFile(path)
+	require.NoError(t, err)
+	got, err := exec.Command(filepath.Join(strings.TrimSpace(string(dirs)), "vet")).Output()
+	require.NoError(t, err)
+	assert.Equal(t, zip, strings.TrimSpace(string(got)))
+	call, err := os.ReadFile(filepath.Join(fake, "powershell"))
+	require.NoError(t, err)
+	assert.Contains(t, string(call), "Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST -Force")
+}
+
 func needOneOf(t *testing.T, tools ...string) {
 	t.Helper()
 	for _, tool := range tools {
@@ -453,6 +500,9 @@ func TestScan(t *testing.T) {
 		// headRepo is the repository of the head of a pull request. Empty
 		// is the repository of the run.
 		headRepo string
+		// headGone gives the pull request no head repository, as GitHub
+		// does for a fork whose repository is gone.
+		headGone bool
 		// cloud is the SafeDep Cloud variables that vet gets.
 		cloud string
 	}{
@@ -686,6 +736,69 @@ func TestScan(t *testing.T) {
 			output:   "::warning::GitHub gives no ID token to a pull request from a fork",
 		},
 		{
+			name:  "cloud true with tenant-id sends the report to SafeDep Cloud",
+			event: "push",
+			env: map[string]string{
+				"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "acme.safedep.io", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example",
+			},
+			args:  []string{"--report\ncloud\n"},
+			cloud: "tenant=acme.safedep.io key=unset",
+		},
+		{
+			name:   "cloud auto sends nothing",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "auto", "ACTION_TENANT_ID": "acme.safedep.io", "ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example"},
+			noArgs: []string{"--report\ncloud"},
+		},
+		{
+			name:   "cloud false sends nothing",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "false", "ACTION_TENANT_ID": "acme.safedep.io", "ACTION_API_KEY": "sfd_secret"},
+			noArgs: []string{"--report\ncloud"},
+		},
+		{
+			name:     "cloud true in a pull request from a fork warns and sends nothing",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "acme.safedep.io"},
+			noArgs:   []string{"--report\ncloud"},
+			cloud:    "tenant=unset key=unset",
+			output:   "::warning::GitHub gives no ID token to a pull request from a fork",
+		},
+		{
+			// A tenant-id from a secret is empty in a fork run, as is a
+			// SafeDep key in the environment of the job.
+			name:     "cloud true in a pull request from a fork with an empty tenant-id warns and sends nothing",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "", "SAFEDEP_API_KEY": ""},
+			noArgs:   []string{"--report\ncloud"},
+			output:   "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud",
+		},
+		{
+			name:     "cloud true in a pull request from a deleted fork warns and sends nothing",
+			event:    "pull_request",
+			headGone: true,
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "", "SAFEDEP_API_KEY": ""},
+			noArgs:   []string{"--report\ncloud"},
+			output:   "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud",
+		},
+		{
+			name:     "cloud true in a fork job with a SafeDep key in the environment sends the report",
+			event:    "pull_request",
+			headRepo: "someone/web",
+			env:      map[string]string{"ACTION_CLOUD": "true", "SAFEDEP_API_KEY": "sfd_job", "SAFEDEP_TENANT_ID": "job.safedep.io"},
+			args:     []string{"--report\ncloud\n"},
+			cloud:    "tenant=job.safedep.io key=sfd_job",
+		},
+		{
+			name:   "a cloud input that is not valid fails",
+			event:  "push",
+			env:    map[string]string{"ACTION_CLOUD": "yes"},
+			exit:   1,
+			output: "The cloud input is not valid: 'yes'. Use auto, true or false",
+		},
+		{
 			name:   "tenant-id with no ID token outside a fork fails and names the permission",
 			event:  "pull_request",
 			env:    map[string]string{"ACTION_TENANT_ID": "acme.safedep.io"},
@@ -756,7 +869,11 @@ func TestScan(t *testing.T) {
 			if headRepo == "" {
 				headRepo = "acme/web"
 			}
-			writeFile(t, event, `{"pull_request": {"base": {"sha": "`+base+`"}, "head": {"sha": "`+head+`", "repo": {"full_name": "`+headRepo+`"}}}}`, 0o644)
+			headRepoJSON := `{"full_name": "` + headRepo + `"}`
+			if tc.headGone {
+				headRepoJSON = "null"
+			}
+			writeFile(t, event, `{"pull_request": {"base": {"sha": "`+base+`"}, "head": {"sha": "`+head+`", "repo": `+headRepoJSON+`}}}`, 0o644)
 			runner := filepath.Join(root, "runner")
 			require.NoError(t, os.MkdirAll(fake, 0o755))
 			require.NoError(t, os.MkdirAll(runner, 0o755))

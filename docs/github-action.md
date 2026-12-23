@@ -81,6 +81,7 @@ Then, in the settings of the repository:
 | `tenant-id` | empty | The domain of your SafeDep Cloud tenant, such as `acme.safedep.io`. With no `api-key`, vet exchanges the ID token of the job. See [SafeDep Cloud](#safedep-cloud) |
 | `api-key` | empty | A SafeDep Cloud API key of the tenant. It needs `tenant-id`, and it takes precedence over the ID token |
 | `cache` | `true` | Keep the vet cache directory between runs with `actions/cache`. A scan then reads the unchanged source files and package data from the cache |
+| `cloud` | `auto` | `auto`, `true` or `false`. `true` sends the report of the scan to SafeDep Cloud with the credentials of the job. Set `tenant-id` to choose the tenant. `auto` and `false` send nothing in this release. See [SafeDep Cloud](#safedep-cloud) |
 
 The action has two cooldowns for two different things:
 
@@ -305,6 +306,35 @@ The action hides the key in the log. `api-key` with no `tenant-id` fails the ste
 
 The action gives the credentials to vet only. Later steps of the job do not get them.
 
+`cloud: true` sends the report of the scan to SafeDep Cloud with these credentials
+(`vet scan --report cloud`). The job log prints the URL of the scan. A failed upload is a warning,
+and the gate sets the exit code. When the vet config sets `plugins.cloud.options.required: true`, a
+failed upload fails the job. vet stops before the scan with exit code 2 when it has no credentials,
+or when it cannot name the project of the scan, such as in a checkout with no git remote.
+
+The `cloud` input does not change `args`. If `args` already holds `--report cloud`, remove it when
+you set `cloud: true`. vet refuses a report format that it gets twice, and stops before the scan.
+
+Set `tenant-id` to choose the tenant. With no `tenant-id`, vet uses a credential that the runner
+already has, such as the `SAFEDEP_API_KEY` and `SAFEDEP_TENANT_ID` environment variables or a vet
+login. vet then sends the report to the tenant of that credential.
+
+GitHub gives a `pull_request` run from a fork no ID token and no secrets, so that run sends nothing.
+With `tenant-id` and no `api-key`, the action then also drops a `SAFEDEP_API_KEY` environment
+variable. A fork job that has a credential, such as a `pull_request_target` workflow with the
+`api-key` input or with an ID token, sends the report. When neither `api-key` nor `tenant-id` is set,
+a fork run sends only with the `SAFEDEP_API_KEY` environment variable. It does not send with a vet
+login that the runner holds.
+
+`auto` and `false` send nothing in this release. A later release makes `auto` send the report.
+
+```yaml
+      - uses: safedep/vet@<commit SHA> # <release tag>
+        with:
+          tenant-id: acme.safedep.io
+          cloud: true
+```
+
 Under a workload credential, `vet endpoint audit` names the endpoint `gh:` and the repository, as
 SafeDep Cloud requires. vet does not use `plugins.cloud-inventory.options.endpoint_id` or
 `SAFEDEP_ENDPOINT_ID` then.
@@ -336,7 +366,8 @@ When no release passes the release cooldown, the job fails and names the newest 
 age. For an urgent fix, SafeDep publishes a security advisory that names the version to pin until
 the fix passes the release cooldown.
 
-The action needs `bash`, `gh`, `jq`, `tar` or `unzip`, and `sha256sum` or `shasum`. The GitHub-hosted
+The action needs `bash`, `gh`, `jq`, and `sha256sum` or `shasum`. On Linux and macOS it also needs
+`tar`. On Windows it extracts vet with PowerShell in the bash of Git for Windows. The GitHub-hosted
 Linux, macOS and Windows runners have each of them.
 
 ## Push and schedule

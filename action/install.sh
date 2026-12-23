@@ -44,8 +44,13 @@ case "${RUNNER_OS:-}/${RUNNER_ARCH:-}" in
   Windows/X64) archive=vet_Windows_x86_64.zip ;;
   *) fail "vet has no release for ${RUNNER_OS:-this OS} on ${RUNNER_ARCH:-this CPU}" ;;
 esac
+# Git for Windows has no unzip, so the action extracts the zip with
+# PowerShell. cygpath gives PowerShell the Windows form of each path.
 case $archive in
-  *.zip) command -v unzip >/dev/null || fail "The action needs unzip on the runner" ;;
+  *.zip)
+    command -v powershell.exe >/dev/null && command -v cygpath >/dev/null ||
+      fail "The action needs PowerShell and the bash of Git for Windows on the runner"
+    ;;
   *) command -v tar >/dev/null || fail "The action needs tar on the runner" ;;
 esac
 
@@ -159,7 +164,10 @@ while IFS=$'\t' read -r tag _ <&3; do
 
   mkdir -p "$bin"
   case $archive in
-    *.zip) unzip -q "$dir/$archive" -d "$bin" ;;
+    *.zip)
+      ZIP=$(cygpath -w "$dir/$archive") DEST=$(cygpath -w "$bin") powershell.exe -NoProfile -NonInteractive \
+        -Command '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST -Force'
+      ;;
     *) tar -xzf "$dir/$archive" -C "$bin" ;;
   esac
   path=$bin
