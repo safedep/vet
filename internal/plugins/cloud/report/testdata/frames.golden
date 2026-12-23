@@ -1,0 +1,196 @@
+[
+  {
+    "header": {
+      "baseRef": "origin/main",
+      "ciPlatform": "ENDPOINT_CI_PROVIDER_GITHUB_ACTIONS",
+      "ciRunUrl": "https://github.com/acme/app/actions/runs/99",
+      "continued": true,
+      "contractVersion": {
+        "major": 1
+      },
+      "crypto": {
+        "profile": "nsa-2026-12",
+        "rulesVersion": 4
+      },
+      "gitRef": "refs/heads/feature",
+      "gitSha": "0123456789abcdef0123456789abcdef01234567",
+      "originUrl": "https://github.com/acme/app",
+      "preset": "cbom",
+      "pullRequestNumber": 7,
+      "reach": {
+        "level": "LEVEL_FUNCTION",
+        "roots": {
+          "mode": "MODE_ENTRY_POINTS",
+          "total": 2
+        },
+        "sources": {
+          "found": 4,
+          "missing": 1
+        },
+        "status": "STATUS_COMPUTED",
+        "symbolData": true,
+        "symbols": {
+          "id": "sym-1",
+          "records": 12,
+          "signedAt": "2026-01-01T00:00:00Z"
+        },
+        "versions": {
+          "codeusage": "3",
+          "reach": "2"
+        }
+      },
+      "repoPath": "apps/web",
+      "scanId": "3f2a9c1d8e70",
+      "scanKind": "SCAN_KIND_SCAN",
+      "scanMode": "SCAN_MODE_DELTA",
+      "skippedEnrichers": [
+        "malysis"
+      ],
+      "startedAt": "2026-01-02T03:04:05Z",
+      "target": "https://github.com/acme/app",
+      "targetKey": "git:github.com/acme/app",
+      "tool": {
+        "name": "vet",
+        "version": "test"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "agent-instruction-change",
+        "title": "Agent instruction file"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "dependency-cooldown",
+        "title": "Version inside the cooldown window"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "malware",
+        "title": "Malicious package"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "new-unpopular-package",
+        "title": "New and unpopular package"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "provenance-lost",
+        "title": "Provenance lost on an upgrade"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "scorecard-low",
+        "title": "Low OpenSSF Scorecard"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "unpinned-action",
+        "title": "Action not pinned to a commit SHA"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "version-anomaly",
+        "title": "Version anomaly on an upgrade"
+      }
+    }
+  },
+  {
+    "record": {
+      "controlName": {
+        "id": "vulnerability",
+        "title": "Known vulnerability"
+      }
+    }
+  },
+  {
+    "record": {
+      "entryPoints": {
+        "list": [
+          {
+            "function": "cmd/app/main.go//main",
+            "kind": "main",
+            "location": {
+              "file": "cmd/app/main.go",
+              "line": 3
+            }
+          },
+          {
+            "function": "api/handler.go//Serve",
+            "kind": "framework",
+            "rule": "net-http"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "record": {
+      "diagnostic": {
+        "code": "enrich_unavailable",
+        "component": "insights",
+        "count": 2,
+        "level": "LEVEL_WARNING",
+        "message": "2 packages have no data"
+      }
+    }
+  },
+  {
+    "trailer": {
+      "contentDigest": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+      "finishedAt": "2026-01-02T03:05:00Z",
+      "gate": {
+        "failOn": "high",
+        "failedFindingCount": 2,
+        "outcome": "OUTCOME_FAIL",
+        "policy": ".github/vet/policy.yml",
+        "ruleCount": 1,
+        "rules": [
+          "no-malware"
+        ]
+      },
+      "recordCount": "11",
+      "summary": {
+        "byFamily": {
+          "malware": 1,
+          "workflow": 1
+        },
+        "bySeverity": {
+          "critical": 1,
+          "medium": 1
+        },
+        "capabilities": 2,
+        "diagnostics": 1,
+        "findings": 2,
+        "inventory": 1,
+        "manifests": 1,
+        "packages": 2,
+        "suppressed": 1
+      }
+    }
+  }
+]
