@@ -171,3 +171,98 @@ func TestOptions(t *testing.T) {
 	_, err = hygiene.New(plugin.MapConfig(map[string]any{"nope": 1}))
 	assert.Error(t, err)
 }
+
+// TestNonRegistryFindingsHoldNoToken holds that a finding on a git or URL
+// source shows the URL with no user and no token. A lockfile, a
+// package.json and a requirements.txt can hold the token of a private
+// repository or index, and the finding goes into each report.
+func TestNonRegistryFindingsHoldNoToken(t *testing.T) {
+	const (
+		resolved = "git+https://x-access-token:s3cr3t@github.com/acme/private.git#abc" // trufflehog:ignore
+		spec     = "git+https://x-access-token:s3cr3t@github.com/a/b.git#v1"           // trufflehog:ignore
+		direct   = "pkg @ git+https://user:s3cr3t@host.example/x/y"                    // trufflehog:ignore
+		short    = "-i https://user:s3cr3t@host.example/simple"                        // trufflehog:ignore
+	)
+	root := fstest.MapFS{
+		"package-lock.json": {Data: []byte(`{"lockfileVersion": 3, "packages": {}}`)},
+		"package.json":      {Data: []byte("{\n  \"dependencies\": {\n    \"b\": \"" + spec + "\"\n  }\n}\n")},
+		"requirements.txt":  {Data: []byte(short + "\n" + direct + "\n")},
+	}
+	lock := &model.Manifest{
+		ID: "m", Path: "package-lock.json", Kind: model.ManifestKindLockfile, Root: root,
+		Packages: []*model.Package{{ID: npm("private", "1.0.0"), Resolved: resolved}},
+	}
+	req := &model.Manifest{ID: "r", Path: "requirements.txt", Kind: model.ManifestKindManifest, Extractor: "python/requirements", Root: root}
+	c, err := hygiene.New(plugin.MapConfig(nil))
+	require.NoError(t, err)
+
+	var titles []string
+	for _, m := range []*model.Manifest{lock, req} {
+		for _, f := range plugintest.TestControl(t, c, m, nil) {
+			text := f.Title + f.Description
+			if f.Locus != nil {
+				text += f.Locus.Snippet
+			}
+			assert.NotContains(t, text, "s3cr3t", f.Title)
+			titles = append(titles, f.Title)
+		}
+	}
+	assert.ElementsMatch(t, []string{
+		"private comes from git+https://github.com/acme/private.git#abc",
+		"b comes from git+https://github.com/a/b.git#v1",
+		"-i https://host.example/simple comes from -i https://host.example/simple",
+		"pkg @ git+https://host.example/x/y comes from pkg @ git+https://host.example/x/y",
+	}, titles)
+}
+
+// TestNonRegistryFindingIDsStayTheSame holds the ids of the findings on a
+// source with no token. The git user of git+ssh://git@github.com/a/b.git
+// is not a secret, and npm writes it for each git dependency. A changed id
+// breaks a suppression by id, and a pull request comment shows the finding
+// as new. The ids are the ones of the release before the redaction. A
+// lockfile finding keeps its id even for a source with a token.
+func TestNonRegistryFindingIDsStayTheSame(t *testing.T) {
+	root := fstest.MapFS{
+		"package-lock.json": {Data: []byte(`{"lockfileVersion": 3, "packages": {}}`)},
+		"package.json":      {Data: []byte("{\n  \"dependencies\": {\n    \"ssh\": \"git+ssh://git@github.com/a/ssh.git#abc\",\n    \"web\": \"https://h.example/a/web-1.0.0.tgz\"\n  }\n}\n")},
+		"requirements.txt":  {Data: []byte("ssh @ git+ssh://git@github.com/a/ssh.git@abc\nweb @ https://h.example/web-1.0.0-py3-none-any.whl\n")},
+	}
+	lock := &model.Manifest{
+		ID: "m", Path: "package-lock.json", Kind: model.ManifestKindLockfile, Root: root,
+		Packages: []*model.Package{
+			{ID: npm("ssh", "1.0.0"), Resolved: "git+ssh://git@github.com/a/ssh.git#abc"},
+			{ID: npm("web", "1.0.0"), Resolved: "git+https://github.com/a/web.git#abc"},
+			{ID: npm("tok", "1.0.0"), Resolved: "git+https://x-access-token:s3cr3t@github.com/a/tok.git#abc"}, // trufflehog:ignore
+		},
+	}
+	req := &model.Manifest{ID: "r", Path: "requirements.txt", Kind: model.ManifestKindManifest, Extractor: "python/requirements", Root: root}
+	c, err := hygiene.New(plugin.MapConfig(nil))
+	require.NoError(t, err)
+
+	var info plugin.ControlInfo
+	for _, i := range c.(*hygiene.Control).Controls() {
+		if i.ID == hygiene.IDNonRegistry {
+			info = i
+		}
+	}
+	var got [][2]string
+	for _, m := range []*model.Manifest{lock, req} {
+		for _, f := range plugintest.TestControl(t, c, m, nil) {
+			got = append(got, [2]string{string(f.Subject.Kind) + " " + f.Title, f.ID})
+			assert.Equal(t, info.Family, f.Family, f.Title)
+			assert.Equal(t, info.Severity, f.Severity, f.Title)
+			assert.Equal(t, info.Description, f.Description, f.Title)
+		}
+	}
+	assert.ElementsMatch(t, [][2]string{
+		{"package ssh comes from git+ssh://git@github.com/a/ssh.git#abc", "f-b5e1cd5c9baafb34"},
+		{"package web comes from git+https://github.com/a/web.git#abc", "f-2b4ed4935397c4a1"},
+		// The id of a lockfile finding hashes the source as the lockfile
+		// holds it, so it keeps its id. Only the title loses the token.
+		{"package tok comes from git+https://github.com/a/tok.git#abc", "f-b0c4478f4f3aa015"},
+		{"file ssh comes from git+ssh://git@github.com/a/ssh.git#abc", "f-dbd431335ebd7e12"},
+		{"file web comes from https://h.example/a/web-1.0.0.tgz", "f-027bd13b00b66224"},
+		{"file ssh @ git+ssh://git@github.com/a/ssh.git@abc comes from ssh @ git+ssh://git@github.com/a/ssh.git@abc", "f-f16dba07f896f9ad"},
+		{"file web @ https://h.example/web-1.0.0-py3-none-any.whl comes from web @ https://h.example/web-1.0.0-py3-none-any.whl", "f-3779ed323a360581"},
+	}, got)
+}

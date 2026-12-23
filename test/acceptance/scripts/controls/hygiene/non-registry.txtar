@@ -1,9 +1,14 @@
 # A package.json dependency on git, a file or any version gives
-# non-registry-dependency on the line of the dependency.
+# non-registry-dependency on the line of the dependency. The finding shows
+# the URL of a source with no user and no token.
+env TOKEN=s3cr3t-t0ken
+expandenv package.json
 exec vet scan . --mode plain -o json
 stdout '"control_id":"non-registry-dependency"'
 stdout '"title":"mylib comes from github:me/mylib"'
 stdout '"title":"anything comes from any version'
+stdout '"title":"priv comes from git\+https://github.com/acme/priv.git#v1"'
+! stdout 's3cr3t-t0ken'
 
 -- package.json --
 {
@@ -11,7 +16,8 @@ stdout '"title":"anything comes from any version'
   "dependencies": {
     "left-pad": "1.3.0",
     "mylib": "github:me/mylib",
-    "anything": "*"
+    "anything": "*",
+    "priv": "git+https://x-access-token:$TOKEN@github.com/acme/priv.git#v1"
   }
 }
 -- package-lock.json --

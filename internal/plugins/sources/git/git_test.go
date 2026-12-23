@@ -38,10 +38,32 @@ func TestRedact(t *testing.T) {
 		"https://token@github.com":                                 "https://github.com",
 		"https://github.com/org/repo@feature":                      "https://github.com/org/repo@feature",
 		"git@github.com:safedep/vet.git":                           "git@github.com:safedep/vet.git",
+		"git+ssh://git@github.com/a/b.git#abc":                     "git+ssh://git@github.com/a/b.git#abc",
+		"ssh://git@github.com/a/b.git":                             "ssh://git@github.com/a/b.git",
+		"git+ssh://user:tok@github.com/a/b.git":                    "git+ssh://github.com/a/b.git", // trufflehog:ignore
 		"file:///tmp/repo":                                         "file:///tmp/repo",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, Redact(in), in)
+	}
+}
+
+// TestRedactText guards the findings that show a line of a manifest. A
+// line can hold the URL of a private index or repository with its token.
+func TestRedactText(t *testing.T) {
+	cases := map[string]string{
+		"pkg @ git+https://user:tok@host.example/x/y":                  "pkg @ git+https://host.example/x/y",                 // trufflehog:ignore
+		"-i https://user:tok@host.example/simple --trusted-host x":     "-i https://host.example/simple --trusted-host x",    // trufflehog:ignore
+		`"b": "git+https://x-access-token:tok@github.com/a/b.git#v1",`: `"b": "git+https://github.com/a/b.git#v1",`,          // trufflehog:ignore
+		"two https://a:b@one.example/x and http://c:d@two.example/y":   "two https://one.example/x and http://two.example/y", // trufflehog:ignore
+		"requests==2.32.0": "requests==2.32.0",
+		"github:me/mylib":  "github:me/mylib",
+		"ssh @ git+ssh://git@github.com/a/b.git#sha":            "ssh @ git+ssh://git@github.com/a/b.git#sha",
+		"https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz": "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+		"mail me@example.com":                                   "mail me@example.com",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, RedactText(in), in)
 	}
 }
 

@@ -408,7 +408,7 @@
   title: "hygiene: dependency that is not on a registry"
   category: controls
   tier: P2
-  guarantee: "A package.json dependency on git, a file or any version gives non-registry-dependency."
+  guarantee: "A package.json dependency on git, a file or any version gives non-registry-dependency. The finding shows the URL of a source with no user and no token."
   labels: [hygiene]
 - id: controls/reputation/typosquat
   title: "reputation: typosquat"
