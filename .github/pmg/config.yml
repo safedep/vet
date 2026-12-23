@@ -1,6 +1,10 @@
 # PMG settings for the CI jobs of this repository. setup-pmg passes this file
 # to safedep/pmg as config-file. PMG reads the keys that it does not set from
 # its own template.
+cloud:
+  # PMG blocks the verified malware in the bundle also when SafeDep Cloud is
+  # down. safedep/pmg downloads the bundle before the first install.
+  malysis_bundle: true
 dependency_cooldown:
   enabled: true
   # The same window as control-tower and malysis. The 7 days of
