@@ -174,17 +174,22 @@ fi
 # environment of the job as before.
 cloud=keep
 tenant=${ACTION_TENANT_ID:-}
+
+# fork_pr reports a pull request whose head is in another repository.
+fork_pr() {
+  [[ ${GITHUB_EVENT_NAME:-} == pull_request* ]] || return 1
+  local head_repo
+  head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "${GITHUB_EVENT_PATH:?}")
+  [ -n "$head_repo" ] && [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]
+}
+
 if [ -n "${ACTION_API_KEY:-}" ]; then
   [ -n "$tenant" ] || fail "The api-key input needs the tenant-id input. Set tenant-id to the domain of your SafeDep Cloud tenant, such as acme.safedep.io"
   cloud=key
 elif [ -n "$tenant" ]; then
   cloud=workload
   if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-    head_repo=""
-    if [[ ${GITHUB_EVENT_NAME:-} == pull_request* ]]; then
-      head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "${GITHUB_EVENT_PATH:?}")
-    fi
-    if [ -n "$head_repo" ] && [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]; then
+    if fork_pr; then
       # GitHub gives no ID token to the job of a pull request from a fork,
       # and the fork must not get the API key of the repository.
       echo "::warning::GitHub gives no ID token to a pull request from a fork, so vet runs with no SafeDep Cloud credentials and uses the community endpoints."
@@ -196,9 +201,15 @@ elif [ -n "$tenant" ]; then
 fi
 
 # A fork run has no credentials, and the warning above says so. vet then
-# sends no report.
-if [ "$ACTION_CLOUD" = true ] && [ "$cloud" != none ]; then
-  args+=(--report cloud)
+# sends no report. A tenant-id or a key from a secret is empty in a fork
+# run, so the check does not need the tenant-id input. Without it, vet would
+# stop before the scan with exit code 2.
+if [ "$ACTION_CLOUD" = true ]; then
+  if [ "$cloud" = keep ] && [ -z "${SAFEDEP_API_KEY:-}" ] && fork_pr; then
+    echo "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud."
+  elif [ "$cloud" != none ]; then
+    args+=(--report cloud)
+  fi
 fi
 
 code=0
