@@ -25,12 +25,17 @@ type fakePublisher struct {
 	err      error
 	required bool
 	calls    int
+	// cancel runs in Publish, as a signal that arrives during the upload.
+	cancel context.CancelFunc
 }
 
 func (*fakePublisher) Write(context.Context, plugin.Report, io.Writer) error { return nil }
 
 func (p *fakePublisher) Publish(context.Context, plugin.Report) (string, error) {
 	p.calls++
+	if p.cancel != nil {
+		p.cancel()
+	}
 	return p.where, p.err
 }
 
@@ -103,4 +108,17 @@ func TestRenderFailsOnARequiredPublish(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRenderReturnsAnOptionalPublishThatASignalStops holds that Ctrl-C during
+// an optional publish ends the run with an error. As a warning, Render would
+// return nil and vet would exit 0 after the signal.
+func TestRenderReturnsAnOptionalPublishThatASignalStops(t *testing.T) {
+	captureTerminal(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &fakePublisher{err: context.Canceled, cancel: cancel}
+
+	err := Render(ctx, plugintest.SampleReport(), view.NewScan(view.Options{Saved: true}), []engine.Output{{Format: "cloud", Publish: true, Sink: p}})
+	assert.ErrorIs(t, err, context.Canceled)
 }
