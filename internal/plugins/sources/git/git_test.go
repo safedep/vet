@@ -41,6 +41,7 @@ func TestRedact(t *testing.T) {
 		"file:///tmp/repo":                                         "file:///tmp/repo",
 		"//user:s3cret@registry.example.com/pkg/-/pkg-1.0.0.tgz":   "//registry.example.com/pkg/-/pkg-1.0.0.tgz", // trufflehog:ignore
 		"//registry.example.com/pkg/-/pkg-1.0.0.tgz":               "//registry.example.com/pkg/-/pkg-1.0.0.tgz",
+		"//user:s3cret@registry.example.com/pkg.tgz?next=https://example.com": "//registry.example.com/pkg.tgz?next=https://example.com", // trufflehog:ignore
 		"/srv/pkg.tgz": "/srv/pkg.tgz",
 	}
 	for in, want := range cases {
