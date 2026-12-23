@@ -276,6 +276,33 @@ func TestUploadRetries(t *testing.T) {
 	}
 }
 
+// TestUploadKeepsARefusalWhoseBodyBreaks holds that a refusal of the storage
+// stays a refusal when its body does not arrive in full. vet retries a
+// broken body read as a network error, so the refusal would cost three tries
+// and end as "did not answer" instead of the HTTP status.
+func TestUploadKeepsARefusalWhoseBodyBreaks(t *testing.T) {
+	var mu sync.Mutex
+	puts := 0
+	st := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		mu.Lock()
+		puts++
+		mu.Unlock()
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<Error>"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(st.Close)
+	c := &fakeCloud{begin: newAttempt(st.URL)}
+	_, err := testUploader(c).send(context.Background(), testUpload(t))
+	assert.ErrorContains(t, err, "refused the report with HTTP 403")
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, 1, puts)
+}
+
 // logLines is a dry/log Logger that keeps each line.
 type logLines struct {
 	mu    sync.Mutex
