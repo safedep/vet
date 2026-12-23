@@ -453,6 +453,9 @@ func TestScan(t *testing.T) {
 		// headRepo is the repository of the head of a pull request. Empty
 		// is the repository of the run.
 		headRepo string
+		// headGone gives the pull request no head repository, as GitHub
+		// does for a fork whose repository is gone.
+		headGone bool
 		// cloud is the SafeDep Cloud variables that vet gets.
 		cloud string
 	}{
@@ -726,6 +729,14 @@ func TestScan(t *testing.T) {
 			output:   "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud",
 		},
 		{
+			name:     "cloud true in a pull request from a deleted fork warns and sends nothing",
+			event:    "pull_request",
+			headGone: true,
+			env:      map[string]string{"ACTION_CLOUD": "true", "ACTION_TENANT_ID": "", "SAFEDEP_API_KEY": ""},
+			noArgs:   []string{"--report\ncloud"},
+			output:   "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud",
+		},
+		{
 			name:     "cloud true in a fork job with a SafeDep key in the environment sends the report",
 			event:    "pull_request",
 			headRepo: "someone/web",
@@ -811,7 +822,11 @@ func TestScan(t *testing.T) {
 			if headRepo == "" {
 				headRepo = "acme/web"
 			}
-			writeFile(t, event, `{"pull_request": {"base": {"sha": "`+base+`"}, "head": {"sha": "`+head+`", "repo": {"full_name": "`+headRepo+`"}}}}`, 0o644)
+			headRepoJSON := `{"full_name": "` + headRepo + `"}`
+			if tc.headGone {
+				headRepoJSON = "null"
+			}
+			writeFile(t, event, `{"pull_request": {"base": {"sha": "`+base+`"}, "head": {"sha": "`+head+`", "repo": `+headRepoJSON+`}}}`, 0o644)
 			runner := filepath.Join(root, "runner")
 			require.NoError(t, os.MkdirAll(fake, 0o755))
 			require.NoError(t, os.MkdirAll(runner, 0o755))
