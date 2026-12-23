@@ -65,6 +65,35 @@ func TestReadCheckout(t *testing.T) {
 			wantCI: &report.CIRun{Platform: "github", RunURL: "https://github.com/other/lib/actions/runs/99"},
 		},
 		{name: "a detached HEAD outside CI has no ref", detached: true},
+		{
+			name: "a detached HEAD in a Buildkite run of the repository takes the ref of the run", detached: true,
+			env: map[string]string{
+				"BUILDKITE": "true", "BUILDKITE_BUILD_URL": "https://buildkite.com/acme/app/builds/9",
+				"BUILDKITE_REPO": "git@github.com:acme/app.git", "BUILDKITE_BRANCH": "main", "BUILDKITE_PULL_REQUEST": "false",
+			},
+			wantRef: "refs/heads/main", wantCI: &report.CIRun{Platform: "buildkite", RunURL: "https://buildkite.com/acme/app/builds/9"},
+		},
+		{
+			name: "a detached HEAD in a GitLab run of another repository keeps no ref", detached: true,
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_PIPELINE_URL": "https://gitlab.com/other/lib/-/pipelines/7",
+				"CI_PROJECT_URL": "https://gitlab.com/other/lib", "CI_COMMIT_TAG": "v1.2.0",
+			},
+			wantCI: &report.CIRun{Platform: "gitlab", RunURL: "https://gitlab.com/other/lib/-/pipelines/7"},
+		},
+		{
+			name: "a detached HEAD in a Jenkins run that names no repository keeps no ref", detached: true,
+			env:    map[string]string{"JENKINS_URL": "https://ci.example.com/", "BUILD_URL": "https://ci.example.com/job/app/5/", "BRANCH_NAME": "main"},
+			wantCI: &report.CIRun{Platform: "jenkins", RunURL: "https://ci.example.com/job/app/5/"},
+		},
+		{
+			name: "a detached HEAD of a GitLab merge request keeps no ref", detached: true,
+			env: map[string]string{
+				"GITLAB_CI": "true", "CI_PIPELINE_URL": "https://github.com/acme/app/-/pipelines/8",
+				"CI_PROJECT_URL": "https://github.com/acme/app", "CI_MERGE_REQUEST_IID": "12", "CI_COMMIT_BRANCH": "feature",
+			},
+			wantCI: &report.CIRun{Platform: "gitlab", RunURL: "https://github.com/acme/app/-/pipelines/8", PullRequest: 12},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,4 +131,26 @@ func TestReadCheckoutOutsideAWorkingTree(t *testing.T) {
 	env := map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "acme/app", "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "99"}
 	got := readCheckout(t.TempDir(), func(k string) string { return env[k] })
 	assert.Equal(t, checkout{ci: &report.CIRun{Platform: "github", RunURL: "https://github.com/acme/app/actions/runs/99"}}, got)
+}
+
+// TestSameRepository holds the check that gives a detached HEAD the ref of
+// the CI run. A wrong match puts the scan of one repository on a version of
+// another.
+func TestSameRepository(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"https://github.com/acme/app", "git@github.com:acme/app.git", true},
+		{"https://GitHub.com/Acme/App.git", "https://github.com/acme/app", true},
+		{"https://gitlab.com/group/sub/app.git", "git@gitlab.com:group/sub/app.git", true},
+		{"https://acme@dev.azure.com/acme/Web%20App/_git/app", "https://dev.azure.com/acme/Web%20App/_git/app", true},
+		{"https://github.com/acme/app", "https://github.com/acme/web", false},
+		{"https://gitlab.com/group/sub/app", "https://gitlab.com/group/app", false},
+		{"https://github.com/acme/app", "https://gitlab.com/acme/app", false},
+		{"https://github.com/acme/app", "", false},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, sameRepository(tc.a, tc.b), "%s and %s", tc.a, tc.b)
+	}
 }

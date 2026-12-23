@@ -547,7 +547,10 @@ steps. `internal/view`. The report goes to stdout through a sink, never through 
 The CI run that runs vet: the platform, the repository, the links and the change that it builds.
 `ci.Context`, from `ci.Detect`. The change (`ci.Change`) is a pull request, with its number, its base
 and head commits, and whether it comes from a fork. A push and a schedule have no change. The header
-of a scan records the platform, the run URL and the pull request number as `report.CIRun`.
+of a scan records the platform, the run URL and the pull request number as `report.CIRun`. vet reads
+GitHub Actions from its event, and GitLab CI, Jenkins, Azure Pipelines and Buildkite from the
+variables that each one documents (one table in `internal/ci`). Only GitHub Actions gives the base
+and head commits and the fork of a pull request.
 _Avoid_: CI environment, build info
 
 **Pull request comment**:

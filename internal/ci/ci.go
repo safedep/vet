@@ -8,23 +8,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
 // Platform names a CI platform.
 type Platform string
 
-// PlatformGitHub is GitHub Actions.
-const PlatformGitHub Platform = "github"
+// The CI platforms that vet knows.
+const (
+	PlatformGitHub    Platform = "github"
+	PlatformGitLab    Platform = "gitlab"
+	PlatformJenkins   Platform = "jenkins"
+	PlatformAzure     Platform = "azure"
+	PlatformBuildkite Platform = "buildkite"
+)
 
 // Context is the CI run that runs vet.
 type Context struct {
 	Platform Platform
-	// Repository is owner/name.
+	// Repository is owner/name, on GitHub only.
 	Repository string
 	ServerURL  string
 	APIURL     string
+	// RepositoryURL is the URL of the repository of the run, or "" when
+	// the platform does not give it.
+	RepositoryURL string
 	// RunID is the id of the workflow run. RunURL is the page of the run,
 	// with its logs and its summary.
 	RunID  string
@@ -116,11 +127,102 @@ type Commenter interface {
 // does not run on a CI platform that it knows. An error means a known
 // platform with an event that vet cannot read.
 func Detect(getenv func(string) string) (Context, bool, error) {
-	if getenv("GITHUB_ACTIONS") != "true" {
-		return Context{}, false, nil
+	if getenv("GITHUB_ACTIONS") == "true" {
+		c, err := detectGitHub(getenv)
+		return c, true, err
 	}
-	c, err := detectGitHub(getenv)
-	return c, true, err
+	for _, p := range platforms {
+		if getenv(p.marker) != "" {
+			return p.context(getenv), true, nil
+		}
+	}
+	return Context{}, false, nil
+}
+
+// platformEnv holds the variables that a CI platform documents for a run.
+// Each variable is the name of an environment variable.
+type platformEnv struct {
+	platform Platform
+	// marker is set on each run of the platform.
+	marker string
+	// runURL returns the page of the run.
+	runURL func(getenv func(string) string) string
+	// repository is the URL of the repository of the run.
+	repository string
+	// branch and tag are names. ref is a full ref, as refs/heads/main,
+	// for a platform that gives one.
+	branch, tag, ref string
+	// pullRequests hold the number of the pull request. The first one
+	// that is set wins.
+	pullRequests []string
+}
+
+// platforms are the CI platforms other than GitHub Actions. Bitbucket
+// Pipelines and CircleCI are not in the list yet.
+var platforms = []platformEnv{
+	{
+		platform: PlatformGitLab, marker: "GITLAB_CI", runURL: variable("CI_PIPELINE_URL"), repository: "CI_PROJECT_URL",
+		branch: "CI_COMMIT_BRANCH", tag: "CI_COMMIT_TAG", pullRequests: []string{"CI_MERGE_REQUEST_IID"},
+	},
+	{
+		// BRANCH_NAME, TAG_NAME and CHANGE_ID are the variables of a
+		// multibranch pipeline. GIT_URL is the variable of the Git plugin.
+		platform: PlatformJenkins, marker: "JENKINS_URL", runURL: variable("BUILD_URL"), repository: "GIT_URL",
+		branch: "BRANCH_NAME", tag: "TAG_NAME", pullRequests: []string{"CHANGE_ID"},
+	},
+	{
+		// A pull request of a GitHub repository has a number that is not
+		// its id.
+		platform: PlatformAzure, marker: "TF_BUILD", runURL: azureRunURL, repository: "BUILD_REPOSITORY_URI",
+		ref: "BUILD_SOURCEBRANCH", pullRequests: []string{"SYSTEM_PULLREQUEST_PULLREQUESTNUMBER", "SYSTEM_PULLREQUEST_PULLREQUESTID"},
+	},
+	{
+		// BUILDKITE_PULL_REQUEST is "false" outside a pull request.
+		platform: PlatformBuildkite, marker: "BUILDKITE", runURL: variable("BUILDKITE_BUILD_URL"), repository: "BUILDKITE_REPO",
+		branch: "BUILDKITE_BRANCH", tag: "BUILDKITE_TAG", pullRequests: []string{"BUILDKITE_PULL_REQUEST"},
+	},
+}
+
+func variable(name string) func(func(string) string) string {
+	return func(getenv func(string) string) string { return getenv(name) }
+}
+
+// azureRunURL is the results page of the build.
+func azureRunURL(getenv func(string) string) string {
+	collection, project, id := getenv("SYSTEM_COLLECTIONURI"), getenv("SYSTEM_TEAMPROJECT"), getenv("BUILD_BUILDID")
+	if collection == "" || project == "" || id == "" {
+		return ""
+	}
+	return strings.TrimRight(collection, "/") + "/" + url.PathEscape(project) + "/_build/results?buildId=" + url.QueryEscape(id)
+}
+
+// context reads the run of the platform. A pull request run has no ref,
+// as on GitHub, because its branch is not the version of the scan.
+func (p platformEnv) context(getenv func(string) string) Context {
+	c := Context{Platform: p.platform, RunURL: p.runURL(getenv), RepositoryURL: getenv(p.repository)}
+	for _, name := range p.pullRequests {
+		v := getenv(name)
+		if v == "" || v == "false" {
+			continue
+		}
+		// A set value marks a pull request run, also when its id is not a
+		// number, so the run takes no ref.
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			c.Change = &Change{Number: n}
+		}
+		return c
+	}
+	switch {
+	case p.ref != "":
+		if ref := getenv(p.ref); strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/") {
+			c.Ref = ref
+		}
+	case p.tag != "" && getenv(p.tag) != "":
+		c.Ref = "refs/tags/" + getenv(p.tag)
+	case p.branch != "" && getenv(p.branch) != "":
+		c.Ref = "refs/heads/" + getenv(p.branch)
+	}
+	return c
 }
 
 func detectGitHub(getenv func(string) string) (Context, error) {
@@ -131,6 +233,9 @@ func detectGitHub(getenv func(string) string) (Context, error) {
 		APIURL:     strings.TrimRight(getenv("GITHUB_API_URL"), "/"),
 		Workspace:  getenv("GITHUB_WORKSPACE"),
 		Output:     getenv("GITHUB_OUTPUT"),
+	}
+	if c.ServerURL != "" && c.Repository != "" {
+		c.RepositoryURL = c.ServerURL + "/" + c.Repository
 	}
 	pullRequest := strings.HasPrefix(getenv("GITHUB_EVENT_NAME"), "pull_request")
 	if ref := getenv("GITHUB_REF"); !pullRequest && (strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(ref, "refs/tags/")) {

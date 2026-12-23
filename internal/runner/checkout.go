@@ -52,11 +52,19 @@ func readCheckout(target string, getenv func(string) string) checkout {
 	// A CI checkout often has a detached HEAD. The ref of a push or a tag
 	// run then names the branch or the tag. A pull request run has no ref,
 	// so SafeDep Cloud uses its number. The ref names a branch of the
-	// repository of the run, and a workflow can check out another one.
-	origin := git.OriginURL(head.Origin)
-	if head.Ref == "" && strings.EqualFold(origin, run.ServerURL+"/"+run.Repository) {
+	// repository of the run, and a job can check out another one. A run
+	// that does not give its repository gives no ref.
+	if head.Ref == "" && sameRepository(head.Origin, run.RepositoryURL) {
 		head.Ref = run.Ref
 	}
-	c.head, c.origin = head, origin
+	c.head, c.origin = head, git.OriginURL(head.Origin)
 	return c
+}
+
+// sameRepository reports whether two URLs name one repository: the same
+// host and path, whatever the scheme, the user and the ".git" suffix.
+func sameRepository(a, b string) bool {
+	ka, errA := git.Key(a)
+	kb, errB := git.Key(b)
+	return errA == nil && errB == nil && strings.EqualFold(ka, kb)
 }
