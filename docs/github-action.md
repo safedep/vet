@@ -321,9 +321,10 @@ login. vet then sends the report to the tenant of that credential.
 
 GitHub gives a pull request from a fork no ID token and no secrets, so a fork run sends nothing. A
 fork job that gets a credential, such as a `pull_request_target` workflow with the `api-key` input,
-sends the report. When neither `api-key` nor `tenant-id` gives a credential, the action looks only at
-the `SAFEDEP_API_KEY` environment variable in a fork run. It does not send with a vet login that the
-runner holds.
+sends the report. A fork run with `tenant-id` and no `api-key` gets no ID token, so it sends nothing,
+even with a `SAFEDEP_API_KEY` environment variable. When neither `api-key` nor `tenant-id` is set, the
+action looks only at the `SAFEDEP_API_KEY` environment variable in a fork run. It does not send with a
+vet login that the runner holds.
 
 `auto` and `false` send nothing in this release. A later release makes `auto` send the report.
 
