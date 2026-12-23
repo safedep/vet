@@ -42,6 +42,9 @@ jobs:
     name: False-positive run
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # setup-pmg gets a SafeDep Cloud credential with GitHub OIDC
     defaults:
       run:
         shell: bash
@@ -54,11 +57,12 @@ jobs:
 
       # A dispatch can test a ref from before PMG came to this repository. That
       # ref has no setup action, so the job runs without PMG, as it did then.
+      # $/ takes the action from the commit of this workflow, because the
+      # setup action of an older ref needs an API key.
       - name: Set up PMG
         if: hashFiles('.github/actions/setup-pmg/action.yml') != ''
-        uses: ./.github/actions/setup-pmg
+        uses: $/.github/actions/setup-pmg
         with:
-          api-key: ${{ secrets.SAFEDEP_CLOUD_API_KEY }}
           tenant-id: ${{ secrets.SAFEDEP_CLOUD_TENANT_DOMAIN }}
           network-profile: .github/pmg/network/false-positive-false-positive.yml
 

@@ -41,6 +41,9 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write # setup-pmg gets a SafeDep Cloud credential with GitHub OIDC
     env:
       ACCEPTANCE_LIVE: "1"
       SAFEDEP_API_KEY: ${{ secrets.SAFEDEP_CLOUD_API_KEY }}
@@ -60,11 +63,12 @@ jobs:
       # suite checks.
       # A dispatch can test a ref from before PMG came to this repository. That
       # ref has no setup action, so the job runs without PMG, as it did then.
+      # $/ takes the action from the commit of this workflow, because the
+      # setup action of an older ref needs an API key.
       - name: Set up PMG
         if: hashFiles('.github/actions/setup-pmg/action.yml') != ''
-        uses: ./.github/actions/setup-pmg
+        uses: $/.github/actions/setup-pmg
         with:
-          api-key: ${{ secrets.SAFEDEP_CLOUD_API_KEY }}
           tenant-id: ${{ secrets.SAFEDEP_CLOUD_TENANT_DOMAIN }}
           network-profile: .github/pmg/network/acceptance-acceptance.yml
 
