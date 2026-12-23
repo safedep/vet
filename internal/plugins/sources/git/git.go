@@ -195,15 +195,15 @@ func Key(repoURL string) (string, error) {
 // state index and the messages hold the target, and a CI job keeps them as
 // artifacts.
 func Redact(target string) string {
-	prefix, rest, ok := strings.Cut(target, "://")
-	switch {
-	case ok:
-		prefix += "://"
-	case strings.HasPrefix(target, "//"):
+	var prefix, rest string
+	if r, ok := strings.CutPrefix(target, "//"); ok {
 		// A lockfile can record a protocol-relative URL, as in
-		// //user:token@registry.example.com/pkg.tgz.
-		prefix, rest = "//", target[2:]
-	default:
+		// //user:token@registry.example.com/pkg.tgz. Its query can hold
+		// another URL, so this check comes before the cut at "://".
+		prefix, rest = "//", r
+	} else if scheme, r, ok := strings.Cut(target, "://"); ok {
+		prefix, rest = scheme+"://", r
+	} else {
 		return target
 	}
 	authority, path, _ := strings.Cut(rest, "/")
