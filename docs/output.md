@@ -20,6 +20,7 @@ vet scan --report sarif=vet.sarif --report markdown=vet.md
 | `cyclonedx` | An SBOM with the findings as vulnerabilities, and the AI and crypto inventory (CycloneDX 1.7) |
 | `gitlab` | A GitLab dependency scanning report, for `artifacts:reports:dependency_scanning` |
 | `bitbucket` | A Bitbucket Code Insights report and its annotations |
+| `cloud` | The report for SafeDep Cloud: a gzip stream of protobuf frames, in the cloud report contract of `safedep/api` (`safedep.messages.vet.cloudreport.v1`). `--report cloud=FILE` writes the exact bytes that an upload sends, so you can read them before you send. It is binary, so `-o cloud` exits 2 |
 
 Every format lists the findings in one order. The findings of the attack controls come first, then
 the most severe. A long list of critical vulnerabilities does not push an attack out of the table.

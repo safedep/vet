@@ -32,13 +32,17 @@ func TestRejected(t *testing.T) {
 
 func TestRedact(t *testing.T) {
 	cases := map[string]string{
-		"https://github.com/safedep/vet":                           "https://github.com/safedep/vet",
-		"https://x-access-token:ghp_secret@github.com/safedep/vet": "https://github.com/safedep/vet",            // trufflehog:ignore
-		"https://user:p%40ss@gitlab.example.com/g/r.git#v1.2.0":    "https://gitlab.example.com/g/r.git#v1.2.0", // trufflehog:ignore
-		"https://token@github.com":                                 "https://github.com",
-		"https://github.com/org/repo@feature":                      "https://github.com/org/repo@feature",
-		"git@github.com:safedep/vet.git":                           "git@github.com:safedep/vet.git",
-		"file:///tmp/repo":                                         "file:///tmp/repo",
+		"https://github.com/safedep/vet":                                      "https://github.com/safedep/vet",
+		"https://x-access-token:ghp_secret@github.com/safedep/vet":            "https://github.com/safedep/vet",            // trufflehog:ignore
+		"https://user:p%40ss@gitlab.example.com/g/r.git#v1.2.0":               "https://gitlab.example.com/g/r.git#v1.2.0", // trufflehog:ignore
+		"https://token@github.com":                                            "https://github.com",
+		"https://github.com/org/repo@feature":                                 "https://github.com/org/repo@feature",
+		"git@github.com:safedep/vet.git":                                      "git@github.com:safedep/vet.git",
+		"file:///tmp/repo":                                                    "file:///tmp/repo",
+		"//user:s3cret@registry.example.com/pkg/-/pkg-1.0.0.tgz":              "//registry.example.com/pkg/-/pkg-1.0.0.tgz", // trufflehog:ignore
+		"//registry.example.com/pkg/-/pkg-1.0.0.tgz":                          "//registry.example.com/pkg/-/pkg-1.0.0.tgz",
+		"//user:s3cret@registry.example.com/pkg.tgz?next=https://example.com": "//registry.example.com/pkg.tgz?next=https://example.com", // trufflehog:ignore
+		"/srv/pkg.tgz": "/srv/pkg.tgz",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, Redact(in), in)

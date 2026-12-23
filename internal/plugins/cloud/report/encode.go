@@ -7,6 +7,7 @@ import (
 
 	cloudreportv1 "buf.build/gen/go/safedep/api/protocolbuffers/go/safedep/messages/vet/cloudreport/v1"
 	"buf.build/go/protovalidate"
+	"github.com/safedep/dry/log"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
@@ -45,11 +46,29 @@ func encode(ctx context.Context, r plugin.Report, w io.Writer) (*cloudreportv1.C
 }
 
 // records maps one record of the vet report to the records of the cloud
-// report.
+// report. vet writes the records of a kind together, manifests first, so
+// each record follows the record that it names.
 func records(rec *report.Record) []*cloudreportv1.CloudReportRecord {
+	one := func(b cloudreportv1.CloudReportRecord_builder) []*cloudreportv1.CloudReportRecord {
+		return []*cloudreportv1.CloudReportRecord{b.Build()}
+	}
 	switch rec.Kind {
+	case report.KindManifest:
+		return []*cloudreportv1.CloudReportRecord{manifest(rec.Manifest)}
+	case report.KindPackage:
+		return packageRecords(rec.Package)
+	case report.KindInventory:
+		return one(cloudreportv1.CloudReportRecord_builder{InventoryItem: inventoryItem(rec.Inventory)})
+	case report.KindCapability:
+		return capabilityRecords(rec.Capability)
+	case report.KindFinding:
+		if p := rec.Finding.Subject.Package; p != nil && p.PURL == "" {
+			log.Warnf("cloud report: vet leaves out the finding %s, because its package %s has no PURL", rec.Finding.ID, p.Name)
+			return nil
+		}
+		return one(cloudreportv1.CloudReportRecord_builder{Finding: findingOf(rec.Finding)})
 	case report.KindDiagnostic:
-		return []*cloudreportv1.CloudReportRecord{cloudreportv1.CloudReportRecord_builder{Diagnostic: diagnostic(rec.Diagnostic)}.Build()}
+		return one(cloudreportv1.CloudReportRecord_builder{Diagnostic: diagnostic(rec.Diagnostic)})
 	}
 	return nil
 }
@@ -71,6 +90,10 @@ func (fw *frameWriter) header(h *cloudreportv1.CloudReportHeader) error {
 // bytes in the frame, so the writer marshals the record once and wraps the
 // same bytes in the frame.
 func (fw *frameWriter) record(rec *cloudreportv1.CloudReportRecord) error {
+	// A record shares its slices and maps with the vet report, and a saved
+	// report gives the same values to each sink. The clamp writes into the
+	// record, so it cuts a copy and the other sinks read the whole values.
+	rec = proto.CloneOf(rec)
 	frame := cloudreportv1.CloudReportFrame_builder{Record: rec}.Build()
 	if err := check(frame); err != nil {
 		return fmt.Errorf("record %d: %w", fw.records+1, err)

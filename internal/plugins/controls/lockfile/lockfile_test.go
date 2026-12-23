@@ -478,3 +478,42 @@ func TestAliasTarget(t *testing.T) {
 		assert.Equal(t, want, aliasTarget(spec), spec)
 	}
 }
+
+// TestFindingsHoldNoTokenOfAResolvedURL holds that a finding on the URL of
+// a private registry shows the URL with no user and no token. The finding
+// goes into each report, the pull request comment and the cloud report.
+func TestFindingsHoldNoTokenOfAResolvedURL(t *testing.T) {
+	const resolved = "https://ci:s3cr3t@evil.example.com/not-evil/-/not-evil-1.0.0.tgz" // trufflehog:ignore
+	const lock = `{"lockfileVersion": 3, "packages": {"node_modules/evil": {"version": "1.0.0", "resolved": "` + resolved + `"}}}`
+	c, err := New(plugin.MapConfig(nil))
+	require.NoError(t, err)
+	npm := &model.Manifest{
+		ID: "m1", Path: "package-lock.json", Ecosystem: model.EcosystemNpm, Kind: model.ManifestKindLockfile,
+		Extractor: packagelockjson.Name, Root: fstest.MapFS{"package-lock.json": {Data: []byte(lock)}},
+	}
+	yarn := &model.Manifest{
+		ID: "m2", Path: "yarn.lock", Kind: model.ManifestKindLockfile, Extractor: "javascript/yarnlock",
+		Packages: []*model.Package{{
+			ID:       model.MustPackageVersion(model.EcosystemNpm, "debug", "4.3.4"),
+			Resolved: "https://ci:s3cr3t@evil.example.com/debug/-/debug-4.3.4.tgz", // trufflehog:ignore
+		}, {
+			ID:       model.MustPackageVersion(model.EcosystemNpm, "ms", "2.1.3"),
+			Resolved: "https://ci:s3cr3t@registry.npmjs.org/evil/-/evil-1.0.0.tgz", // trufflehog:ignore
+		}},
+	}
+	for _, m := range []*model.Manifest{npm, yarn} {
+		fs := plugintest.TestControl(t, c, m, nil)
+		require.Len(t, fs, 2, m.Path)
+		for _, f := range fs {
+			text := f.Title + f.Description
+			if f.Locus != nil {
+				text += f.Locus.Snippet
+			}
+			for _, e := range f.Evidence {
+				text += e.Summary
+			}
+			assert.NotContains(t, text, "s3cr3t", "%s: %s", m.Path, f.ControlID)
+			assert.Regexp(t, `from https://(evil\.example\.com|registry\.npmjs\.org)/`, f.Description, "%s: %s", m.Path, f.ControlID)
+		}
+	}
+}

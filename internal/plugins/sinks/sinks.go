@@ -28,6 +28,10 @@ import (
 // exits with code 2.
 const CodeOutput = "usage_output"
 
+// CodeCloudStdout is the error code of -o cloud. The cloud report is a
+// binary stream, and stdout is for text. The command exits with code 2.
+const CodeCloudStdout = "usage_cloud_stdout"
+
 // Spec is one report format.
 type Spec struct {
 	Name        string
@@ -45,7 +49,7 @@ type Registry []Spec
 func Builtin() Registry {
 	return Registry{
 		{Name: bitbucket.Name, Description: "a Bitbucket Code Insights report and its annotations", New: bitbucket.New},
-		{Name: cloudreport.Name, Description: "the report for SafeDep Cloud (not available yet)", New: cloudreport.New},
+		{Name: cloudreport.Name, Description: "the report for SafeDep Cloud, as a gzip stream of protobuf frames", New: cloudreport.New},
 		{Name: cyclonedx.Name, Description: "a CycloneDX 1.7 BOM of the packages, their vulnerabilities and the code capabilities, with crypto assets", New: cyclonedx.New},
 		{Name: gitlab.Name, Description: "a GitLab dependency scanning report of the package findings", New: gitlab.New},
 		{Name: json.Name, Description: "the report as one JSON document", New: json.New},
@@ -120,6 +124,14 @@ type Destination struct {
 func (r Registry) Destinations(out string, reports []string, mode output.Mode) ([]Destination, error) {
 	if out == "" {
 		out = Default(mode)
+	}
+	if out == cloudreport.Name {
+		const msg = "-o cloud: the cloud report is binary, and stdout is for text"
+		return nil, usefulerror.NewUsefulError().
+			WithCode(CodeCloudStdout).
+			WithHumanError(msg).
+			WithHelp("Write the cloud report to a file with --report cloud=PATH").
+			WithMsg(msg)
 	}
 	if !slices.Contains(r.Formats(), out) {
 		return nil, r.usage(fmt.Sprintf("-o: unknown format %q", out))

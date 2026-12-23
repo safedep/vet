@@ -1,14 +1,6 @@
-# The SafeDep Cloud plugins are stubs until their contracts exist.
-# --report cloud=PATH exits 2 with the stub message before the scan
-# starts, and writes no file.
+# The tenant policy source is a stub until its contract exists. It fails
+# open: the scan applies the local policy and records a diagnostic.
 cd proj
-execexit 2 vet scan . --mode plain --report cloud=$WORK/out.pb
-stderr 'the SafeDep Cloud report plugin is not available yet'
-! exists $WORK/out.pb
-stub calls insights 0
-
-# The tenant policy source fails open. The scan applies the local policy
-# and records a diagnostic.
 execexit 1 vet --config $WORK/config.yml scan . --mode plain -o json --fail-on critical
 stdout '"code":"policy_source_unavailable"'
 jsonq stdout trailer.gate.outcome FAIL
