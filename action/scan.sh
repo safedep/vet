@@ -179,8 +179,9 @@ tenant=${ACTION_TENANT_ID:-}
 fork_pr() {
   [[ ${GITHUB_EVENT_NAME:-} == pull_request* ]] || return 1
   local head_repo
+  # A fork whose repository is gone has no head repository.
   head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "${GITHUB_EVENT_PATH:?}")
-  [ -n "$head_repo" ] && [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]
+  [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]
 }
 
 if [ -n "${ACTION_API_KEY:-}" ]; then
