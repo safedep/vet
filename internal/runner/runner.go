@@ -600,7 +600,9 @@ func publish(ctx context.Context, r plugin.Report, outs []engine.Output) error {
 		if err == nil {
 			continue
 		}
-		if req, ok := p.(requirer); ok && req.Required() {
+		// A signal cancels ctx. As a warning, the failure would let the run
+		// exit 0 after the signal.
+		if req, ok := p.(requirer); (ok && req.Required()) || ctx.Err() != nil {
 			errs = append(errs, fmt.Errorf("--report %s: %w", o.Format, err))
 			continue
 		}
