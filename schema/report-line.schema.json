@@ -572,6 +572,9 @@
         "advisory": {
           "type": "string"
         },
+        "malware": {
+          "$ref": "#/$defs/MalwareAnalysis"
+        },
         "reach": {
           "$ref": "#/$defs/Reach"
         },

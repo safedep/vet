@@ -24,6 +24,7 @@ func SampleReport() *MemState {
 	malware.Remediation = &finding.Remediation{Summary: "Remove evil-colors.", FixedVersion: "1.3.9"}
 	malware.Evidence = []finding.Evidence{{Source: "threat-intel", Summary: "Verified malicious"}}
 	malware.Attack = &finding.Attack{Technique: "malicious-package", MITRE: []string{"T1195.001"}}
+	malware.Malware = &model.MalwareAnalysis{Malicious: true, Verified: true, Confidence: "high", Summary: "Verified malicious", AnalysisID: "01JANALYSIS0000000000000001"}
 
 	workflow := finding.ForFile(finding.Meta{
 		ControlID: "unpinned-action", Family: finding.FamilyWorkflow, Severity: finding.SeverityMedium,

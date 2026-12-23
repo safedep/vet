@@ -33,6 +33,10 @@ type Finding struct {
 	Attack *Attack `json:"attack,omitempty"`
 	// Advisory is the id of the advisory of a vulnerability finding.
 	Advisory string `json:"advisory,omitempty"`
+	// Malware is the SafeDep Threat Intel analysis of a finding of the
+	// malware control. SafeDep Cloud records the malicious package of a
+	// scan by its analysis id.
+	Malware *model.MalwareAnalysis `json:"malware,omitempty"`
 	// The engine sets Reach on a vulnerability finding of a scan with
 	// source code. A control cannot set it.
 	Reach *Reach `json:"reach,omitempty"`
