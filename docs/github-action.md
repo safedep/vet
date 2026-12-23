@@ -366,7 +366,8 @@ When no release passes the release cooldown, the job fails and names the newest 
 age. For an urgent fix, SafeDep publishes a security advisory that names the version to pin until
 the fix passes the release cooldown.
 
-The action needs `bash`, `gh`, `jq`, `tar` or `unzip`, and `sha256sum` or `shasum`. The GitHub-hosted
+The action needs `bash`, `gh`, `jq`, and `sha256sum` or `shasum`. On Linux and macOS it also needs
+`tar`. On Windows it extracts vet with PowerShell in the bash of Git for Windows. The GitHub-hosted
 Linux, macOS and Windows runners have each of them.
 
 ## Push and schedule
