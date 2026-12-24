@@ -1012,6 +1012,12 @@
   tier: P1
   guarantee: "With no SafeDep cloud config and with credentials, vet endpoint audit sends its inventory to SafeDep Cloud, with the user of each item and the names, not the values, of MCP server variables. Without credentials it prints one hint and sends nothing. When SafeDep Cloud is down, the audit completes with inventory_sync_unavailable, and the next audit sends the events that wait in the log. plugins.cloud-inventory.enabled false turns the sync off."
   labels: [endpoint, cloud, stub]
+- id: endpoint/inventory-sync/mcp-secrets
+  title: "inventory sync: no named secret of an MCP server"
+  category: endpoint
+  tier: P0
+  guarantee: "In the inventory records of the report and in the inventory that vet endpoint audit sends to SafeDep Cloud, an MCP server record holds no header value, such as the token of --header \"Authorization:Bearer <token>\". It holds no value of a flag or a URL query key whose name holds a secret word, such as --github-token=<token>, --api-token <token> or ?api_key=<key>, or a word of endpoint.secret_words."
+  labels: [endpoint, cloud, stub, secrets]
 - id: endpoint/inventory-sync/not-entitled
   title: "inventory sync: a plan without the endpoint inventory"
   category: endpoint

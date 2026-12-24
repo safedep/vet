@@ -72,21 +72,6 @@ func TestDetectTransport(t *testing.T) {
 	})
 }
 
-func TestEmitMCPServersRedactsSecrets(t *testing.T) {
-	cfg := &mcpAppConfig{MCPServers: map[string]mcpServerEntry{
-		"remote": {URL: "https://user:pw@mcp.example.com/sse?token=abc"},
-		"local":  {Command: "npx", Args: []string{"server", "--token", "sk-secret"}},
-	}}
-	got := map[string]*inventory.MCPServerDetail{}
-	err := emitMCPServers(cfg, "mcp.json", inventory.ScopeSystem, "app", "App", func(tool *inventory.Item) error {
-		got[tool.Name] = tool.MCPServer
-		return nil
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "https://REDACTED@mcp.example.com/sse?token=REDACTED", got["remote"].URL)
-	assert.Equal(t, []string{"server", "--token", "<REDACTED>"}, got["local"].Args)
-}
-
 func TestEmitMCPServersBuildsItems(t *testing.T) {
 	disabled := true
 	cfg := &mcpAppConfig{MCPServers: map[string]mcpServerEntry{

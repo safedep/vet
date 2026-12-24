@@ -31,6 +31,9 @@ func TestValidateRejects(t *testing.T) {
 		{"per target", "state.retention.per_target", "0", `state.retention.per_target must be 1 or more, got "0" (flag)`},
 		{"scan packages", "scan.packages", "every", `scan.packages must be declared, installed or all, got "every" (flag)`},
 		{"endpoint packages", "endpoint.packages", "every", `endpoint.packages must be declared, installed or all, got "every" (flag)`},
+		{"secret word flag", "endpoint.secret_words", "license,--license", `endpoint.secret_words must hold words of 3 or more letters, digits, - and _ with a letter or a digit first, such as license, got "--license" (flag)`},
+		{"secret word short", "endpoint.secret_words", "license,id", `endpoint.secret_words must hold words of 3 or more letters, digits, - and _ with a letter or a digit first, such as license, got "id" (flag)`},
+		{"secret word space", "endpoint.secret_words", "license key", `endpoint.secret_words must hold words of 3 or more letters, digits, - and _ with a letter or a digit first, such as license, got "license key" (flag)`},
 		{"url", "cloud.endpoints.api", "ftp://x", `cloud.endpoints.api must be an http or https URL, got "ftp://x" (flag)`},
 	}
 	for _, tc := range cases {
@@ -78,6 +81,15 @@ func TestEndpointMachinePackages(t *testing.T) {
 			assert.Equal(t, tc.want, l.Config.Endpoint.MachinePackages)
 		})
 	}
+}
+
+// A user lists the secret words of an MCP server in one variable on a CI
+// runner. Each word must reach the redactor.
+func TestEndpointSecretWordsFromEnv(t *testing.T) {
+	l, err := Load(LoadOptions{LookupEnv: env(map[string]string{"VET_ENDPOINT_SECRET_WORDS": "license,TENANT_ID,x-acme"})})
+	require.NoError(t, err)
+	require.NoError(t, l.Validate())
+	assert.Equal(t, []string{"license", "TENANT_ID", "x-acme"}, l.Config.Endpoint.SecretWords)
 }
 
 func TestValidateOrdersTheErrors(t *testing.T) {

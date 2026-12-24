@@ -69,10 +69,11 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 // the orchestrator records a scanner_failed event.
 func toDiscoveryConfig(cfg inventory.ScanConfig) (aitool.DiscoveryConfig, error) {
 	out := aitool.DiscoveryConfig{
-		HomeDir:    cfg.HomeDir,
-		ProjectDir: cfg.ProjectDir,
-		Files:      cfg.Files,
-		OtherUser:  cfg.OtherUser,
+		HomeDir:     cfg.HomeDir,
+		ProjectDir:  cfg.ProjectDir,
+		Files:       cfg.Files,
+		OtherUser:   cfg.OtherUser,
+		SecretWords: cfg.SecretWords,
 	}
 	if cfg.Scopes == nil {
 		return out, nil
