@@ -722,6 +722,12 @@
   tier: P1
   guarantee: "The table shows the vulnerabilities of one package on one row with the short id of the most severe finding. vet report finding show accepts the short id. vet report show --all lists each finding on its own row."
   labels: [scan, output]
+- id: scan/output/latest-version-not-a-fix
+  title: "the scan hint does not call the latest version a fix"
+  category: scan
+  tier: P1
+  guarantee: "When no fixed version fixes a vulnerability finding, the scan hint names the latest version of the package and says that vet does not know whether it fixes the findings. The Fix hint does not name that version."
+  labels: [scan, output]
 - id: scan/output/job-summary
   title: "the job summary says what to do and shows the blocking findings first"
   category: scan

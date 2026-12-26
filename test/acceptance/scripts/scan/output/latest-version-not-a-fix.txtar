@@ -1,0 +1,16 @@
+# No version fixes the vulnerability finding, so the hint names the latest
+# version of the package and does not call it a fix.
+cd proj
+exec vet scan . --mode plain -o table
+stderr 'Latest version: minimist 1\.2\.8\. vet does not know whether it fixes the findings\.'
+! stderr 'Fix: upgrade minimist'
+
+-- proj/package-lock.json --
+{
+  "name": "app",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {"name": "app", "dependencies": {"minimist": "1.2.0"}},
+    "node_modules/minimist": {"version": "1.2.0", "resolved": "https://registry.npmjs.org/minimist/-/minimist-1.2.0.tgz"}
+  }
+}
