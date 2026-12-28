@@ -46,6 +46,7 @@ func TestRedact(t *testing.T) {
 		"//registry.example.com/pkg/-/pkg-1.0.0.tgz":                          "//registry.example.com/pkg/-/pkg-1.0.0.tgz",
 		"//user:s3cret@registry.example.com/pkg.tgz?next=https://example.com": "//registry.example.com/pkg.tgz?next=https://example.com", // trufflehog:ignore
 		"/srv/pkg.tgz": "/srv/pkg.tgz",
+		"https://proxy.example/a?source=https://user:tok@host.example/b": "https://proxy.example/a?source=https://host.example/b", // trufflehog:ignore
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, Redact(in), in)
@@ -62,9 +63,10 @@ func TestRedactText(t *testing.T) {
 		"two https://a:b@one.example/x and http://c:d@two.example/y":   "two https://one.example/x and http://two.example/y", // trufflehog:ignore
 		"requests==2.32.0": "requests==2.32.0",
 		"github:me/mylib":  "github:me/mylib",
-		"ssh @ git+ssh://git@github.com/a/b.git#sha":            "ssh @ git+ssh://git@github.com/a/b.git#sha",
-		"https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz": "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
-		"mail me@example.com":                                   "mail me@example.com",
+		"ssh @ git+ssh://git@github.com/a/b.git#sha":                           "ssh @ git+ssh://git@github.com/a/b.git#sha",
+		"https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz":                "https://registry.npmjs.org/@scope/pkg/-/pkg-1.0.0.tgz",
+		"mail me@example.com":                                                  "mail me@example.com",
+		"pkg @ https://proxy.example/a?source=https://user:tok@host.example/b": "pkg @ https://proxy.example/a?source=https://host.example/b", // trufflehog:ignore
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, RedactText(in), in)

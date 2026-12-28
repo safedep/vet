@@ -214,7 +214,9 @@ func Redact(target string) string {
 	if path == "" && !strings.Contains(rest, "/") {
 		return prefix + authority
 	}
-	return prefix + authority + "/" + path
+	// The path or the query can hold another URL with its own token, as
+	// in https://proxy.example/a?source=https://user:$TOKEN@host/b.
+	return prefix + authority + "/" + RedactText(path)
 }
 
 // OriginURL returns a repository URL as https://<host>/<owner>/<repo>, the
