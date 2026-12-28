@@ -25,6 +25,7 @@ import (
 	"github.com/safedep/vet/v2/finding"
 	"github.com/safedep/vet/v2/internal/plugins/extractors/lockfile/packagelockjson"
 	"github.com/safedep/vet/v2/internal/plugins/internal/optschema"
+	"github.com/safedep/vet/v2/internal/plugins/sources/git"
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/plugin"
 )
@@ -221,18 +222,21 @@ func (c *Control) npmLockfile(m *model.Manifest) ([]finding.Finding, error) {
 		if path == "node_modules/"+name {
 			target = aliases[name]
 		}
-		locus := finding.Locus{Path: m.Path, StartLine: lineOf(data, path, e.Resolved), Snippet: e.Resolved}
+		// The URL can hold the token of a private registry. The finding
+		// shows it with no user and no token.
+		shown := git.Redact(e.Resolved)
+		locus := finding.Locus{Path: m.Path, StartLine: lineOf(data, path, e.Resolved), Snippet: shown}
 		locus.EndLine = locus.StartLine
 		key := finding.Key{Discriminator: path}
 		if !c.trustedSource(model.EcosystemNpm, e.Resolved) {
 			out = append(out, c.finding(IDUntrustedRegistry, locus, key,
 				fmt.Sprintf("%s resolves from an untrusted host", name),
-				fmt.Sprintf("The lockfile installs %s from %s. The host is not a trusted registry.", name, e.Resolved)))
+				fmt.Sprintf("The lockfile installs %s from %s. The host is not a trusted registry.", name, shown)))
 		}
 		if !c.followsConvention(e.Resolved, name, target) {
 			out = append(out, c.finding(IDPathMismatch, locus, key,
 				fmt.Sprintf("%s resolves from the URL of another package", name),
-				fmt.Sprintf("The lockfile installs %s from %s. The URL path does not match the package name.", name, e.Resolved)))
+				fmt.Sprintf("The lockfile installs %s from %s. The URL path does not match the package name.", name, shown)))
 		}
 	}
 	return out, nil

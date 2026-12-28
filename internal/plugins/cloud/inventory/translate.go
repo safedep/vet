@@ -107,7 +107,7 @@ var kinds = map[report.InventoryType]controltowerv1pb.InventoryItemKind{
 func itemOf(it *report.InventoryItem, kind controltowerv1pb.InventoryItemKind) *controltowerv1pb.VetInventoryEvent_ItemObserved {
 	b := controltowerv1pb.VetInventoryEvent_ItemObserved_builder{
 		Kind: kind, ItemIdentity: it.Identity, SourceId: it.Source, Name: it.Name, App: it.Client,
-		Scope: scopeOf(it.Scope), ConfigPath: it.Path, Enabled: it.Enabled, Metadata: it.Details,
+		Scope: Scope(it.Scope), ConfigPath: it.Path, Enabled: it.Enabled, Metadata: it.Details,
 	}
 	// Control-tower rejects an event whose kind has no detail of its own,
 	// and an event with the detail of another kind.
@@ -122,7 +122,13 @@ func itemOf(it *report.InventoryItem, kind controltowerv1pb.InventoryItemKind) *
 	return b.Build()
 }
 
-func scopeOf(s string) controltowerv1pb.InventoryScope {
+// ItemKind returns the SafeDep Cloud kind of an inventory type, or
+// INVENTORY_ITEM_KIND_UNSPECIFIED for a type with no kind. The inventory
+// sync and the cloud report name a type the same way.
+func ItemKind(t report.InventoryType) controltowerv1pb.InventoryItemKind { return kinds[t] }
+
+// Scope returns the SafeDep Cloud scope of an inventory scope.
+func Scope(s string) controltowerv1pb.InventoryScope {
 	switch s {
 	case "system":
 		return controltowerv1pb.InventoryScope_INVENTORY_SCOPE_SYSTEM

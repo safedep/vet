@@ -56,6 +56,9 @@ inputs:
   cache:
     description: Keep the vet cache directory between runs with actions/cache, so a scan reads unchanged source files and package data from the cache
     default: "true"
+  cloud:
+    description: auto, true or false. true sends the report of the scan to SafeDep Cloud with the credentials of the job. Set tenant-id to choose the tenant. auto and false send nothing in this release.
+    default: auto
 
 outputs:
   gate:
@@ -118,6 +121,7 @@ runs:
         ACTION_REPORT_ARTIFACT: ${{ inputs.report-artifact }}
         ACTION_TENANT_ID: ${{ inputs.tenant-id }}
         ACTION_API_KEY: ${{ inputs.api-key }}
+        ACTION_CLOUD: ${{ inputs.cloud }}
         GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: bash "$GITHUB_ACTION_PATH/action/scan.sh"

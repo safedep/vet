@@ -4,8 +4,9 @@ go 1.27.3
 
 require (
 	al.essio.dev/pkg/shellescape v1.5.1
-	buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261215180955-971d0f2d4da5.1
-	buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261215180955-971d0f2d4da5.2
+	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1
+	buf.build/gen/go/safedep/api/grpc/go v1.6.2-20261222142413-a2d4e3c1d9ee.1
+	buf.build/gen/go/safedep/api/protocolbuffers/go v1.36.12-20261222142413-a2d4e3c1d9ee.2
 	buf.build/go/protovalidate v1.4.0
 	cel.dev/cel-go v0.32.0
 	github.com/BurntSushi/toml v1.6.0
@@ -50,7 +51,6 @@ require (
 )
 
 require (
-	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.1 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	dario.cat/mergo v1.0.2 // indirect
