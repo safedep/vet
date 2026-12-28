@@ -142,6 +142,10 @@ type Options struct {
 	Preset string
 	// Skipped names the enrichers that the config turned off.
 	Skipped []string
+	// GitRef, GitSHA, OriginURL and RepoPath are the git fields of the
+	// target, and CI is the CI run of the scan. The header records them.
+	GitRef, GitSHA, OriginURL, RepoPath string
+	CI                                  *report.CIRun
 
 	Finalize Finalizer
 	Observer Observer
@@ -312,6 +316,7 @@ func open(ctx context.Context, o Options, first plugin.Artifact) (*Result, error
 		Scan: report.ScanInfo{
 			ID: entry.ID, Kind: o.Kind, Mode: o.Mode, Target: first.Label, TargetKey: first.Key,
 			StartedAt: entry.StartedAt, BaseRef: o.BaseRef, Crypto: o.Crypto, Preset: o.Preset, Skipped: o.Skipped,
+			GitRef: o.GitRef, GitSHA: o.GitSHA, OriginURL: o.OriginURL, RepoPath: o.RepoPath, CI: o.CI,
 		},
 		Controls: controlNames(o.Controls),
 	}

@@ -196,8 +196,15 @@ func Key(repoURL string) (string, error) {
 // state index and the messages hold the target, and a CI job keeps them as
 // artifacts.
 func Redact(target string) string {
-	scheme, rest, ok := strings.Cut(target, "://")
-	if !ok {
+	var prefix, rest string
+	if r, ok := strings.CutPrefix(target, "//"); ok {
+		// A lockfile can record a protocol-relative URL, as in
+		// //user:token@registry.example.com/pkg.tgz. Its query can hold
+		// another URL, so this check comes before the cut at "://".
+		prefix, rest = "//", r
+	} else if scheme, r, ok := strings.Cut(target, "://"); ok {
+		prefix, rest = scheme+"://", r
+	} else {
 		return target
 	}
 	authority, path, _ := strings.Cut(rest, "/")
@@ -205,9 +212,45 @@ func Redact(target string) string {
 		authority = authority[at+1:]
 	}
 	if path == "" && !strings.Contains(rest, "/") {
-		return scheme + "://" + authority
+		return prefix + authority
 	}
-	return scheme + "://" + authority + "/" + path
+	return prefix + authority + "/" + path
+}
+
+// OriginURL returns a repository URL as https://<host>/<owner>/<repo>, the
+// form by which SafeDep Cloud finds the project of a scan. It takes the
+// HTTPS, SSH and scp forms, and drops the user name, the token, the port and
+// ".git". It returns "" for a URL whose path is not exactly an owner and a
+// repository, such as a GitLab subgroup, and for a local repository.
+func OriginURL(repoURL string) string {
+	var host, path string
+	if strings.Contains(repoURL, "://") {
+		u, err := url.Parse(repoURL)
+		if err != nil || u.Scheme == "file" {
+			return ""
+		}
+		// The escaped path keeps a reserved character, such as %23, in the
+		// name of the repository.
+		host, path = u.Hostname(), u.EscapedPath()
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+	} else {
+		// The scp form, [user@]host:owner/repo. As in git, a slash before
+		// the colon makes a local path. A one-letter host is the drive of a
+		// Windows path, as in C:/repos/app. A path with "@" or ":" is not
+		// this form, and can hold a token.
+		authority, p, ok := strings.Cut(repoURL, ":")
+		host, path = authority[strings.LastIndex(authority, "@")+1:], p
+		if !ok || len(host) == 1 || strings.ContainsAny(authority, `/\`) || strings.ContainsAny(path, "@:") {
+			return ""
+		}
+	}
+	parts := strings.Split(trimGit(strings.Trim(path, "/")), "/")
+	if host == "" || len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	return "https://" + strings.ToLower(host) + "/" + parts[0] + "/" + parts[1]
 }
 
 // sshUser reports a user with no password on an ssh URL, as the git user

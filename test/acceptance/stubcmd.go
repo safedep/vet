@@ -55,6 +55,7 @@ func StartStub(env *testscript.Env, fixtures string) error {
 //	stub readonly
 //	stub comments
 //	stub events
+//	stub uploads
 //	stub auth
 //	stub stop
 func cmdStub(ts *testscript.TestScript, neg bool, args []string) {
@@ -152,6 +153,11 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 			_, err := fmt.Fprintln(ts.Stdout(), a)
 			ts.Check(err)
 		}
+	case args[0] == "uploads" && len(args) == 1:
+		for _, u := range s.CloudUploads() {
+			_, err := fmt.Fprintln(ts.Stdout(), u)
+			ts.Check(err)
+		}
 	case args[0] == "events" && len(args) == 1:
 		for _, e := range s.Events() {
 			_, err := fmt.Fprintf(ts.Stdout(), "tenant=%s endpoint=%s machine=%s %s\n", e.Tenant, e.Endpoint, e.MachineID, e.JSON)
@@ -160,7 +166,7 @@ func controlStub(ts *testscript.TestScript, s *stub.Server, neg bool, args []str
 	case args[0] == "stop" && len(args) == 1:
 		ts.Check(s.Close())
 	default:
-		ts.Fatalf("usage: stub delay <duration> | fail <service> <code|NotEntitled> | calls <service> <n> | refuse packages <code> | readonly | comments | events | auth | stop")
+		ts.Fatalf("usage: stub delay <duration> | fail <service> <code|NotEntitled> | calls <service> <n> | refuse packages <code> | readonly | comments | events | uploads | auth | stop")
 	}
 }
 

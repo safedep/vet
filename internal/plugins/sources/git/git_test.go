@@ -32,16 +32,20 @@ func TestRejected(t *testing.T) {
 
 func TestRedact(t *testing.T) {
 	cases := map[string]string{
-		"https://github.com/safedep/vet":                           "https://github.com/safedep/vet",
-		"https://x-access-token:ghp_secret@github.com/safedep/vet": "https://github.com/safedep/vet",            // trufflehog:ignore
-		"https://user:p%40ss@gitlab.example.com/g/r.git#v1.2.0":    "https://gitlab.example.com/g/r.git#v1.2.0", // trufflehog:ignore
-		"https://token@github.com":                                 "https://github.com",
-		"https://github.com/org/repo@feature":                      "https://github.com/org/repo@feature",
-		"git@github.com:safedep/vet.git":                           "git@github.com:safedep/vet.git",
-		"git+ssh://git@github.com/a/b.git#abc":                     "git+ssh://git@github.com/a/b.git#abc",
-		"ssh://git@github.com/a/b.git":                             "ssh://git@github.com/a/b.git",
-		"git+ssh://user:tok@github.com/a/b.git":                    "git+ssh://github.com/a/b.git", // trufflehog:ignore
-		"file:///tmp/repo":                                         "file:///tmp/repo",
+		"https://github.com/safedep/vet":                                      "https://github.com/safedep/vet",
+		"https://x-access-token:ghp_secret@github.com/safedep/vet":            "https://github.com/safedep/vet",            // trufflehog:ignore
+		"https://user:p%40ss@gitlab.example.com/g/r.git#v1.2.0":               "https://gitlab.example.com/g/r.git#v1.2.0", // trufflehog:ignore
+		"https://token@github.com":                                            "https://github.com",
+		"https://github.com/org/repo@feature":                                 "https://github.com/org/repo@feature",
+		"git@github.com:safedep/vet.git":                                      "git@github.com:safedep/vet.git",
+		"git+ssh://git@github.com/a/b.git#abc":                                "git+ssh://git@github.com/a/b.git#abc",
+		"ssh://git@github.com/a/b.git":                                        "ssh://git@github.com/a/b.git",
+		"git+ssh://user:tok@github.com/a/b.git":                               "git+ssh://github.com/a/b.git", // trufflehog:ignore
+		"file:///tmp/repo":                                                    "file:///tmp/repo",
+		"//user:s3cret@registry.example.com/pkg/-/pkg-1.0.0.tgz":              "//registry.example.com/pkg/-/pkg-1.0.0.tgz", // trufflehog:ignore
+		"//registry.example.com/pkg/-/pkg-1.0.0.tgz":                          "//registry.example.com/pkg/-/pkg-1.0.0.tgz",
+		"//user:s3cret@registry.example.com/pkg.tgz?next=https://example.com": "//registry.example.com/pkg.tgz?next=https://example.com", // trufflehog:ignore
+		"/srv/pkg.tgz": "/srv/pkg.tgz",
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, Redact(in), in)
@@ -64,6 +68,34 @@ func TestRedactText(t *testing.T) {
 	}
 	for in, want := range cases {
 		assert.Equal(t, want, RedactText(in), in)
+	}
+}
+
+// TestOriginURL holds the form by which SafeDep Cloud finds the project of
+// a scan. A token of the origin must never reach the report.
+func TestOriginURL(t *testing.T) {
+	cases := map[string]string{
+		"https://github.com/acme/app":                            "https://github.com/acme/app",
+		"https://github.com/acme/app.git":                        "https://github.com/acme/app",
+		"https://x-access-token:ghp_secret@github.com/acme/app/": "https://github.com/acme/app", // trufflehog:ignore
+		"http://GitHub.com/acme/app":                             "https://github.com/acme/app",
+		"git@github.com:acme/app.git":                            "https://github.com/acme/app",
+		"org-123@github.com:acme/app.git":                        "https://github.com/acme/app",
+		"ssh://git@gitlab.example.com:2222/acme/app.git":         "https://gitlab.example.com/acme/app",
+		"ssh://git@bitbucket.org/acme/app":                       "https://bitbucket.org/acme/app",
+		"ssh://git@[2001:db8::1]:2222/acme/app.git":              "https://[2001:db8::1]/acme/app",
+		"https://git.example.com/acme/repo%23name.git":           "https://git.example.com/acme/repo%23name",
+		"https://gitlab.com/group/subgroup/app.git":              "",
+		"https://github.com/acme":                                "",
+		"file:///srv/git/acme/app.git":                           "",
+		"/srv/git/acme/app.git":                                  "",
+		"/srv/git:acme/app":                                      "",
+		"C:/acme/app":                                            "",
+		"github.com:x-access-token:ghp_secret@acme/app":          "", // trufflehog:ignore
+		"": "",
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, OriginURL(in), in)
 	}
 }
 

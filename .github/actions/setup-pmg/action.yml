@@ -7,12 +7,10 @@ description: >-
   only. See https://github.com/safedep/pmg/blob/main/docs/github-action.md.
 
 inputs:
-  api-key:
-    description: SafeDep Cloud API key for the audit events. Empty sends none.
-    required: false
-    default: ""
   tenant-id:
-    description: SafeDep Cloud tenant of the API key.
+    description: >-
+      SafeDep Cloud tenant. The action uses GitHub OIDC to get a credential for
+      it, so the job needs id-token: write. Empty turns SafeDep Cloud off.
     required: false
     default: ""
   network-profile:
@@ -25,11 +23,9 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: safedep/pmg@ee9c6ccfb8c7cc31280fb91f1fa5031ec1c6ff18 # v0.34.0
+    - uses: safedep/pmg@2551523c3d610db677ecf176688c01c9c59e0300 # v0.38.0
       with:
-        api-key: ${{ inputs.api-key }}
         tenant-id: ${{ inputs.tenant-id }}
-        endpoint-id: CICD_GHA_VET
         enforce: true
         # The cooldown and its skip list. The path is relative to the checkout.
         config-file: .github/pmg/config.yml

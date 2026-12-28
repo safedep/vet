@@ -5,8 +5,8 @@
 #
 # Environment: ACTION_FAIL_ON, ACTION_POLICY, ACTION_COMMENT,
 # ACTION_COMMENT_PROXY, ACTION_COMMENT_DIAGNOSTICS, ACTION_SARIF, ACTION_ARGS, ACTION_CACHE_DIR,
-# ACTION_REPORT_ARTIFACT, ACTION_TENANT_ID, ACTION_API_KEY, GH_TOKEN and the
-# variables of GitHub Actions.
+# ACTION_REPORT_ARTIFACT, ACTION_TENANT_ID, ACTION_API_KEY, ACTION_CLOUD,
+# GH_TOKEN and the variables of GitHub Actions.
 set -euo pipefail
 
 # GitHub hides the key in each later line of the log.
@@ -63,6 +63,11 @@ esac
 if [ -n "${ACTION_REPORT_ARTIFACT:-}" ] && ! [[ $ACTION_REPORT_ARTIFACT =~ ^[A-Za-z0-9._-]+$ ]]; then
   fail "The report-artifact input is not valid: '$ACTION_REPORT_ARTIFACT'. Use only A-Z, a-z, 0-9, ., _ and -"
 fi
+# auto and false send nothing yet, because vet has no automatic upload.
+case ${ACTION_CLOUD:=auto} in
+  auto | true | false) ;;
+  *) fail "The cloud input is not valid: '$ACTION_CLOUD'. Use auto, true or false" ;;
+esac
 case ${ACTION_FAIL_ON:=attacks} in
   none) ;;
   *) args+=(--fail-on "$ACTION_FAIL_ON") ;;
@@ -169,17 +174,23 @@ fi
 # environment of the job as before.
 cloud=keep
 tenant=${ACTION_TENANT_ID:-}
+
+# fork_pr reports a pull request whose head is in another repository.
+fork_pr() {
+  [[ ${GITHUB_EVENT_NAME:-} == pull_request* ]] || return 1
+  local head_repo
+  # A fork whose repository is gone has no head repository.
+  head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "${GITHUB_EVENT_PATH:?}")
+  [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]
+}
+
 if [ -n "${ACTION_API_KEY:-}" ]; then
   [ -n "$tenant" ] || fail "The api-key input needs the tenant-id input. Set tenant-id to the domain of your SafeDep Cloud tenant, such as acme.safedep.io"
   cloud=key
 elif [ -n "$tenant" ]; then
   cloud=workload
   if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
-    head_repo=""
-    if [[ ${GITHUB_EVENT_NAME:-} == pull_request* ]]; then
-      head_repo=$(jq -r '.pull_request.head.repo.full_name // empty' "${GITHUB_EVENT_PATH:?}")
-    fi
-    if [ -n "$head_repo" ] && [ "$head_repo" != "${GITHUB_REPOSITORY:-}" ]; then
+    if fork_pr; then
       # GitHub gives no ID token to the job of a pull request from a fork,
       # and the fork must not get the API key of the repository.
       echo "::warning::GitHub gives no ID token to a pull request from a fork, so vet runs with no SafeDep Cloud credentials and uses the community endpoints."
@@ -187,6 +198,18 @@ elif [ -n "$tenant" ]; then
     else
       fail "The tenant-id input with no api-key input needs an ID token of GitHub. Give the job the permission id-token: write, or set the api-key input"
     fi
+  fi
+fi
+
+# A fork run has no credentials, and the warning above says so. vet then
+# sends no report. A tenant-id or a key from a secret is empty in a fork
+# run, so the check does not need the tenant-id input. Without it, vet would
+# stop before the scan with exit code 2.
+if [ "$ACTION_CLOUD" = true ]; then
+  if [ "$cloud" = keep ] && [ -z "${SAFEDEP_API_KEY:-}" ] && fork_pr; then
+    echo "::warning::A pull request from a fork has no SafeDep Cloud credentials, so vet sends no report to SafeDep Cloud."
+  elif [ "$cloud" != none ]; then
+    args+=(--report cloud)
   fi
 fi
 

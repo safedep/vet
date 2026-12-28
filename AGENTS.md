@@ -45,7 +45,7 @@ helper or a list. Each row is the one place for its concern.
 | Control plugins, report formats | `internal/plugins/controls`, `internal/plugins/sinks` |
 | Attack techniques, their MITRE ATT&CK ids and corpus groups | `internal/technique`. An attack control names its technique in `plugin.ControlInfo.Technique`. |
 | Enrichers and their cache settings | `internal/plugins/enrichers` |
-| The ecosystems whose package names vet sends to SafeDep, and the wire form of a package for a SafeDep API | `internal/plugins/internal/egress`. `egress.Wire` is the only builder of the wire form outside `model` (`TestWireFormGoesThroughEgress`). |
+| The ecosystems whose package names vet sends to SafeDep, and the wire form of a package for a SafeDep API | `internal/plugins/internal/egress`. `egress.Wire` is the only builder of the wire form outside `model` (`TestWireFormGoesThroughEgress`). The cloud report sends every package name on purpose and does not ask egress. FOU-690 decides the names of private models. |
 | The JSON Schema of plugin options | `internal/plugins/internal/optschema` |
 | Config: struct, defaults, layers, validation, lockdown | `internal/config` |
 | Global flags, exit codes, usage errors | `internal/app` |

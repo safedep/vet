@@ -263,13 +263,14 @@ func TestActionNeverReadsTheLatestRelease(t *testing.T) {
 }
 
 // The action test runs on each pull request that changes the action. It
-// may read the repository and write the comment of the pull request. It
-// writes no release, no tag and no image.
+// may read the repository, write the comment of the pull request, and get an
+// ID token for the SafeDep Cloud credential of PMG. It writes no release, no
+// tag and no image.
 func TestActionTestWritesNoRelease(t *testing.T) {
 	wf := readYAML(t, ".github/workflows/action-test.yml")
 	assert.Equal(t, []string{"pull_request"}, keys(triggers(t, wf)))
 
-	allowed := map[string]string{"contents": "read", "pull-requests": "write"}
+	allowed := map[string]string{"contents": "read", "pull-requests": "write", "id-token": "write"}
 	check := func(where string, perms any) {
 		m, ok := perms.(map[string]any)
 		require.True(t, ok, "%s sets no permissions map", where)

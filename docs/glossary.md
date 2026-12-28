@@ -163,6 +163,16 @@ The engine reads the manifests at the base ref, and caches that **base extractio
 `<state dir>/bases`.
 _Avoid_: base (alone), base branch
 
+**Origin URL**:
+The `origin` remote of the git working tree of the target, as `https://<host>/<owner>/<repo>` with no
+user name and no token: `ScanInfo.OriginURL`, from `git.OriginURL`. SafeDep Cloud finds the project of
+a scan by it.
+_Avoid_: remote, repository URL (the target of the git source)
+
+**Repo path**:
+The directory of the target in its git repository, with `/` between the parts: `ScanInfo.RepoPath`. It
+is empty for the root of the repository.
+
 **Change**:
 How pull request mode saw a package, a manifest, an inventory item or a capability change against the
 base ref: `ADDED`, `UPGRADED`, `DOWNGRADED`, `MODIFIED`, `REMOVED`, `UNCHANGED`, or empty in a full
@@ -503,6 +513,14 @@ name. `-o FORMAT` writes to stdout, and `--report FORMAT=PATH` writes to a file.
 `--report FORMAT` with no path, and sends the report to a place of its own, such as a pull request.
 _Avoid_: reporter, exporter
 
+**Cloud report**:
+The report of a scan in the contract that SafeDep Cloud imports: a header frame, record frames and a
+trailer frame, in one gzip stream. The `cloud` format writes it (`internal/plugins/cloud/report`, the
+only package that imports the contract). Its trailer holds a content digest of the records, which
+SafeDep Cloud computes again. `--report cloud` sends it: Begin, a PUT of the stream to a signed URL,
+then Complete (`CloudReportService`).
+_Avoid_: cloud export, upload format
+
 **Printer format**:
 The output format of a command that prints data but no report, such as `vet report list` or `vet
 doctor`: `table`, `plain`, `json`, `jsonl`. `internal/tui/printer`. It is not a report format.
@@ -536,7 +554,8 @@ steps. `internal/view`. The report goes to stdout through a sink, never through 
 **CI context**:
 The CI run that runs vet: the platform, the repository, the links and the change that it builds.
 `ci.Context`, from `ci.Detect`. The change (`ci.Change`) is a pull request, with its number, its base
-and head commits, and whether it comes from a fork. A push and a schedule have no change.
+and head commits, and whether it comes from a fork. A push and a schedule have no change. The header
+of a scan records the platform, the run URL and the pull request number as `report.CIRun`.
 _Avoid_: CI environment, build info
 
 **Pull request comment**:

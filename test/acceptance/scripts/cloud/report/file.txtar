@@ -1,0 +1,12 @@
+# --report cloud=PATH writes the cloud report to a file: the gzip stream
+# that an upload sends. -o cloud exits 2, because the cloud report is
+# binary and stdout is for text.
+cd proj
+exec vet scan . --mode plain --report cloud=$WORK/out.pb.gz
+exists $WORK/out.pb.gz
+
+execexit 2 vet scan . --mode plain -o cloud
+stderr 'usage_cloud_stdout|stdout is for text'
+
+-- proj/package-lock.json --
+{"name": "app", "lockfileVersion": 3, "packages": {"": {"name": "app", "dependencies": {"safedep-test-pkg": "0.1.3"}}, "node_modules/safedep-test-pkg": {"version": "0.1.3", "resolved": "https://registry.npmjs.org/safedep-test-pkg/-/safedep-test-pkg-0.1.3.tgz"}}}

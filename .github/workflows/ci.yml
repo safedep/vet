@@ -13,8 +13,6 @@ on:
     secrets:
       CODECOV_TOKEN:
         required: false
-      SAFEDEP_CLOUD_API_KEY:
-        required: false
       SAFEDEP_CLOUD_TENANT_DOMAIN:
         required: false
 
@@ -25,6 +23,9 @@ jobs:
   run-test:
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # setup-pmg gets a SafeDep Cloud credential with GitHub OIDC
     steps:
       - name: Checkout Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,7 +35,6 @@ jobs:
       - name: Set up PMG
         uses: ./.github/actions/setup-pmg
         with:
-          api-key: ${{ secrets.SAFEDEP_CLOUD_API_KEY }}
           tenant-id: ${{ secrets.SAFEDEP_CLOUD_TENANT_DOMAIN }}
           network-profile: .github/pmg/network/ci-run-test.yml
 
@@ -78,6 +78,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write # setup-pmg gets a SafeDep Cloud credential with GitHub OIDC
     steps:
       - name: Checkout Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,7 +92,6 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/setup-pmg
         with:
-          api-key: ${{ secrets.SAFEDEP_CLOUD_API_KEY }}
           tenant-id: ${{ secrets.SAFEDEP_CLOUD_TENANT_DOMAIN }}
           network-profile: .github/pmg/network/ci-acceptance.yml
 
