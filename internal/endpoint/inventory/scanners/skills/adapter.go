@@ -134,7 +134,7 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 	if cfg.ScopeEnabled(inventory.ScopeProject) && cfg.ProjectDir != "" {
 		for _, e := range projectPaths {
 			dir := filepath.Join(cfg.ProjectDir, e.Path)
-			if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeProject, emit); err != nil {
+			if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeProject, 0, emit); err != nil {
 				return err
 			}
 		}
@@ -150,7 +150,7 @@ func (a *adapter) Scan(ctx context.Context, cfg inventory.ScanConfig, emit inven
 		if homeDir != "" {
 			for _, e := range globalPaths {
 				dir := filepath.Join(homeDir, e.Path)
-				if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeSystem, emit); err != nil {
+				if err := scanDir(ctx, cfg.Files, dir, e.App, "", inventory.ScopeSystem, 0, emit); err != nil {
 					return err
 				}
 			}
@@ -180,7 +180,7 @@ func scanClaudePluginSkills(ctx context.Context, files inventory.Files, homeDir 
 			continue
 		}
 		pluginName := parts[len(parts)-3]
-		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
+		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, 0, emit); err != nil {
 			return err
 		}
 	}
@@ -202,7 +202,7 @@ func scanClaudeMarketplaceSkills(ctx context.Context, files inventory.Files, hom
 			continue
 		}
 		pluginName := parts[len(parts)-2]
-		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, emit); err != nil {
+		if err := scanDir(ctx, files, skillsDir, "claude-code", pluginName+"/", scope, 0, emit); err != nil {
 			return err
 		}
 	}
@@ -212,7 +212,7 @@ func scanClaudeMarketplaceSkills(ctx context.Context, files inventory.Files, hom
 // scanDir lists subdirectories of dir and emits one Item per directory found.
 // namePrefix is prepended to the skill name (e.g. "superpowers/" for plugin skills).
 // Missing or unreadable directories are silently skipped.
-func scanDir(ctx context.Context, files inventory.Files, dir, app, namePrefix string, scope inventory.Scope, emit inventory.EmitFunc) error {
+func scanDir(ctx context.Context, files inventory.Files, dir, app, namePrefix string, scope inventory.Scope, depth int, emit inventory.EmitFunc) error {
 	entries, err := files.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -231,8 +231,10 @@ func scanDir(ctx context.Context, files inventory.Files, dir, app, namePrefix st
 		// Hidden directories (e.g. .system) are meta-skill containers.
 		// Scan one level deeper and emit their children as skills instead.
 		if strings.HasPrefix(e.Name(), ".") {
-			if err := scanDir(ctx, files, filepath.Join(dir, e.Name()), app, namePrefix+e.Name()+"/", scope, emit); err != nil {
-				return err
+			if depth == 0 {
+				if err := scanDir(ctx, files, filepath.Join(dir, e.Name()), app, namePrefix+e.Name()+"/", scope, depth+1, emit); err != nil {
+					return err
+				}
 			}
 			continue
 		}
