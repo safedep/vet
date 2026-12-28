@@ -1,8 +1,9 @@
 // Package stub is the stub SafeDep server of the acceptance suite. It
 // answers Insights v2, Malysis and the GitHub API from fixture files,
-// records the events of the endpoint sync, exchanges the GitHub Actions ID
-// tokens that it issues for workload credentials, and it never calls the
-// network (acceptance suite design, section 3.3).
+// records the events of the endpoint sync and the cloud reports of an
+// upload, exchanges the GitHub Actions ID tokens that it issues for
+// workload credentials, and it never calls the network (acceptance suite
+// design, section 3.3).
 package stub
 
 import (
@@ -51,7 +52,7 @@ const (
 	Malysis  = "malysis"
 	GitHub   = "github"
 	// Other counts the gRPC calls of a service that the stub does not
-	// serve, such as an upload.
+	// serve.
 	Other = "other"
 	// Authenticated counts the requests that carry an authorization header.
 	Authenticated = "authenticated"
@@ -94,6 +95,8 @@ type Server struct {
 	// auths holds the authorization and the tenant of each enrichment call
 	// since the last TakeAuths.
 	auths map[string]bool
+	// uploads holds the cloud reports of each scan id.
+	uploads []*CloudUpload
 }
 
 // Start serves the fixtures under dir on a free local port. gRPC and the
@@ -135,6 +138,7 @@ func serve(dir string, tlsConfig *tls.Config) (*Server, error) {
 	ghcpv1grpc.RegisterGitHubCommentsProxyServiceServer(s.grpc, &ghcpService{s: s})
 	controltowerv1grpc.RegisterEndpointServiceServer(s.grpc, &endpointService{s: s})
 	controltowerv1grpc.RegisterWorkloadIdentityServiceServer(s.grpc, &workloadService{s: s})
+	controltowerv1grpc.RegisterCloudReportServiceServer(s.grpc, &cloudReportService{s: s})
 
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
@@ -291,6 +295,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// credential, so Authenticated does not count it.
 	if r.URL.Path == IDTokenPath {
 		s.serveIDToken(w, r)
+		return
+	}
+	// The signed URL of an upload carries no SafeDep credential.
+	if strings.HasPrefix(r.URL.Path, cloudReportPath) {
+		s.servePut(w, r)
 		return
 	}
 	if r.Header.Get("Authorization") != "" {
