@@ -1,0 +1,35 @@
+# The header of a scan of a git working tree names the branch, the commit,
+# the origin with no token and the directory in the repository. SafeDep
+# Cloud places the scan in a project and a version by them. A CI checkout
+# with a detached HEAD takes the branch or the tag of a run that is not for
+# a pull request.
+[!git] skip 'needs git'
+cd repo
+exec git -c user.email=t@example.com -c user.name=t init -q -b main
+env TOKEN=t0k3n-v4lue
+exec git remote add origin https://x-access-token:$TOKEN@github.com/acme/app.git
+exec git -c user.email=t@example.com -c user.name=t add -A
+exec git -c user.email=t@example.com -c user.name=t commit -q -m base
+cd apps/web
+exec vet scan . --mode plain -o json
+jsonq stdout header.scan.git_ref refs/heads/main
+stdout '"git_sha":"[0-9a-f]{40}"'
+jsonq stdout header.scan.origin_url https://github.com/acme/app
+jsonq stdout header.scan.repo_path apps/web
+! stdout t0k3n-v4lue
+! jsonq stdout header.scan.ci.platform github
+
+exec git checkout -q --detach
+env GITHUB_ACTIONS=true
+env GITHUB_REPOSITORY=acme/app
+env GITHUB_SERVER_URL=https://github.com
+env GITHUB_RUN_ID=99
+env GITHUB_EVENT_NAME=push
+env GITHUB_REF=refs/tags/v1.2.0
+exec vet scan . --mode plain -o json
+jsonq stdout header.scan.git_ref refs/tags/v1.2.0
+jsonq stdout header.scan.ci.platform github
+jsonq stdout header.scan.ci.run_url https://github.com/acme/app/actions/runs/99
+
+-- repo/apps/web/package-lock.json --
+{"name": "web", "lockfileVersion": 3, "packages": {"": {"name": "web"}}}

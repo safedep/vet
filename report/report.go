@@ -85,8 +85,21 @@ type ScanInfo struct {
 	StartedAt time.Time `json:"started_at"`
 	Continued bool      `json:"continued,omitempty"`
 	BaseRef   string    `json:"base_ref,omitempty"`
-	GitRef    string    `json:"git_ref,omitempty"`
-	GitSHA    string    `json:"git_sha,omitempty"`
+	// GitRef is the branch or the tag that the target checks out, as
+	// refs/heads/main or refs/tags/v1.2.0. It is empty for a detached HEAD
+	// that the CI run does not name.
+	GitRef string `json:"git_ref,omitempty"`
+	// GitSHA is the commit that the target checks out.
+	GitSHA string `json:"git_sha,omitempty"`
+	// OriginURL is the origin of the git repository of the target, as
+	// https://<host>/<owner>/<repo>, with no user name and no token.
+	OriginURL string `json:"origin_url,omitempty"`
+	// RepoPath is the directory of the target in its git repository, with
+	// "/" between the parts. It is empty for the root of the repository.
+	RepoPath string `json:"repo_path,omitempty"`
+	// CI is the CI run of the scan, or nil outside a CI platform that vet
+	// knows.
+	CI *CIRun `json:"ci,omitempty"`
 	// Reach says how far the scan traced the code of the target into its
 	// vulnerable packages. A scan of an older vet has none.
 	Reach *ReachInfo `json:"reach,omitempty"`
@@ -98,6 +111,17 @@ type ScanInfo struct {
 	// Skipped names the enrichers that the config turned off, as insights
 	// and malysis, so the checks that need their data did not run.
 	Skipped []string `json:"skipped,omitempty"`
+}
+
+// CIRun is the CI run of a scan.
+type CIRun struct {
+	// Platform names the CI platform, such as github.
+	Platform string `json:"platform"`
+	// RunURL is the page of the run.
+	RunURL string `json:"run_url,omitempty"`
+	// PullRequest is the number of the pull request that the run builds,
+	// or 0.
+	PullRequest int `json:"pull_request,omitempty"`
 }
 
 // ReachLevel is how deep vet traces the code into a package.

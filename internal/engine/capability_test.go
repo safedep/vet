@@ -179,3 +179,17 @@ func TestHeaderNamesThePreset(t *testing.T) {
 	res := runScan(t, o)
 	assert.Equal(t, "cbom", res.Scan.Header().Scan.Preset)
 }
+
+// TestHeaderNamesTheCheckout holds the git fields and the CI run in the
+// saved scan, so that a later vet report show sends the values of the run.
+func TestHeaderNamesTheCheckout(t *testing.T) {
+	f := newFixture(t)
+	o := f.options(t, project(t), nil)
+	o.GitRef, o.GitSHA = "refs/heads/main", "0123456789abcdef0123456789abcdef01234567"
+	o.OriginURL, o.RepoPath = "https://github.com/acme/app", "apps/web"
+	o.CI = &report.CIRun{Platform: "github", RunURL: "https://github.com/acme/app/actions/runs/99", PullRequest: 7}
+	res := runScan(t, o)
+	scan := res.Scan.Header().Scan
+	assert.Equal(t, []string{o.GitRef, o.GitSHA, o.OriginURL, o.RepoPath}, []string{scan.GitRef, scan.GitSHA, scan.OriginURL, scan.RepoPath})
+	assert.Equal(t, o.CI, scan.CI)
+}

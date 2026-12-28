@@ -51,6 +51,23 @@
       },
       "type": "object"
     },
+    "CIRun": {
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "run_url": {
+          "type": "string"
+        },
+        "pull_request": {
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "required": [
+        "platform"
+      ]
+    },
     "CallSite": {
       "properties": {
         "file": {
@@ -1684,6 +1701,15 @@
         },
         "git_sha": {
           "type": "string"
+        },
+        "origin_url": {
+          "type": "string"
+        },
+        "repo_path": {
+          "type": "string"
+        },
+        "ci": {
+          "$ref": "#/$defs/CIRun"
         },
         "reach": {
           "$ref": "#/$defs/ReachInfo"
