@@ -33,7 +33,10 @@ func readCheckout(target string, getenv func(string) string) checkout {
 	}
 	var c checkout
 	if onCI {
-		c.ci = &report.CIRun{Platform: string(run.Platform), RunURL: run.RunURL}
+		// The run URL comes from a CI variable, such as BUILD_URL of
+		// Jenkins, and can hold a user and a token. The report, the scan
+		// file and the cloud report hold it.
+		c.ci = &report.CIRun{Platform: string(run.Platform), RunURL: git.Redact(run.RunURL)}
 		if run.Change != nil {
 			c.ci.PullRequest = run.Change.Number
 		}
@@ -62,9 +65,19 @@ func readCheckout(target string, getenv func(string) string) checkout {
 }
 
 // sameRepository reports whether two URLs name one repository: the same
-// host and path, whatever the scheme, the user and the ".git" suffix.
+// host and path, whatever the scheme, the user and the ".git" suffix. A
+// forge path matches in any case. A local path matches only in the same
+// case, because a disk on Linux can hold /srv/Team and /srv/team.
 func sameRepository(a, b string) bool {
 	ka, errA := git.Key(a)
 	kb, errB := git.Key(b)
-	return errA == nil && errB == nil && strings.EqualFold(ka, kb)
+	if errA != nil || errB != nil {
+		return false
+	}
+	_, localA := git.LocalPath(a)
+	_, localB := git.LocalPath(b)
+	if localA || localB {
+		return ka == kb
+	}
+	return strings.EqualFold(ka, kb)
 }

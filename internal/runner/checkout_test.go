@@ -82,6 +82,12 @@ func TestReadCheckout(t *testing.T) {
 			wantCI: &report.CIRun{Platform: "gitlab", RunURL: "https://gitlab.com/other/lib/-/pipelines/7"},
 		},
 		{
+			name: "the run URL holds no token", env: map[string]string{
+				"JENKINS_URL": "https://ci.example.com/", "BUILD_URL": "https://admin:secret@ci.example.com/job/app/5/", // trufflehog:ignore
+			},
+			onBranch: true, wantCI: &report.CIRun{Platform: "jenkins", RunURL: "https://ci.example.com/job/app/5/"},
+		},
+		{
 			name: "a detached HEAD in a Jenkins run that names no repository keeps no ref", detached: true,
 			env:    map[string]string{"JENKINS_URL": "https://ci.example.com/", "BUILD_URL": "https://ci.example.com/job/app/5/", "BRANCH_NAME": "main"},
 			wantCI: &report.CIRun{Platform: "jenkins", RunURL: "https://ci.example.com/job/app/5/"},
@@ -149,6 +155,8 @@ func TestSameRepository(t *testing.T) {
 		{"https://gitlab.com/group/sub/app", "https://gitlab.com/group/app", false},
 		{"https://github.com/acme/app", "https://gitlab.com/acme/app", false},
 		{"https://github.com/acme/app", "", false},
+		{"file:///srv/team/app.git", "file:///srv/team/app", true},
+		{"file:///srv/Team/app.git", "file:///srv/team/app.git", false},
 	}
 	for _, tc := range cases {
 		assert.Equal(t, tc.want, sameRepository(tc.a, tc.b), "%s and %s", tc.a, tc.b)
