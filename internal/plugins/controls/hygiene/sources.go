@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/safedep/vet/v2/finding"
+	"github.com/safedep/vet/v2/internal/plugins/sources/git"
 	"github.com/safedep/vet/v2/model"
 )
 
@@ -135,11 +136,13 @@ func fileFinding(p string, data []byte, name, spec string) finding.Finding {
 		line = bytes.Count(data[:i], []byte("\n")) + 1
 		snippet = strings.TrimSpace(strings.Split(string(data), "\n")[line-1])
 	}
-	info := infos[4]
+	info := infoOf(IDNonRegistry)
+	// A spec or a line can hold the URL of a private index or repository
+	// with its token. The finding shows the URL with no user and no token.
 	f := finding.ForFile(finding.Meta{
 		ControlID: IDNonRegistry, Family: info.Family, Severity: info.Severity, Confidence: finding.ConfidenceHigh,
-		Title: fmt.Sprintf("%s comes from %s", name, describe(spec)), Description: info.Description,
-	}, finding.Locus{Path: p, StartLine: line, EndLine: line, Snippet: snippet}, finding.Key{Discriminator: name})
+		Title: git.RedactText(fmt.Sprintf("%s comes from %s", name, describe(spec))), Description: info.Description,
+	}, finding.Locus{Path: p, StartLine: line, EndLine: line, Snippet: git.RedactText(snippet)}, finding.Key{Discriminator: name})
 	f.Remediation = &finding.Remediation{Summary: "Use a released version from a registry, or pin the source to a commit."}
 	return f
 }

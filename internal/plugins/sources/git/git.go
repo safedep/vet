@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -207,13 +208,15 @@ func Redact(target string) string {
 		return target
 	}
 	authority, path, _ := strings.Cut(rest, "/")
-	if at := strings.LastIndex(authority, "@"); at >= 0 {
+	if at := strings.LastIndex(authority, "@"); at >= 0 && !sshUser(target, authority[:at]) {
 		authority = authority[at+1:]
 	}
 	if path == "" && !strings.Contains(rest, "/") {
 		return prefix + authority
 	}
-	return prefix + authority + "/" + path
+	// The path or the query can hold another URL with its own token, as
+	// in https://proxy.example/a?source=https://user:$TOKEN@host/b.
+	return prefix + authority + "/" + RedactText(path)
 }
 
 // OriginURL returns a repository URL as https://<host>/<owner>/<repo>, the
@@ -251,6 +254,25 @@ func OriginURL(repoURL string) string {
 	}
 	return "https://" + strings.ToLower(host) + "/" + parts[0] + "/" + parts[1]
 }
+
+// sshUser reports a user with no password on an ssh URL, as the git user
+// of git+ssh://git@github.com/a/b.git. npm writes that form for each git
+// dependency. It is not a secret, and a finding id hashes it.
+func sshUser(url, userinfo string) bool {
+	lower := strings.ToLower(url)
+	return (strings.HasPrefix(lower, "ssh://") || strings.HasPrefix(lower, "git+ssh://")) && !strings.Contains(userinfo, ":")
+}
+
+// urlInText matches a URL in a line of text. It ends at a space, a single
+// or double quote, "<", ">" or a backtick.
+var urlInText = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>` + "`" + `]+`)
+
+// RedactText removes the user name and the password from each URL in a
+// text, such as a line of requirements.txt that a finding shows.
+// Known uncovered cases: a password with a quote, "<", ">", a backtick or
+// "/", a comma between two URLs, "?" or "#" with "@" and no path, and a URL
+// that JSON escapes.
+func RedactText(s string) string { return urlInText.ReplaceAllStringFunc(s, Redact) }
 
 // LocalPath returns the path of a file:// URL. It takes a Windows path in
 // both forms, file://C:\repo and file:///C:/repo, which url.Parse rejects.
