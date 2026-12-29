@@ -34,18 +34,10 @@ func TestClaudeCodeDiscoverer_SystemSettings(t *testing.T) {
 		err := copyDir(filepath.Join(fixtures, "claude"), filepath.Join(tmpDir, ".claude"))
 		require.NoError(t, err)
 
-		reader, err := NewClaudeCodeDiscoverer(DiscoveryConfig{
+		tools := collectTools(t, NewClaudeCodeDiscoverer, DiscoveryConfig{
 			HomeDir:    tmpDir,
 			ProjectDir: filepath.Join(fixtures, "project"),
 		})
-		require.NoError(t, err)
-
-		var tools []*inventory.Item
-		err = reader.EnumTools(context.Background(), func(tool *inventory.Item) error {
-			tools = append(tools, tool)
-			return nil
-		})
-		require.NoError(t, err)
 
 		// Should have: 1 coding_agent + 1 system MCP server + 1 project MCP server from
 		// projects/test-project + MCP servers from project/.mcp.json + project/.claude/settings.json

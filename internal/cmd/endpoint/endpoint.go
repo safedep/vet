@@ -85,6 +85,7 @@ report show" and "vet report diff" compare the audits of a machine.`,
 			o.Source = func(cfg *config.Config, p model.Packages) plugin.Source {
 				s := src
 				s.Packages, s.NoMachinePackages = p, !cfg.Endpoint.MachinePackages
+				s.SecretWords = cfg.Endpoint.SecretWords
 				return endpoint.New(s, sys)
 			}
 			return runner.Scan(cmd.Context(), a, o)

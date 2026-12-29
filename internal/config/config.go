@@ -50,6 +50,10 @@ type EndpointConfig struct {
 	// MachinePackages reads the packages of the machine package folders,
 	// such as the global npm folders and the user site-packages of pip.
 	MachinePackages bool `yaml:"machine_packages" json:"machine_packages"`
+	// SecretWords mark a flag, a header or a URL query key of an MCP server
+	// as a secret, in addition to the built-in words. The inventory then
+	// holds no value of it.
+	SecretWords []string `yaml:"secret_words" json:"secret_words"`
 }
 
 // PolicyConfig sets the gate. Both empty means report only, with no gate.

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -10,6 +11,11 @@ import (
 	"github.com/safedep/vet/v2/model"
 	"github.com/safedep/vet/v2/report"
 )
+
+// secretWord is a word of endpoint.secret_words. vet matches it in any part
+// of the name of a flag, a header and a URL query key, so it holds no "--".
+// A word of one or two letters, such as "id", would hide too many values.
+var secretWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{2,}$`)
 
 // Validate checks every value of the effective config. Each error names the
 // key, the bad value, the layer it came from and the allowed values.
@@ -31,6 +37,10 @@ func (l *Loaded) Validate() error {
 		if kv[1] != "" {
 			check(kv[0], kv[1], slices.Contains(model.PackagesValues, model.Packages(kv[1])), "must be declared, installed or all")
 		}
+	}
+
+	for _, w := range c.Endpoint.SecretWords {
+		check("endpoint.secret_words", w, secretWord.MatchString(w), "must hold words of 3 or more letters, digits, - and _ with a letter or a digit first, such as license")
 	}
 
 	if c.Policy.FailOn != "" {

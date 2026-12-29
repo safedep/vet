@@ -22,6 +22,9 @@ type ScanConfig struct {
 	// A scanner then uses no state of the process for the home, such as the
 	// commands on PATH.
 	OtherUser bool
+	// SecretWords mark a flag, a header or a URL query key of an MCP server
+	// as a secret, in addition to the built-in words.
+	SecretWords []string
 }
 
 // ScopeEnabled reports whether the given scope is permitted by this config.

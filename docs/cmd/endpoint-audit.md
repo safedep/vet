@@ -18,7 +18,7 @@ reads the home directory.
 
 | What vet finds | How the report holds it |
 | --- | --- |
-| AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. |
+| AI tools, coding agents, MCP servers, agent skills, Neovim plugins | Inventory records. An MCP server record holds the names of its environment variables and headers, never their values. vet removes each value that a name marks as a secret from its command, arguments and URL (see [Secrets of an MCP server](#secrets-of-an-mcp-server)). |
 | VS Code, Cursor, Windsurf, Antigravity and VSCodium extensions, and the extensions of the VS Code and Cursor servers (`~/.vscode-server`, `~/.cursor-server`) on WSL, over Remote SSH and in a dev container | Packages of the `vscode` or `openvsx` ecosystem. The malware control checks them. |
 | Installed packages of the machine (see the table below) | One `endpoint` manifest for each folder, with the path of the folder. Every package control checks the packages. |
 | Agent and editor config files (`.vscode/tasks.json`, `.claude/settings.json`, MCP configs, the user tasks and settings of each editor) | Manifests that the agent configuration controls read. |
@@ -188,7 +188,8 @@ SafeDep Cloud. vet finds the shared key in the OS keychain, or in the shared pla
 the user cloud file says `cloud.key_storage: file`. See
 [where vet keeps the key](auth-login.md#where-vet-keeps-the-key). Each
 item names the user whose home directory holds it. An MCP server record holds the names of its
-variables and headers, never their values.
+variables and headers, never their values. It holds no value that a name in its arguments marks as
+a secret (see [Secrets of an MCP server](#secrets-of-an-mcp-server)).
 
 - `plugins.cloud-inventory.enabled: false` turns the sync off.
 - The SafeDep cloud config (`cloud.yml`) can also turn the sync off. vet reads it through dry, like
@@ -295,6 +296,57 @@ variables and headers, never their values.
   sends only the log of its own id source. When you move an id from `SAFEDEP_ENDPOINT_ID` to the
   `endpoint_id` option, the events that wait in the log of the variable stay there. Run one audit with the variable set and with access to SafeDep Cloud
   before you move the id.
+
+### Secrets of an MCP server
+
+An MCP server record holds the command, the arguments and the URL of the server. Before the record
+goes into the report or to SafeDep Cloud, vet removes each value that a name marks as a secret. vet
+writes `<REDACTED>` in place of the value. In the URL of the server, and in place of the user and
+the password of a URL, vet writes `REDACTED`.
+
+This is a best-effort guard. vet finds a secret by its name only. It does not look for the shape of
+a token, and it does not read a command line as a shell does. Do not write a secret into an MCP
+config. Give the secret to the server from the environment or from a secret store.
+
+vet removes:
+
+- The user and the password of a URL, as in `https://user:***@mcp.example.com/sse`.
+- The rest of an argument after a name that holds a secret word. A name ends at a `=` or a `:`, as
+  in `--github-token=<token>`, `GITHUB_TOKEN=<token>`, `Authorization:Bearer <token>`,
+  `?api_key=<key>`, `--env=REGION=eu,API_TOKEN=<token>` and `Server=db;Pwd=<password>`. A name
+  starts after the last `/`, `.`, `,`, `;`, `&` or `?`. A secret word in a host with a dot, as in
+  `https://auth.example.com:8443/sse`, is then not a part of a name. A host with no dot before a
+  port is a name, so `http://keycloak:8080/mcp` loses its port and its path.
+- The argument after a flag whose name holds a secret word, as in `--api-token <token>`. vet cannot
+  know which flags take a value, so the argument after a flag such as `--auth-only` also goes.
+- The argument after a header name that holds a secret word, when the name comes after `-H` or
+  `--headers`, as in `--headers Authorization <token>`.
+
+vet splits the command field, and an argument with white space such as the script of `sh -c`, into
+words at white space. It applies the same rules to each word. It keeps the words before the first
+secret, and it removes the rest of the text, so a quote or an escape cannot carry a part of the
+secret past the end of its word. For example, vet writes
+`mcp-remote https://h/sse --header "Authorization: <REDACTED>` for
+`mcp-remote https://h/sse --header "Authorization: Bearer <token>" --debug`.
+
+The secret words are `token`, `key`, `secret`, `passw`, `passphrase`, `pwd`, `auth`, `credential`,
+`cookie`, `session`, `bearer`, `jwt`, `signature` and `dsn`. A word matches any part of a name. vet
+ignores the case and reads `_` as `-`, so `--API_KEY` holds `key`.
+
+`endpoint.secret_words` adds words for the flags of your own MCP servers. A word holds 3 or more
+letters, digits, `-` and `_`, and starts with a letter or a digit:
+
+```yaml
+endpoint:
+  secret_words: [license, tenant_id]
+```
+
+These values stay in the record:
+
+- A secret in the path of a URL, such as `https://mcp.example.com/<key>/sse`.
+- A secret with no name, such as a positional argument.
+- The value of a name that holds no secret word. Add a word to `endpoint.secret_words` for such a
+  name.
 
 ## Examples
 
