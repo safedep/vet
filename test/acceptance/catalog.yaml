@@ -588,7 +588,7 @@
   title: "header: the git fields of the target"
   category: scan
   tier: P1
-  guarantee: "A scan of a directory in a git working tree records the branch as git_ref, the commit as git_sha, the origin as https://<host>/<owner>/<repo> with no token, and the directory in the repository as repo_path, with / between the parts. On a GitHub Actions run that is not for a pull request, a detached HEAD takes the branch or the tag of GITHUB_REF as git_ref. On GitHub Actions, the header names the CI platform and the run URL."
+  guarantee: "A scan of a directory in a git working tree records the branch as git_ref, the commit as git_sha, the origin as https://<host>/<owner>/<repo> with no token, and the directory in the repository as repo_path, with / between the parts. On a GitHub Actions run that is not for a pull request, a detached HEAD takes the branch or the tag of GITHUB_REF as git_ref. On GitHub Actions and GitLab CI, the header names the CI platform and the run URL. GitLab CI also gives a detached HEAD the tag of its run."
   labels: [scan, cloud]
 - id: scan/sources/directory
   title: "sources: directory"
