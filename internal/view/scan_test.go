@@ -261,14 +261,20 @@ func TestCleanMessage(t *testing.T) {
 	}
 }
 
+func vulnFinding(eco model.Ecosystem, name, version, fixed string, sev finding.Severity) *finding.Finding {
+	p := &model.Package{ID: model.MustPackageVersion(eco, name, version)}
+	f := finding.ForPackage(finding.Meta{ControlID: "vulnerability", Family: finding.FamilyVulnerability, Severity: sev, Title: "v"},
+		"package-lock.json", p, finding.Key{Discriminator: fixed})
+	f.Remediation = &finding.Remediation{Summary: "Upgrade.", FixedVersion: fixed}
+	return &f
+}
+
+func latestVersionOf(eco model.Ecosystem, name, version, latest string) map[model.PackageKey]string {
+	return map[model.PackageKey]string{model.MustPackageVersion(eco, name, version).Key(): latest}
+}
+
 func TestFixText(t *testing.T) {
-	pkgIn := func(eco model.Ecosystem, name, version, fixed string, sev finding.Severity) *finding.Finding {
-		p := &model.Package{ID: model.MustPackageVersion(eco, name, version)}
-		f := finding.ForPackage(finding.Meta{ControlID: "vulnerability", Family: finding.FamilyVulnerability, Severity: sev, Title: "v"},
-			"package-lock.json", p, finding.Key{Discriminator: fixed})
-		f.Remediation = &finding.Remediation{Summary: "Upgrade.", FixedVersion: fixed}
-		return &f
-	}
+	pkgIn := vulnFinding
 	pkg := func(name, version, fixed string, sev finding.Severity) *finding.Finding {
 		return pkgIn(model.EcosystemNpm, name, version, fixed, sev)
 	}
@@ -281,7 +287,16 @@ func TestFixText(t *testing.T) {
 		{name: "no fix", findings: []*finding.Finding{pkg("a", "1.0.0", "", finding.SeverityHigh)}},
 		{
 			name: "the latest version of a vulnerable package", findings: []*finding.Finding{pkg("a", "1.0.0", "", finding.SeverityHigh)},
-			latest: map[model.PackageKey]string{model.MustPackageVersion(model.EcosystemNpm, "a", "1.0.0").Key(): "1.2.0"}, want: "upgrade a to 1.2.0",
+			latest: map[model.PackageKey]string{model.MustPackageVersion(model.EcosystemNpm, "a", "1.0.0").Key(): "1.2.0"}, want: "",
+		},
+		{
+			name: "a fix and a latest version",
+			findings: []*finding.Finding{
+				pkg("a", "1.0.0", "", finding.SeverityHigh),
+				pkg("b", "1.0.0", "2.0.0", finding.SeverityHigh),
+			},
+			latest: map[model.PackageKey]string{model.MustPackageVersion(model.EcosystemNpm, "a", "1.0.0").Key(): "1.2.0"},
+			want:   "upgrade b to 2.0.0",
 		},
 		{
 			name: "two spellings of one PyPI package are one fix with the raw name",
@@ -319,6 +334,89 @@ func TestFixText(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, fixText(tc.findings, tc.latest))
+		})
+	}
+}
+
+func TestNextShowsTheLatestVersionAsNoFix(t *testing.T) {
+	pkg := func(name, version, fixed string, sev finding.Severity) *finding.Finding {
+		return vulnFinding(model.EcosystemNpm, name, version, fixed, sev)
+	}
+	latest := func(pairs ...string) map[model.PackageKey]string {
+		m := map[model.PackageKey]string{}
+		for i := 0; i < len(pairs); i += 3 {
+			for k, v := range latestVersionOf(model.EcosystemNpm, pairs[i], pairs[i+1], pairs[i+2]) {
+				m[k] = v
+			}
+		}
+		return m
+	}
+	cases := []struct {
+		name     string
+		findings []*finding.Finding
+		latest   map[model.PackageKey]string
+		want     []string
+	}{
+		{
+			name: "one package with no fixed version", findings: []*finding.Finding{pkg("a", "1.0.0", "", finding.SeverityHigh)},
+			latest: latest("a", "1.0.0", "1.2.0"),
+			want:   []string{"Latest version: a 1.2.0. vet does not know whether it fixes the findings."},
+		},
+		{
+			name: "two packages with no fixed version",
+			findings: []*finding.Finding{
+				pkg("a", "1.0.0", "", finding.SeverityHigh),
+				pkg("b", "1.0.0", "", finding.SeverityHigh),
+			},
+			latest: latest("a", "1.0.0", "1.2.0", "b", "1.0.0", "2.0.0"),
+			want:   []string{"Latest versions: a 1.2.0 and b 2.0.0. vet does not know whether they fix the findings."},
+		},
+		{
+			name: "a fix and a latest version",
+			findings: []*finding.Finding{
+				pkg("a", "1.0.0", "", finding.SeverityHigh),
+				pkg("b", "1.0.0", "2.0.0", finding.SeverityHigh),
+			},
+			latest: latest("a", "1.0.0", "1.2.0"),
+			want: []string{
+				"Fix: upgrade b to 2.0.0",
+				"Latest version: a 1.2.0. vet does not know whether it fixes the findings.",
+			},
+		},
+		{
+			name: "at most three packages across both hints",
+			findings: []*finding.Finding{
+				pkg("a", "1.0.0", "", finding.SeverityCritical),
+				pkg("b", "1.0.0", "1.5.0", finding.SeverityHigh),
+				pkg("c", "1.0.0", "", finding.SeverityHigh),
+				pkg("d", "1.0.0", "", finding.SeverityLow),
+			},
+			latest: latest("a", "1.0.0", "1.2.0", "c", "1.0.0", "3.0.0", "d", "1.0.0", "1.4.0"),
+			want: []string{
+				"Fix: upgrade b to 1.5.0",
+				"Latest versions: a 1.2.0 and c 3.0.0. vet does not know whether they fix the findings.",
+			},
+		},
+		{
+			name:     "a fixed version is no latest version",
+			findings: []*finding.Finding{pkg("a", "1.0.0", "1.1.0", finding.SeverityHigh)},
+			latest:   latest("a", "1.0.0", "1.2.0"),
+			want:     []string{"Fix: upgrade a to 1.1.0"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := capture(t, output.Plain, func() {
+				v := newScan(Options{Saved: true})
+				v.next(&report.Header{}, &report.Trailer{}, overview.Overview{Findings: tc.findings, Latest: tc.latest})
+			})
+			var hints []string
+			for _, line := range strings.Split(got, "\n") {
+				if strings.HasPrefix(line, "> Fix: ") || strings.HasPrefix(line, "> Latest version") {
+					hints = append(hints, strings.TrimPrefix(line, "> "))
+				}
+			}
+			assert.Equal(t, tc.want, hints)
 		})
 	}
 }

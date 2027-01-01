@@ -12,7 +12,7 @@ import (
 	"github.com/safedep/vet/v2/report"
 )
 
-// shownFixes is the number of packages that the fix hint names.
+// shownFixes is the number of packages that the upgrade hints name.
 const shownFixes = 3
 
 // next prints the next steps of a person after the gate line: the
@@ -35,6 +35,9 @@ func (v *Scan) next(h *report.Header, t *report.Trailer, s overview.Overview) {
 	if fix := fixText(top, s.Latest); fix != "" {
 		v.line(section.Hint("Fix: " + fix))
 	}
+	if latest := latestText(top, s.Latest); latest != "" {
+		v.line(section.Hint(latest))
+	}
 	if !v.o.Saved {
 		v.line(section.Hint("Full list: " + overview.FullList(h.Scan.ID)))
 	}
@@ -45,17 +48,47 @@ func (v *Scan) next(h *report.Header, t *report.Trailer, s overview.Overview) {
 	v.line(section.Hint("One finding: vet report finding show " + report.ShortID(top[0].ID, report.ShortIDLength(ids))))
 }
 
-// fixText names the upgrades that fix the findings, the most severe
-// first: "upgrade minimist to 1.2.8 and lodash to 4.18.1". It is empty when
-// no finding has a version above the one in use.
-func fixText(findings []*finding.Finding, latest map[model.PackageKey]string) string {
+// shownUpgrades returns the upgrades of at most shownFixes packages, the
+// most severe first.
+func shownUpgrades(findings []*finding.Finding, latest map[model.PackageKey]string) []overview.Upgrade {
 	ups := overview.Upgrades(findings, latest)
-	if len(ups) == 0 {
-		return ""
-	}
+	return ups[:min(len(ups), shownFixes)]
+}
+
+// fixText names the upgrades that fix findings, the most severe first:
+// "upgrade minimist to 1.2.8 and lodash to 4.18.1". It leaves out an
+// upgrade where vet knows no fixed version, and it is empty when no finding
+// has a fixed version above the one in use.
+func fixText(findings []*finding.Finding, latest map[model.PackageKey]string) string {
 	parts := make([]string, 0, shownFixes)
-	for _, u := range ups[:min(len(ups), shownFixes)] {
+	for _, u := range shownUpgrades(findings, latest) {
+		if u.Latest {
+			continue
+		}
 		parts = append(parts, escape.Line(u.Name)+" to "+escape.Line(u.To.RawVersion()))
 	}
+	if len(parts) == 0 {
+		return ""
+	}
 	return "upgrade " + joinAnd(parts)
+}
+
+// latestText names the latest version of each package where vet knows no
+// fixed version. It does not call that version a fix.
+func latestText(findings []*finding.Finding, latest map[model.PackageKey]string) string {
+	parts := make([]string, 0, shownFixes)
+	for _, u := range shownUpgrades(findings, latest) {
+		if !u.Latest {
+			continue
+		}
+		parts = append(parts, escape.Line(u.Name)+" "+escape.Line(u.To.RawVersion()))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	label, pronoun, verb := "Latest version: ", "it", "fixes"
+	if len(parts) > 1 {
+		label, pronoun, verb = "Latest versions: ", "they", "fix"
+	}
+	return label + joinAnd(parts) + ". vet does not know whether " + pronoun + " " + verb + " the findings."
 }
